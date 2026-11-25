@@ -398,7 +398,7 @@ function hitStep(ev) {
   const n = Math.max(NOTE_MIN, Math.min(NOTE_MAX, Math.round(g.hi - (q.y - g.top) / g.semi)));
   return { i, n, x: q.x, y: q.y };
 }
-// right click (mouse) or long press (finger): tie on/off (a tie holds the note before it)
+// long press (finger): tie on/off (a tie holds the note before it)
 function toggleTie(i) {
   const L = S.edit.length, s = S.edit.steps[i], prev = S.edit.steps[(i - 1 + L) % L];
   if (s.mode === 'tie') s.mode = 'rest';
@@ -406,16 +406,8 @@ function toggleTie(i) {
   changed();
 }
 let lastPointer = 'mouse';
-let skipContext = false;                    // the right button was used to mark notes
-$('view').addEventListener('contextmenu', ev => {
-  ev.preventDefault();
-  if (skipContext || (drag && drag.kind === 'band')) { skipContext = false; return; }
-  if (lastPointer !== 'mouse') return;      // a finger's long press is handled by its own timer
-  if (!S.geo) return;
-  const h = hitStep(ev);
-  if (h.i < 0 || h.i >= S.edit.length) return;
-  toggleTie(h.i);
-});
+// the right mouse button only marks notes: no browser menu over the graph
+$('view').addEventListener('contextmenu', ev => ev.preventDefault());
 const LONG_PRESS_MS = 500;
 function longPress() {
   if (!drag) return;
@@ -431,9 +423,8 @@ $('view').addEventListener('pointerdown', ev => {
   lastPointer = ev.pointerType || 'mouse';
   if (S.mode !== 'edit' || !S.geo) return;
   if (ev.button === 2) {
-    // right button: drag = mark notes with a rectangle; a plain right click stays "tie"
+    // right button: drag = mark notes with a rectangle
     const h = hitStep(ev);
-    skipContext = false;
     $('view').setPointerCapture(ev.pointerId);
     drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y };
     return;
@@ -515,8 +506,8 @@ function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
-  if (d.kind === 'rpending') return;                              // plain right click: tie (contextmenu)
-  if (d.kind === 'band') { S.band = null; skipContext = true; setTimeout(() => { skipContext = false; }, 400); draw(); return; }
+  if (d.kind === 'rpending') return;                              // plain right click: nothing
+  if (d.kind === 'band') { S.band = null; draw(); return; }
   const s = S.edit.steps[d.i];
   if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
     const keep = d.orig.mode === 'note';

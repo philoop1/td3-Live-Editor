@@ -25,7 +25,7 @@ every time.
 ## Editing
 
 - **Mouse:** drag a note's bar = pitch · click beside a bar = the step's note at that pitch ·
-  click on a bar = rest · right click = tie on/off · right-drag = mark notes.
+  click on a bar = rest · right-drag = mark notes.
 - **Finger:** the same, long press = tie, drag sideways from a free spot = mark notes.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
 - **◀ Rotate / Rotate ▶**, **Clear**, **Length**, A / S / note in the step cells.
