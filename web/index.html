@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TD-3 Live Pattern</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #11141b; --panel: #1a1f2a; --panel2: #222936; --line: #2d3545; --text: #dde3ee; --dim: #7d889c;
+    --note: #4fd1e8; --accent: #c18cff; --slide: #ffb547; --play: rgba(255,255,255,.07); --bad: #ff6b6b; --good: #6be28b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; letter-spacing: .5px; }
+  main { padding: 14px 18px; max-width: 1100px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0 0 8px; font-weight: 600; }
+  select, input, button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--note); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: #1d4450; border-color: var(--note); }
+  .tabs button { padding: 6px 14px; }
+  .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); font-size: 12px; }
+  .pill.good { color: var(--good); } .pill.bad { color: var(--bad); }
+  #view { width: 100%; height: auto; display: block; background: #151a23; border-radius: 6px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--dim); margin-top: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  #grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 0; margin-top: 6px; margin-left: calc(100% * 34 / 960); overflow-x: auto; }
+  #grid .cell { margin: 0 1.5px; }
+  .cell select { min-width: 0; }
+  .cell { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; font-size: 11px; }
+  .cell.off { opacity: .35; }
+  .cell.cur { border-color: #fff6; }
+  .cell .n { text-align: center; color: #c3ccda; font-weight: 600; margin-bottom: 3px; }
+  .cell button, .cell select { padding: 1px 0; font-size: 11px; border-radius: 3px; width: 100%; }
+  .cell .flags { display: flex; gap: 2px; }
+  .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
+  .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
+  .hex { font: 11px/1.35 Consolas, monospace; color: var(--dim); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
+  .muted { color: var(--dim); font-size: 12px; }
+  .warn { color: var(--slide); font-size: 12px; }
+  label { color: var(--dim); }
+  /* the graph handles touch itself: no scrolling, zooming or text selection while drawing */
+  #view { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #rotateHint { display: none; }
+  /* fingers: bigger buttons */
+  @media (pointer: coarse) {
+    button, select, input { min-height: 34px; }
+    .cell button { min-height: 30px; font-size: 13px; }
+    .cell select { min-height: 28px; }
+  }
+  /* phone: less padding, tighter cells */
+  @media (max-width: 820px) {
+    header { padding: 6px 8px; gap: 8px; }
+    header h1 { font-size: 15px; }
+    main { padding: 6px; }
+    .panel { padding: 8px; }
+    #grid .cell { margin: 0 1px; }
+    .cell { padding: 1px; }
+    .cell select { font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+    .cell .flags { flex-direction: column; }
+  }
+  /* phone sideways: the graph gets a fixed share of the screen height, so the cells stay in view */
+  @media (max-height: 500px) {
+    #view { height: 52vh; }
+    header { flex-wrap: nowrap; overflow-x: auto; }
+  }
+  @media (max-width: 600px) and (orientation: portrait) {
+    #rotateHint { display: block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>TD-3 Live Pattern</h1>
+  <label>In <select id="inSel"></select></label>
+  <label>Out <select id="outSel"></select></label>
+  <label>Channel <select id="chSel"></select></label>
+  <span id="midiState" class="pill">MIDI …</span>
+  <span id="runState" class="pill">stopped</span>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="row" style="justify-content: space-between">
+      <div class="row">
+        <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+        <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
+      </div>
+      <div class="row">
+        <span id="info" class="muted"></span>
+        <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
+        <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take running pattern</button>
+      </div>
+    </div>
+    <div id="rotateHint" class="warn">Turn the phone sideways for a bigger editor.</div>
+    <svg id="view" viewBox="0 0 960 420"></svg>
+    <div id="grid"></div>
+  </div>
+
+  <div class="panel" id="editPanel">
+    <div class="row">
+      <button id="playBtn">▶ Play</button>
+      <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
+      <label><input id="sendClock" type="checkbox"> Send clock</label>
+      <label>Velocity normal <input id="velN" type="number" min="1" max="127" value="80" style="width:60px"></label>
+      <label>Accent <input id="velA" type="number" min="1" max="127" value="127" style="width:60px"></label>
+      <label>Length <select id="editLen"></select></label>
+      <button id="clearBtn">Clear</button>
+      <span class="row" style="margin-left:auto; gap:4px">
+        <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
+        <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
+        <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
+        <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
+      </span>
+    </div>
+    <p class="muted">Plays the pattern as MIDI notes to the TD-3 (keep the TD-3 sequencer stopped). Changes take effect from the next loop.</p>
+
+    <div class="row" style="margin-top:14px">
+      <label>Group <select id="grpSel"></select></label>
+      <label>Pattern <select id="patSel"></select></label>
+      <label>Side <select id="secSel"><option value="0">A</option><option value="1">B</option></select></label>
+      <button id="fetchBtn">Fetch</button>
+      <button id="writeBtn" disabled title="Only after a successful fetch (format confirmed)">Write</button>
+      <span id="sysState" class="muted"></span>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Write to TD-3 immediately</label>
+      <label title="Before the first write to a slot (per session), the slot is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup .syx before first write</label>
+      <span id="targetInfo" class="muted"></span>
+    </div>
+    <p class="muted">“Take running pattern” finds the slot by itself. Fetch/Write here are for manual use only.</p>
+
+    <div class="row" style="margin-top:14px">
+      <button id="saveBtn">Save pattern (.json)</button>
+      <button id="diagBtn" title="Captured notes, raw MIDI and all fetched dumps in one file (for troubleshooting)">Save diagnosis</button>
+      <label><input id="loadFile" type="file" accept=".json,.syx" style="max-width:240px"></label>
+    </div>
+  </div>
+</main>
+
+<script src="td3core.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const S = {
+  mode: 'edit',                 // single page: always the editor
+  pendingTake: false, scanning: false,
+  live: TD3.emptyPattern(16), liveInfo: null, livePos: -1,
+  liveRaw: TD3.emptyPattern(16), liveRawPos: -1,  // as captured: step 1 = first step heard
+  liveRot: 0,                   // which captured step is the pattern's real step 1 (from a dump)
+  ref: null,                    // pattern known to be on the TD-3 (fetched/written), to align the capture
+  edit: load('td3.edit') || TD3.emptyPattern(16), playPos: -1,
+  codec: load('td3.codec') || Object.assign({}, TD3.DEFAULT_CODEC),
+  lastDump: null, lastDumpSlot: null, fetchedOk: false,
+  editDirty: false, editSource: 'none',   // 'none' | 'live' | 'sysex' | 'file'
+  target: null,                           // slot to write to: {g, p, extra, backedUp} as the device numbers it
+  geo: null,                              // last drawing geometry, for mouse editing
+  midi: null, input: null, output: null, channel: 0,
+};
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+// ---------- rendering ----------
+const SVGNS = 'http://www.w3.org/2000/svg';
+const GAP = 0.38;          // fraction of a step left empty after a note that does not slide
+const SLIDE = 0.3;         // fraction of a step used for the glide at the end of a sliding note
+const GUTTER = 34;                    // left column for C1..C4 (viewBox units of 960)
+const NOTE_MIN = 24, NOTE_MAX = 60;   // TD-3 range C1..C4 (dump pitch values 12..48)
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function draw() {
+  const p = S.edit;
+  // cursor: the browser's own playback, else the running TD-3 once step 1 is known
+  const pos = player ? S.playPos : (S.ref || cap.phaseKnown) ? S.livePos : -1;
+  const svg = $('view'); svg.innerHTML = '';
+  // the height follows the element on short screens (CSS gives it a fixed height there),
+  // so the drawing is not stretched; otherwise the usual 960 x 420
+  const short = matchMedia('(max-height: 500px)').matches && svg.clientWidth > 0;
+  const W = 960, H = short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
+  const w = (W - padL - padR) / 16;
+  const L = p.length;
+  const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
+  let lo, hi;
+  if (S.mode === 'edit') {
+    // fixed range while editing, so the scale does not jump under the mouse
+    lo = Math.min(NOTE_MIN, ...notes) - 0.5; hi = Math.max(NOTE_MAX, ...notes) + 0.5;
+  } else {
+    lo = notes.length ? Math.min(...notes) : 36; hi = notes.length ? Math.max(...notes) : 48;
+    if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 6); hi = Math.ceil(mid + 6); }
+    lo -= 1; hi += 1;
+  }
+  const semi = (bottom - top) / (hi - lo);
+  const y = n => top + (hi - n) * semi;
+  const x = i => padL + i * w;
+  S.geo = { padL, w, top, semi, hi, L };
+
+  // grid: a faint line per pitch, C stronger and labelled, black keys as a slightly darker band
+  for (let n = Math.ceil(lo); n <= hi; n++) {
+    const pc = ((n % 12) + 12) % 12;
+    const black = [1, 3, 6, 8, 10].includes(pc);
+    el('rect', { x: padL, y: y(n) - semi / 2, width: W - padL - padR, height: semi, fill: black ? '#11151c' : '#1d2430' }, svg);
+    el('line', { x1: padL, x2: W - padR, y1: y(n), y2: y(n), stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
+    if (pc === 0) {
+      const t = el('text', { x: GUTTER - 6, y: y(n) + 4, 'text-anchor': 'end', fill: '#b4bfd0', 'font-size': 12, 'font-weight': 600 }, svg);
+      t.textContent = TD3.noteName(n);
+    }
+  }
+  for (let i = 0; i <= 16; i++) {
+    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': 1 }, svg);
+  }
+  if (L < 16) el('rect', { x: x(L), y: top - 6, width: x(16) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
+  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
+
+  const at = k => p.steps[((k % L) + L) % L];
+  const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
+  for (let i = 0; i < L; i++) {
+    const s = p.steps[i];
+    if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
+      // tie at step 1 continues the last note of the loop: draw from the edge
+    } else if (s.mode !== 'note' && !(s.mode === 'tie' && i === 0)) {
+      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2, fill: '#3a4456' }, svg);
+      continue;
+    }
+    let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
+    const end = p.steps[j];
+    const next = j + 1 < L ? p.steps[j + 1] : at(0);
+    const yy = y(s.note), c = color(s);
+    const slides = end.slide && next.mode === 'note';
+    const same = slides && next.note === s.note;
+    const wrapTie = j + 1 >= L && next.mode === 'tie';
+    // every note starts at its step; it ends a bit before the step end when it slides
+    // (the glide fills the rest), with a clear gap when it does not, at the edge for a tie
+    const x0 = x(i);
+    const slideRest = end.slide && next.mode === 'rest' && j + 1 < L;   // TD-3 holds the note through the rest
+    const x1 = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
+    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+    if (j > i) {
+      // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
+      el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
+    }
+    if (slideRest) {
+      // slide with no note after it: a short orange stub; the rest step stays free (clickable)
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    }
+    if (slides) {
+      // glide from the end of this note to the start of the next one
+      const xb = x(j + 1), y2 = same ? yy : y(next.note);
+      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    }
+    i = j;
+  }
+
+  if (S.band) {
+    const b = S.band;
+    el('rect', { x: Math.min(b.x0, b.x1), y: Math.min(b.y0, b.y1), width: Math.abs(b.x1 - b.x0), height: Math.abs(b.y1 - b.y0),
+      fill: 'rgba(255,255,255,.06)', stroke: '#ffffff88', 'stroke-width': 1, 'stroke-dasharray': '4 3' }, svg);
+  }
+  drawGrid(p, pos);
+}
+
+// ---------- step editor ----------
+let gridBuiltFor = null;
+function drawGrid(p, pos) {
+  const g = $('grid');
+  const editable = S.mode === 'edit';
+  // rebuild only when the pattern changed, so an open dropdown survives the playhead
+  const sig = S.mode + p.length + p.steps.map(TD3.stepSig).join();
+  if (sig === gridBuiltFor) {
+    [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
+    return;
+  }
+  gridBuiltFor = sig;
+  g.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const s = p.steps[i];
+    const c = document.createElement('div');
+    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '');
+    c.innerHTML = `<div class="n">${i + 1}</div>`;
+    const sel = document.createElement('select');
+    for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
+    sel.value = s.note == null ? 36 : s.note;
+    sel.disabled = !editable || s.mode !== 'note';
+    sel.onchange = () => { S.edit.steps[i].note = Number(sel.value); changed(); };
+    const fl = document.createElement('div'); fl.className = 'flags';
+    const a = document.createElement('button'); a.textContent = 'A'; a.className = 'a' + (s.accent ? ' on' : '');
+    a.disabled = !editable || s.mode !== 'note'; a.onclick = () => { const t = S.edit.steps[i]; t.accent = !t.accent; changed(); };
+    const sl = document.createElement('button'); sl.textContent = 'S'; sl.className = 's' + (s.slide ? ' on' : '');
+    sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
+    fl.append(a, sl); c.appendChild(fl);
+    c.appendChild(sel);
+    g.appendChild(c);
+  }
+}
+
+// ---------- undo / redo, one history per slot ----------
+// Undo only reaches back to the moment the pattern was loaded, never into the pattern that
+// played before. Each slot keeps its own history for this session: switching back to a
+// slot brings its undo back, as long as the slot still holds the state it was left in.
+// `committed` is the state after the last finished change; a mouse drag is one change.
+const hist = {};
+let histKey = 'none';
+function H() { return hist[histKey] || (hist[histKey] = { undo: [], redo: [], committed: TD3.clonePattern(S.edit) }); }
+function slotKey() { return S.target ? hex([S.target.g, S.target.p]) : 'none'; }
+function openHistory(key, p) {
+  histKey = key;
+  const h = hist[key];
+  if (!(h && TD3.patternsEqual(h.committed, p) && key !== 'live')) hist[key] = { undo: [], redo: [], committed: TD3.clonePattern(p) };
+  updateUndo();
+}
+function commit() {
+  const h = H();
+  if (TD3.patternsEqual(h.committed, S.edit) && h.committed.triplet === S.edit.triplet) return false;
+  h.undo.push(h.committed); if (h.undo.length > 200) h.undo.shift();
+  h.redo.length = 0;
+  h.committed = TD3.clonePattern(S.edit);
+  updateUndo();
+  return true;
+}
+function updateUndo() {
+  const h = H();
+  $('undoBtn').disabled = !h.undo.length; $('redoBtn').disabled = !h.redo.length;
+  $('undoSlot').textContent = histKey === 'none' || histKey === 'live' ? '' : slotName(S.target.g, S.target.p);
+}
+function undoRedo(dir) {
+  const h = H(), from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
+  if (!from.length) return;
+  to.push(h.committed);
+  S.edit = from.pop(); h.committed = TD3.clonePattern(S.edit);
+  save('td3.edit', S.edit); S.editDirty = true;
+  $('editLen').value = S.edit.length;
+  updateUndo(); draw(); scheduleAutoWrite();
+}
+$('undoBtn').onclick = () => undoRedo(-1);
+$('redoBtn').onclick = () => undoRedo(1);
+document.addEventListener('keydown', ev => {
+  const tg = ev.target, typing = tg && (tg.tagName === 'INPUT' && tg.type !== 'checkbox' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA');
+  if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); transpose((ev.key === 'ArrowUp' ? 1 : -1) * (ev.shiftKey ? 12 : 1)); return; }
+    if (ev.key === 'Escape' && S.sel.size) { S.sel.clear(); draw(); return; }
+  }
+  if (!(ev.ctrlKey || ev.metaKey) || S.mode !== 'edit') return;
+  const t = ev.target;
+  if (t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA')) return;  // native undo there
+  const k = ev.key.toLowerCase();
+  if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); undoRedo(-1); }
+  else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); undoRedo(1); }
+});
+
+// a user edit: save, redraw, and (if enabled) write to the TD-3
+function changed() {
+  TD3.normalize(S.edit); save('td3.edit', S.edit);
+  S.editDirty = true;
+  draw();
+  if (commit()) scheduleAutoWrite();
+}
+// replace the editor pattern from a source: a pattern loaded from the TD-3 (live/sysex)
+// starts (or resumes) the history of its slot; a file loaded into the current slot is an
+// undoable change there.
+function setEdit(p, source) {
+  S.edit = TD3.normalize(TD3.clonePattern(p)); save('td3.edit', S.edit);
+  if (S.sel) S.sel.clear();
+  if (source === 'file') commit();
+  else openHistory(source === 'live' ? 'live' : slotKey(), S.edit);
+  // a raw capture may start anywhere in the pattern: never write it until the slot search
+  // has replaced it with the slot's own (aligned) content
+  S.aligned = source !== 'live';
+  S.editDirty = false; S.editSource = source;
+  $('editLen').value = S.edit.length;
+  draw();
+}
+
+// ---------- mouse editing in the graph ----------
+// drag a note up/down = pitch; click an empty/rest/tie step = note at that pitch; click a note = rest
+let drag = null;
+S.sel = new Set();     // marked notes: the steps where they start
+S.band = null;         // marking rectangle while dragging, in view units
+function svgPoint(ev) {
+  const svg = $('view'), pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function hitStep(ev) {
+  const g = S.geo, q = svgPoint(ev);
+  const i = Math.floor((q.x - g.padL) / g.w);
+  const n = Math.max(NOTE_MIN, Math.min(NOTE_MAX, Math.round(g.hi - (q.y - g.top) / g.semi)));
+  return { i, n, x: q.x, y: q.y };
+}
+// right click (mouse) or long press (finger): tie on/off (a tie holds the note before it)
+function toggleTie(i) {
+  const L = S.edit.length, s = S.edit.steps[i], prev = S.edit.steps[(i - 1 + L) % L];
+  if (s.mode === 'tie') s.mode = 'rest';
+  else if (prev.mode !== 'rest') { s.mode = 'tie'; s.accent = false; }
+  changed();
+}
+let lastPointer = 'mouse';
+let skipContext = false;                    // the right button was used to mark notes
+$('view').addEventListener('contextmenu', ev => {
+  ev.preventDefault();
+  if (skipContext || (drag && drag.kind === 'band')) { skipContext = false; return; }
+  if (lastPointer !== 'mouse') return;      // a finger's long press is handled by its own timer
+  if (!S.geo) return;
+  const h = hitStep(ev);
+  if (h.i < 0 || h.i >= S.edit.length) return;
+  toggleTie(h.i);
+});
+const LONG_PRESS_MS = 500;
+function longPress() {
+  if (!drag) return;
+  const d = drag; drag = null; S.band = null;
+  Object.assign(S.edit.steps[d.i], d.orig);   // undo what the touch started (new note / about to become a rest)
+  if (navigator.vibrate) navigator.vibrate(15);
+  toggleTie(d.i);
+}
+// press on a note's bar: drag = pitch (all marked notes together if it is marked), tap = rest.
+// press anywhere else: drag up/down = the step's note follows the pointer, tap = the step's
+// note at that pitch. Mark notes: right mouse button drag, or a finger dragged sideways.
+$('view').addEventListener('pointerdown', ev => {
+  lastPointer = ev.pointerType || 'mouse';
+  if (S.mode !== 'edit' || !S.geo) return;
+  if (ev.button === 2) {
+    // right button: drag = mark notes with a rectangle; a plain right click stays "tie"
+    const h = hitStep(ev);
+    skipContext = false;
+    $('view').setPointerCapture(ev.pointerId);
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y };
+    return;
+  }
+  if (ev.button !== 0) return;
+  const h = hitStep(ev);
+  if (h.i < 0 || h.i >= S.edit.length) return;
+  const s = S.edit.steps[h.i];
+  ev.preventDefault();
+  $('view').setPointerCapture(ev.pointerId);
+  const orig = Object.assign({}, s);
+  // "on the note" = on its bar (about a semitone either way), not anywhere in its column
+  const g = S.geo, onBar = s.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - s.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
+  if (onBar) {
+    if (!S.sel.has(h.i)) { S.sel.clear(); }
+    const group = S.sel.size > 1 ? [...S.sel].filter(k => S.edit.steps[k].mode === 'note').map(k => ({ k, n: S.edit.steps[k].note })) : null;
+    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, orig, group };
+  } else {
+    drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
+  }
+  if (lastPointer !== 'mouse') drag.timer = setTimeout(longPress, LONG_PRESS_MS);
+  draw();
+});
+function bandSelect() {
+  const g = S.geo, b = S.band, L = S.edit.length;
+  const sa = Math.floor((Math.min(b.x0, b.x1) - g.padL) / g.w), sb = Math.floor((Math.max(b.x0, b.x1) - g.padL) / g.w);
+  const nTop = Math.round(g.hi - (Math.min(b.y0, b.y1) - g.top) / g.semi), nBot = Math.round(g.hi - (Math.max(b.y0, b.y1) - g.top) / g.semi);
+  S.sel.clear();
+  for (let i = 0; i < L; i++) {
+    const st = S.edit.steps[i];
+    if (st.mode !== 'note') continue;
+    let j = i; while (j + 1 < L && S.edit.steps[j + 1].mode === 'tie') j++;
+    if (j >= sa && i <= sb && st.note >= nBot && st.note <= nTop) S.sel.add(i);
+  }
+}
+$('view').addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const h = hitStep(ev), g = S.geo;
+  const dx = Math.abs(h.x - drag.x0), dy = Math.abs(h.y - drag.y0);
+  if (drag.kind === 'rpending') {
+    if (dx < g.w * 0.25 && dy < g.semi * 0.8) return;
+    drag.kind = 'band';
+    S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
+  }
+  if (drag.kind === 'pending') {
+    if (lastPointer !== 'mouse' && dx >= g.w * 0.4) {        // finger: sideways = mark (mouse: right button)
+      clearTimeout(drag.timer);
+      drag.kind = 'band';
+      S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
+    } else if (dy >= g.semi * 0.6) {
+      clearTimeout(drag.timer);
+      const s = S.edit.steps[drag.i], keep = drag.orig.mode === 'note';
+      s.mode = 'note'; s.note = h.n; s.accent = keep && drag.orig.accent; s.slide = keep && drag.orig.slide;
+      drag.kind = 'note'; drag.moved = true; drag.wasNote = false; drag.n0 = h.n;
+      S.sel.clear();
+      TD3.normalize(S.edit); draw();
+      return;
+    } else return;
+  }
+  if (drag.kind === 'band') {
+    S.band.x1 = h.x; S.band.y1 = h.y;
+    bandSelect(); draw();
+    return;
+  }
+  // note: pitch
+  if (dy >= g.semi * 0.6) clearTimeout(drag.timer);   // dragging, not a long press
+  if (!drag.moved && dy < g.semi * 0.6) return;
+  drag.moved = true;
+  if (drag.group) {
+    let d = h.n - drag.n0;
+    for (const m of drag.group) d = Math.max(NOTE_MIN - m.n, Math.min(NOTE_MAX - m.n, d));
+    for (const m of drag.group) S.edit.steps[m.k].note = m.n + d;
+  } else {
+    S.edit.steps[drag.i].note = h.n;
+  }
+  TD3.normalize(S.edit); draw();
+});
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  const d = drag; drag = null;
+  if (d.kind === 'rpending') return;                              // plain right click: tie (contextmenu)
+  if (d.kind === 'band') { S.band = null; skipContext = true; setTimeout(() => { skipContext = false; }, 400); draw(); return; }
+  const s = S.edit.steps[d.i];
+  if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
+    const keep = d.orig.mode === 'note';
+    s.mode = 'note'; s.note = d.n; s.accent = keep && d.orig.accent; s.slide = keep && d.orig.slide;
+    S.sel.clear();
+  } else if (d.wasNote && !d.moved) { s.mode = 'rest'; S.sel.delete(d.i); }
+  changed();
+}
+$('view').addEventListener('pointerup', endDrag);
+$('view').addEventListener('pointercancel', endDrag);
+
+// ---------- move notes up / down ----------
+// the marked notes, or all notes when none is marked; nothing moves if one would leave C1..C4
+function transpose(d) {
+  const L = S.edit.length;
+  let ks = [...S.sel].filter(k => k < L && S.edit.steps[k].mode === 'note');
+  if (!ks.length) ks = [...Array(L).keys()].filter(k => S.edit.steps[k].mode === 'note');
+  if (!ks.length || ks.some(k => S.edit.steps[k].note + d < NOTE_MIN || S.edit.steps[k].note + d > NOTE_MAX)) return;
+  for (const k of ks) S.edit.steps[k].note += d;
+  changed();
+}
+$('upBtn').onclick = ev => transpose(ev.shiftKey ? 12 : 1);
+$('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
+
+// ---------- capture ----------
+const cap = new TD3.Capture({
+  onPattern: (p, info) => { S.liveRaw = p; S.liveInfo = info; autoAlign(); applyRot(); updateInfo(); if (S.pendingTake && info.confirmed) doTake(); else autoLoadCheck(); },
+  onStep: (i) => { S.liveRawPos = i; applyRotPos(); draw(); },
+  onState: st => { $('runState').textContent = st.startsWith('running') ? 'TD-3 running' : 'TD-3 stopped'; $('runState').className = 'pill' + (st.startsWith('running') ? ' good' : ''); if (st === 'stopped') { S.liveRawPos = -1; S.livePos = -1; draw(); } },
+});
+// The TD-3 may run without being started by MIDI: the capture then starts anywhere in the
+// pattern. Once the pattern on the device is known (dump), the capture is rotated so that
+// step 1 is the real step 1.
+function applyRot() {
+  const L = S.liveRaw.length;
+  S.live = S.liveRot % L ? TD3.rotate(S.liveRaw, S.liveRot) : TD3.clonePattern(S.liveRaw);
+  applyRotPos();
+}
+function applyRotPos() {
+  const L = S.liveRaw.length;
+  S.livePos = S.liveRawPos < 0 ? -1 : ((S.liveRawPos - S.liveRot) % L + L) % L;
+}
+function autoAlign() {
+  if (!S.ref || !S.liveInfo || !S.liveInfo.confirmed || S.ref.length !== S.liveRaw.length) return;
+  const m = TD3.matchRotated(S.liveRaw, S.ref);
+  if (m.score >= 0.75) S.liveRot = m.rot;
+}
+function setRef(p) { S.ref = TD3.normalize(TD3.clonePattern(p)); autoAlign(); applyRot(); updateInfo(); draw(); }
+function updateInfo() {
+  const i = S.liveInfo;
+  if (!i) { $('info').textContent = ''; return; }
+  if (S.pendingTake) $('info').textContent = 'reading the running pattern … (two loops)';
+  else if (S.scanning) return;
+  else $('info').textContent = i.confirmed ? `TD-3 running · length ${i.length}` + (S.ref ? '' : ' · slot not known yet') : 'TD-3 running …';
+}
+for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.value = v; o.textContent = v; $('editLen').appendChild(o); }
+
+// ---------- take the running pattern ----------
+// Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
+// its slot in the background; at 100 % writing is switched on.
+$('takeBtn').onclick = () => {
+  if (S.scanning) return;
+  if (S.editDirty && !confirm('Replace your edits in the editor with the running pattern?')) return;
+  const playing = cap.running;
+  cap.reset();
+  S.liveRaw = TD3.emptyPattern(16); S.liveRawPos = -1; S.liveInfo = null;
+  S.pendingTake = true;
+  $('info').textContent = playing ? 'reading the running pattern … (two loops)' : 'waiting for the TD-3 – press Play there';
+};
+// Auto: the TD-3 plays a different pattern than the one known to be on it (fetched or
+// written) -> take it. Small differences (an edit not yet heard) do not count: only a
+// clearly different pattern (< 75 % in every rotation), and not right after a write.
+S.writeGraceUntil = 0;
+function autoLoadCheck() {
+  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag) return;
+  if (!S.liveInfo || !S.liveInfo.confirmed || Date.now() < S.writeGraceUntil) return;
+  const m = S.ref && S.ref.length === S.liveRaw.length ? TD3.matchRotated(S.liveRaw, S.ref) : { score: 0 };
+  if (m.score >= 0.75) return;
+  $('info').textContent = 'new pattern on the TD-3 – taking it …';
+  doTake();
+}
+$('autoLoad').checked = load('td3.autoLoad') === true;
+$('autoLoad').onchange = () => { save('td3.autoLoad', $('autoLoad').checked); if ($('autoLoad').checked) autoLoadCheck(); };
+async function doTake() {
+  S.pendingTake = false;
+  $('autoWrite').checked = false;          // back on only when the slot is found at 100 %
+  setEdit(S.live, 'live');
+  $('takeBtn').disabled = true; S.scanning = true;
+  $('info').textContent = 'taken · searching its slot …';
+  try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
+}
+$('editLen').onchange = () => { S.edit.length = Number($('editLen').value); changed(); };
+$('clearBtn').onclick = () => { const L = S.edit.length; S.edit = TD3.emptyPattern(L); S.sel.clear(); changed(); };
+// rotate inside the pattern length; one undo step each, written like any other edit
+$('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); changed(); };
+$('rotR').onclick = () => { S.edit = TD3.rotate(S.edit, -1); S.sel.clear(); changed(); };
+
+// ---------- MIDI ----------
+function fillPorts() {
+  const keepIn = $('inSel').value, keepOut = $('outSel').value;
+  for (const [sel, ports] of [[$('inSel'), S.midi.inputs], [$('outSel'), S.midi.outputs]]) {
+    sel.innerHTML = '<option value="">–</option>';
+    for (const p of ports.values()) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
+  }
+  const pick = (sel, keep, ports) => {
+    if (keep && [...ports.keys()].includes(keep)) sel.value = keep;
+    else { const td = [...ports.values()].find(p => /td-?3/i.test(p.name)); if (td) sel.value = td.id; }
+  };
+  pick($('inSel'), keepIn, S.midi.inputs); pick($('outSel'), keepOut, S.midi.outputs);
+  bindPorts();
+}
+function bindPorts() {
+  if (S.input) S.input.onmidimessage = null;
+  S.input = S.midi.inputs.get($('inSel').value) || null;
+  S.output = S.midi.outputs.get($('outSel').value) || null;
+  if (S.input) S.input.onmidimessage = onMidi;
+}
+// raw log of everything except clock (clock is counted), for the diagnosis file
+const rawLog = []; let clockCount = 0;
+function onMidi(e) {
+  const d = e.data;
+  if (d[0] === 0xF8) clockCount++;
+  else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
+  if (d[0] === 0xF0) return onSysex(d);
+  cap.feed(d);
+}
+for (let c = 0; c < 16; c++) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $('chSel').appendChild(o); }
+$('chSel').onchange = () => { S.channel = Number($('chSel').value); };
+$('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
+
+if (navigator.requestMIDIAccess) {
+  navigator.requestMIDIAccess({ sysex: true }).then(m => {
+    S.midi = m; m.onstatechange = fillPorts; fillPorts();
+    $('midiState').textContent = 'MIDI + SysEx ok'; $('midiState').className = 'pill good';
+  }, err => {
+    $('midiState').textContent = 'no MIDI access'; $('midiState').className = 'pill bad';
+    $('midiState').title = String(err);
+  });
+} else { $('midiState').textContent = 'browser without Web MIDI (use Chrome/Edge)'; $('midiState').className = 'pill bad'; }
+
+// ---------- playback ----------
+let player = null;
+function send(data, t) { if (S.output) S.output.send(data, t); }
+$('playBtn').onclick = () => player ? stopPlay() : startPlay();
+function startPlay() {
+  if (!S.output) { alert('No MIDI output selected.'); return; }
+  const look = 0.25;   // seconds scheduled ahead
+  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false };
+  $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
+  const tick = () => {
+    const now = performance.now();
+    while (player && player.loopStart - now < look * 1000) scheduleLoop();
+    if (player) {
+      const p = S.edit, dur = stepMs(p);
+      const pos = Math.floor((now - (player.loopStart - p.length * dur)) / dur);
+      if (pos !== S.playPos && pos >= 0 && pos < p.length) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+    }
+  };
+  player.timer = setInterval(tick, 20); tick();
+}
+function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
+function scheduleLoop() {
+  const p = TD3.clonePattern(S.edit), dur = stepMs(p), t0 = player.loopStart, ch = S.channel;
+  if ($('sendClock').checked) {
+    if (!player.clockStarted) { send([0xFA], t0); player.clockStarted = true; }
+    for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
+  }
+  const ev = TD3.playEvents(p, { velNormal: Number($('velN').value), velAccent: Number($('velA').value) });
+  for (const e of ev) {
+    const t = t0 + (e.step + e.frac) * dur;
+    send(e.type === 'on' ? [0x90 | ch, e.note, e.vel] : [0x80 | ch, e.note, 0], t);
+  }
+  player.loopStart = t0 + p.length * dur;
+}
+function stopPlay() {
+  if (!player) return;
+  clearInterval(player.timer);
+  if (S.output) {
+    if (S.output.clear) S.output.clear();
+    if ($('sendClock').checked) send([0xFC]);
+    send([0xB0 | S.channel, 123, 0]);
+  }
+  player = null; S.playPos = -1;
+  $('playBtn').textContent = '▶ Play'; $('playBtn').classList.remove('on');
+  draw();
+}
+
+// ---------- SysEx ----------
+['I', 'II', 'III', 'IV'].forEach((g, k) => { const o = document.createElement('option'); o.value = k; o.textContent = g; $('grpSel').appendChild(o); });
+for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.value = k; o.textContent = k + 1; $('patSel').appendChild(o); }
+function slot() { return { g: Number($('grpSel').value), p: Number($('secSel').value) * 8 + Number($('patSel').value) }; }
+function slotName(g, p) { return `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][g] || g + 1} / ${(p % 8) + 1} / ${p < 8 ? 'A' : 'B'}`; }
+function hex(d) { return Array.from(d, b => b.toString(16).padStart(2, '0')).join(' '); }
+
+let sysWait = null;
+function onSysex(d) {
+  if (TD3.isPatternDump(d) && sysWait) { const w = sysWait; sysWait = null; clearTimeout(w.to); w.resolve(d); }
+}
+function fetchSlot(g, p) {
+  return new Promise((resolve, reject) => {
+    if (!S.output || !S.input) return reject(new Error('select MIDI In/Out'));
+    sysWait = { resolve, to: setTimeout(() => { sysWait = null; reject(new Error('no reply')); }, 1500) };
+    S.output.send(TD3.requestPattern(g, p));
+  });
+}
+// the device's own numbering, as found in its reply
+function setTarget(d) {
+  const prev = S.target;
+  const same = prev && prev.g === d[8] && prev.p === d[9];
+  if (!same) $('autoWrite').checked = false;   // never keep writing into a different slot
+  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false };
+  updateTarget();
+}
+function updateTarget() {
+  const t = S.target, ok = !!(t && S.codec.calibrated);
+  $('autoWrite').disabled = !ok;
+  if (!ok) $('autoWrite').checked = false;
+  $('writeBtn').disabled = !t;
+  $('targetInfo').textContent = !t ? 'no slot fetched' :
+    `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})` + (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
+}
+$('fetchBtn').onclick = async () => {
+  const { g, p } = slot();
+  $('sysState').textContent = 'fetching ' + slotName(g, p) + ' …';
+  try {
+    const d = await fetchSlot(g, p);
+    cachePut(d);
+    S.lastDump = Array.from(d); S.lastDumpSlot = { g, p }; S.fetchedOk = true;
+    setTarget(d);
+    setEdit(TD3.decodeDump(d, S.codec).pattern, 'sysex');
+    const ans = slotName(d[8], d[9]);
+    $('sysState').textContent = `requested ${slotName(g, p)}, reply ${ans} (${d.length} bytes)` + (d[8] !== g || d[9] !== p ? ' – numbering differs!' : '');
+  } catch (e) { $('sysState').textContent = e.message; }
+};
+async function writeTarget(ask) {
+  const t = S.target;
+  if (!t || !S.output) return;
+  if (!S.aligned) {
+    if (!ask) return;
+    if (!confirm('The editor shows a captured pattern whose step 1 is not known – it may be shifted. Write anyway?')) return;
+  }
+  if (ask && !confirm(`Overwrite pattern ${slotName(t.g, t.p)} on the TD-3?` + (S.codec.calibrated ? '' : '\n\nThe codec is NOT calibrated – the result may be wrong.'))) return;
+  if (!t.backedUp && $('backupSw').checked) {
+    download(`td3-backup-${hex([t.g, t.p]).replace(' ', '-')}.syx`, new Uint8Array(t.backup));
+    t.backedUp = true;
+  }
+  const out = TD3.encodeDump(S.edit, t.g, t.p, S.codec, t.extra, t.backup);
+  S.output.send(out);
+  cachePut(out);
+  setRef(S.edit);
+  S.writeGraceUntil = Date.now() + 6000;   // the TD-3 may need a loop or two before it plays it
+  $('sysState').textContent = slotName(t.g, t.p) + ' written ' + new Date().toLocaleTimeString();
+}
+$('writeBtn').onclick = () => writeTarget(true);
+$('backupSw').checked = load('td3.backup') !== false;
+$('backupSw').onchange = () => save('td3.backup', $('backupSw').checked);
+let autoTimer = null;
+function scheduleAutoWrite() {
+  if (!$('autoWrite').checked || !S.target || !S.codec.calibrated || S.scanning || !S.aligned) return;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => writeTarget(false), 300);
+}
+$('autoWrite').onchange = () => {
+  if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + slotName(S.target.g, S.target.p) + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
+};
+function applyCalibration(best, dump) {
+  S.codec = Object.assign({}, best.codec, { calibrated: true }); save('td3.codec', S.codec);
+    setTarget(dump);
+  const dec = TD3.decodeDump(dump, S.codec).pattern;
+  setEdit(dec, 'sysex');
+  if (best.rot != null) S.liveRot = best.rot;
+  setRef(dec);
+}
+// ---------- slot search ----------
+// A remembered copy of every slot (kept up to date on fetch and write) makes the search
+// instant: compare against the copies, then fetch only the winner fresh to confirm it.
+// If the copy is stale (pattern changed on the TD-3 itself), a full search runs.
+S.slotCache = load('td3.slotCache') || {};          // 'gg pp' -> dump as hex
+function cachePut(d) { S.slotCache[hex([d[8], d[9]])] = hex(d); save('td3.slotCache', S.slotCache); }
+function unhex(h) { return h.split(' ').map(x => parseInt(x, 16)); }
+function isTarget(d) { return S.target && d[8] === S.target.g && d[9] === S.target.p ? 1 : 0; }
+function scoreDump(d) {
+  // known codec: only the rotation is searched; otherwise codec and rotation
+  return S.codec.calibrated
+    ? Object.assign(TD3.matchRotated(S.liveRaw, TD3.decodeDump(d, S.codec).pattern), { codec: S.codec })
+    : TD3.calibrate(d, S.liveRaw);
+}
+
+async function scanSlots() {
+  if (!S.liveInfo || !S.liveInfo.confirmed) { $('sysState').textContent = 'Capture a pattern first (two loops).'; return; }
+  // 1) quick path: remembered copies, winner confirmed fresh
+  if (S.codec.calibrated && Object.keys(S.slotCache).length) {
+    const cands = Object.values(S.slotCache).map(unhex).map(d => Object.assign(scoreDump(d), { d }))
+      .filter(r => r.score === 1).sort((a, b) => isTarget(b.d) - isTarget(a.d));
+    for (const c of cands) {
+      $('sysState').textContent = 'checking ' + slotName(c.d[8], c.d[9]) + ' …';
+      let fresh;
+      try { fresh = await fetchSlot(c.d[8], c.d[9]); } catch (e) { break; }
+      cachePut(fresh);
+      const r = scoreDump(fresh);
+      if (r.score === 1) {
+        const others = cands.filter(o => o !== c).map(o => slotName(o.d[8], o.d[9]));
+        return found({ score: 1, codec: r.codec, rot: r.rot, g: fresh[8], p: fresh[9], d: Array.from(fresh) }, others);
+      }
+    }
+  }
+  // 2) full search: every slot fresh (fills the list)
+  const all = [];
+  for (let g = 0; g < 8; g++) {
+    let groupAnswered = false;
+    for (let p = 0; p < 16; p++) {
+      $('sysState').textContent = `searching … ${slotName(g, p)}`;
+      let d;
+      try { d = await fetchSlot(g, p); }
+      catch (e) { break; }
+      groupAnswered = true;
+      cachePut(d);
+      scanDumps[hex([g, p])] = hex(d);
+      const cal = scoreDump(d);
+      all.push({ score: cal.score, codec: cal.codec, rot: cal.rot, g, p, d: Array.from(d) });
+    }
+    if (!groupAnswered) break;
+  }
+  if (!all.length) { $('sysState').textContent = 'no replies'; return; }
+  all.sort((a, b) => b.score - a.score || isTarget(b.d) - isTarget(a.d));
+  const best = all[0];
+  const others = all.slice(1).filter(o => o.score === 1 && best.score === 1).map(o => slotName(o.d[8], o.d[9]));
+  found(best, others);
+}
+
+function found(best, others) {
+  S.lastDump = best.d; S.fetchedOk = true;
+  const ans = slotName(best.d[8], best.d[9]);
+  if (best.score >= 0.9) {
+    applyCalibration(best, best.d);
+    if (best.score === 1 && S.codec.calibrated) $('autoWrite').checked = true;   // sure match: write immediately
+    const diff = TD3.matchDiff(TD3.rotate(S.liveRaw, best.rot || 0), TD3.decodeDump(best.d, S.codec).pattern) || [];
+    $('sysState').textContent = `found: ${ans}, ${Math.round(best.score * 100)} %` + (best.rot ? ` · capture shifted by ${best.rot} steps, aligned` : '') +
+      (diff.length ? ` · differs at step ${diff.map(i => i + 1).join(', ')}` : '') +
+      (others && others.length ? ` · same pattern also in ${others.join(', ')}` : '');
+  } else {
+    setTarget(best.d);
+    $('autoWrite').checked = false;
+    $('sysState').textContent = `writing off: step 1 unknown · nothing found for sure (best: ${ans}, ${Math.round(best.score * 100)} %).`;
+  }
+}
+
+// ---------- diagnosis ----------
+const scanDumps = {};
+$('diagBtn').onclick = () => {
+  if (S.lastDump) scanDumps['last'] = hex(S.lastDump);
+  download('td3-diagnose.json', {
+    time: new Date().toISOString(),
+    input: S.input && S.input.name, output: S.output && S.output.name,
+    live: S.live, liveRaw: S.liveRaw, liveRot: S.liveRot, liveInfo: S.liveInfo, notes: cap.notes, clocks: cap.clocks, phaseKnown: cap.phaseKnown,
+    edit: S.edit, codec: S.codec, target: S.target, status: $('sysState').textContent, dumps: scanDumps, cache: S.slotCache, rawLog,
+  });
+};
+
+// ---------- files ----------
+function download(name, data) {
+  const blob = new Blob([data instanceof Uint8Array ? data : JSON.stringify(data, null, 1)]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('saveBtn').onclick = () => download('td3-pattern.json', S.edit);
+$('loadFile').onchange = async () => {
+  const f = $('loadFile').files[0]; if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  if (buf[0] === 0xF0) { if (TD3.isPatternDump(buf)) setEdit(TD3.decodeDump(buf, S.codec).pattern, 'file'); else alert('Not a TD-3 pattern dump.'); }
+  else { try { setEdit(JSON.parse(new TextDecoder().decode(buf)), 'file'); } catch { alert('File not readable.'); } }
+  $('loadFile').value = '';
+};
+
+updateTarget();
+$('editLen').value = S.edit.length;
+$('view').style.cursor = 'pointer';
+draw();
+let resizeTimer = null;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
+</script>
+</body>
+</html>

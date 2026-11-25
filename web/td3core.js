@@ -1,0 +1,541 @@
+/* TD-3 pattern core: model, live capture from MIDI, SysEx (experimental), calibration.
+ * Plain script: in the browser it defines window.TD3, in Node module.exports. */
+(function (root) {
+  'use strict';
+
+  const STEPS = 16;
+  const TICKS_PER_STEP = 6;            // 24 ppqn MIDI clock, 16th steps
+  const SYSEX_HEADER = [0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A];
+  const CMD_REQUEST = 0x77;
+  const CMD_PATTERN = 0x78;
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  // ---------- model ----------
+  // step.mode: 'note' | 'tie' | 'rest'. A tie continues the previous note (note copied for drawing).
+  // step.slide on a step means: this note glides into the next note.
+  function emptyStep() { return { mode: 'rest', note: null, accent: false, slide: false }; }
+  function emptyPattern(length) {
+    return { length: length || 16, triplet: false, steps: Array.from({ length: STEPS }, emptyStep) };
+  }
+  function clonePattern(p) { return JSON.parse(JSON.stringify(p)); }
+  function noteName(n) { return n == null ? '—' : NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); }
+
+  // Fill note values of tie steps from the note they continue; drop dangling ties.
+  function normalize(p) {
+    let last = null, lastAccent = false, restBefore = false;
+    for (let i = 0; i < p.length; i++) {
+      const s = p.steps[i];
+      if (s.mode === 'note') { last = s.note; lastAccent = s.accent; }
+      else if (s.mode === 'tie') {
+        if (last == null && !restBefore) {
+          // ties at the start of the loop continue the last note of the pattern
+          // (a tie right after a rest has nothing to hold: it stays a rest)
+          for (let j = p.length - 1; j > i; j--) {
+            if (p.steps[j].mode === 'note') { last = p.steps[j].note; lastAccent = p.steps[j].accent; break; }
+            if (p.steps[j].mode === 'rest') break;
+          }
+        }
+        if (last == null) { s.mode = 'rest'; s.note = null; }
+        else { s.note = last; s.accent = lastAccent; }
+      } else { s.note = null; s.slide = false; s.accent = false; last = null; restBefore = true; }
+    }
+    for (let i = p.length; i < STEPS; i++) if (!p.steps[i]) p.steps[i] = emptyStep();
+    return p;
+  }
+
+  function stepSig(s) {
+    if (!s || s.mode === 'rest') return 'r';
+    return s.mode[0] + s.note + (s.accent ? 'A' : '') + (s.slide ? 'S' : '');
+  }
+
+  function patternsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (stepSig(a.steps[i]) !== stepSig(b.steps[i])) return false;
+    return true;
+  }
+
+  // Sound-equivalent form for comparing, as the TD-3 plays it (and sends it on MIDI):
+  //  - a slide into the same pitch is a held note = tie
+  //  - a slide into a rest holds the note through that rest step = tie (seen on hardware:
+  //    IV/4/A "n24S r r" plays as "n24 t24 r")
+  //    The slide stored on the note reached by a same-pitch slide is not sent at all, and
+  //    its accent can not be told apart reliably (seen on hardware: IV/5/A "t36S n36AS n50"
+  //    and "t36S n36S n50" both play the C2 to step 14 without a slide into the D3).
+  //    So both sides become "held, no accent, no slide" there.
+  function canonical(p) {
+    const q = clonePattern(p), L = q.length;
+    for (let i = 0; i < L; i++) {
+      const s = q.steps[i], n = q.steps[(i + 1) % L];
+      if (s.mode === 'rest' || !s.slide || L < 2) continue;
+      if (n.mode === 'note' && n.note === s.note) {
+        s.slide = false; n.mode = 'tie'; n.accent = false; n.slide = false;
+      } else if (n.mode === 'rest') {
+        s.slide = false; n.mode = 'tie';
+      }
+    }
+    return normalize(q);
+  }
+
+  // Steps (0-based) where a and b differ in sound.
+  function matchDiff(a, b) {
+    if (a.length !== b.length) return null;
+    const ca = canonical(a), cb = canonical(b), out = [];
+    for (let i = 0; i < a.length; i++) if (stepSig(ca.steps[i]) !== stepSig(cb.steps[i])) out.push(i);
+    return out;
+  }
+
+  // Score 0..1 how well pattern b matches pattern a (same length, transposition-exact).
+  function matchScore(a, b) {
+    const d = matchDiff(a, b);
+    return d ? 1 - d.length / a.length : 0;
+  }
+
+  // ---------- live capture ----------
+  // Feed raw MIDI bytes (clock, start, stop, note on/off). The TD-3 sends its sequencer
+  // notes and clock on MIDI OUT while playing; from that the running pattern is rebuilt.
+  class Capture {
+    constructor(opts) {
+      opts = opts || {};
+      this.channel = opts.channel == null ? -1 : opts.channel;   // -1 = any channel
+      this.lengthMode = opts.lengthMode || 'auto';                // 'auto' | number
+      this.accentThreshold = opts.accentThreshold == null ? null : opts.accentThreshold;
+      this.onStep = opts.onStep || null;          // (stepInPattern, absStep) per step boundary
+      this.onPattern = opts.onPattern || null;    // (pattern, info) when the rebuild changes
+      this.onState = opts.onState || null;        // (stateString)
+      this.maxSteps = 96;
+      this.reset();
+    }
+
+    reset() {
+      this.clocks = 0;            // clocks since start
+      this.running = false;
+      this.phaseKnown = false;    // true when a Start (FA) was seen
+      this.notes = [];            // {note, vel, on, off} positions in steps (float)
+      this.active = new Map();    // note -> note record
+      this.lastPattern = null;
+      this.lastInfo = null;
+      this.stepAbs = -1;
+      this.base = 0;              // abs step offset after trimming
+    }
+
+    pos() { return Math.max(0, this.clocks - 1) / TICKS_PER_STEP; }
+    // Notes that arrive up to 2 ticks before a step boundary belong to that step (jitter).
+    stepOfPos(p) { return Math.floor(p + 2 / TICKS_PER_STEP + 1e-9); }
+
+    feed(data) {
+      const st = data[0];
+      if (st === 0xF8) return this._clock();
+      if (st === 0xFA) return this._start();
+      if (st === 0xFB) { this.running = true; this._state(); return; }
+      if (st === 0xFC) { this.running = false; this._releaseAll(); this._state(); return; }
+      const type = st & 0xF0, ch = st & 0x0F;
+      if (type !== 0x90 && type !== 0x80) return;
+      if (this.channel >= 0 && ch !== this.channel) return;
+      const note = data[1], vel = data[2] || 0;
+      if (type === 0x90 && vel > 0) this._noteOn(note, vel); else this._noteOff(note);
+    }
+
+    _state() { if (this.onState) this.onState(this.running ? (this.phaseKnown ? 'running' : 'running (start missed)') : 'stopped'); }
+
+    _start() {
+      this.reset();
+      this.running = true;
+      this.phaseKnown = true;
+      this._state();
+    }
+
+    _clock() {
+      if (!this.running) {
+        // clock without start: we joined mid-play; count anyway, phase unknown
+        if (this.clocks === 0 && !this.phaseKnown) { this.running = true; this._state(); }
+        else if (!this.running) return;
+      }
+      this.clocks++;
+      const s = Math.floor(this.pos());
+      if (s !== this.stepAbs) {
+        this.stepAbs = s;
+        this._rebuild();
+        if (this.onStep && this.lastInfo) {
+          const L = this.lastInfo.length;
+          this.onStep(((s - this.lastInfo.origin) % L + L) % L, s);
+        }
+        this._trim();
+      }
+    }
+
+    _noteOn(note, vel) {
+      if (!this.phaseKnown && this.notes.length === 0 && this.clocks > 0) {
+        // anchor step 0 to the first note we hear
+        this.clocks = 1;
+        this.stepAbs = 0;
+      }
+      const p = this.pos();
+      const old = this.active.get(note);
+      if (old) old.off = p;
+      const rec = { note, vel, on: p, off: null };
+      this.notes.push(rec);
+      this.active.set(note, rec);
+    }
+
+    _noteOff(note) {
+      const rec = this.active.get(note);
+      if (!rec) return;
+      rec.off = this.pos() + 0.5 / TICKS_PER_STEP;
+      this.active.delete(note);
+    }
+
+    _releaseAll() { const p = this.pos(); for (const r of this.active.values()) r.off = p; this.active.clear(); }
+
+    _trim() {
+      // keep memory bounded: drop notes far in the past
+      const keepFrom = this.stepAbs - this.maxSteps;
+      if (keepFrom > 0 && this.notes.length && this.notes[0].off != null && this.notes[0].off < keepFrom) {
+        this.notes = this.notes.filter(n => n.off == null || n.off >= keepFrom);
+      }
+    }
+
+    accentOf(vel) {
+      if (this.accentThreshold != null) return vel >= this.accentThreshold;
+      let lo = 127, hi = 0;
+      for (const n of this.notes) { if (n.vel < lo) lo = n.vel; if (n.vel > hi) hi = n.vel; }
+      if (hi - lo < 8) return false;
+      return vel > (hi + lo) / 2;
+    }
+
+    // Steps 0..upTo-1 (absolute) as pattern steps.
+    absSteps(upTo) {
+      const out = [];
+      const first = Math.max(0, upTo - this.maxSteps);
+      const byStep = new Map();
+      for (const n of this.notes) {
+        const s = this.stepOfPos(n.on);
+        if (!byStep.has(s) || byStep.get(s).vel < n.vel) byStep.set(s, n);
+      }
+      for (let s = first; s < upTo; s++) {
+        const on = byStep.get(s);
+        const st = emptyStep();
+        if (on) {
+          st.mode = 'note'; st.note = on.note; st.accent = this.accentOf(on.vel);
+        } else {
+          // held from earlier? (tie, or slide into the same pitch: identical on MIDI)
+          const held = this.notes.find(n => this.stepOfPos(n.on) < s && (n.off == null || n.off > s + 0.15));
+          if (held) { st.mode = 'tie'; st.note = held.note; st.accent = this.accentOf(held.vel); }
+        }
+        out.push({ abs: s, step: st });
+      }
+      // slides: next note-on arrives while the previous note still sounds (legato).
+      // Same pitch: the TD-3 sends note off + note on at the same moment instead (seen on
+      // hardware, IV/5/A): a note held right up to the next note-on of its pitch slides.
+      for (let i = 0; i < out.length; i++) {
+        const cur = out[i].step;
+        if (cur.mode === 'rest') continue;
+        const nxt = out[i + 1] && out[i + 1].step;
+        if (!nxt || nxt.mode !== 'note') continue;
+        const s = out[i + 1].abs;
+        const nOn = byStep.get(s);
+        const prev = this.notes.find(n => n !== nOn && this.stepOfPos(n.on) <= out[i].abs && this.stepOfPos(n.on) < s &&
+          (n.off == null || n.off > nOn.on + 0.01 || (n.note === nOn.note && n.off >= nOn.on - 0.05)) && n.on < nOn.on);
+        if (prev) cur.slide = true;
+      }
+      return out;
+    }
+
+    static detectPeriod(sigs, maxLen) {
+      const N = sigs.length;
+      for (let L = 1; L <= maxLen; L++) {
+        if (N < 2 * L) return null;
+        let ok = true;
+        for (let i = 0; i + L < N; i++) if (sigs[i] !== sigs[i + L]) { ok = false; break; }
+        if (ok) return L;
+      }
+      return null;
+    }
+
+    _rebuild() {
+      const complete = this.stepAbs;            // steps < stepAbs are complete
+      if (complete <= 0) return;
+      const all = this.absSteps(complete);
+      const first = all.length ? all[0].abs : 0;
+      let L, confirmed = false;
+      if (this.lengthMode === 'auto') {
+        // look only at whole loops measured from the origin (step 0 after Start)
+        // step 0 of the very first loop has no "previous loop": a tie/slide from the
+        // last step shows up there as a fresh note only once, so leave it out.
+        // The newest step's slide is not known yet (the next note-on has not arrived): leave it out too.
+        const sigs = all.filter(x => x.abs > 0).slice(0, -1).map(x => stepSig(x.step));
+        const p = Capture.detectPeriod(sigs.slice(-Math.min(sigs.length, 34)), STEPS);
+        if (p) {
+          // prefer 16 if 16 is also consistent and seen twice (pattern with repeated halves)
+          L = p; confirmed = true;
+          for (const cand of [16, 8]) {
+            if (cand > p && cand % p === 0 && sigs.length >= 2 * cand) { L = cand; break; }
+          }
+        } else L = 16;
+      } else { L = this.lengthMode; confirmed = complete >= L; }
+
+      // take the latest complete loop (aligned to origin 0)
+      const origin = 0;
+      const loops = Math.floor((complete - origin) / L);
+      const pat = emptyPattern(L);
+      let cycleStart;
+      if (loops >= 1) cycleStart = origin + (loops - 1) * L;
+      else cycleStart = origin;
+      for (let i = 0; i < L; i++) {
+        const a = all.find(x => x.abs === cycleStart + i);
+        if (a) pat.steps[i] = Object.assign({}, a.step);
+      }
+      // a slide flag on the last step of the loop depends on the next loop's first note
+      // (its next note-on may not have arrived yet), so take it from the loop before.
+      if (loops >= 2) {
+        const prevLast = all.find(x => x.abs === cycleStart - 1);
+        if (prevLast && prevLast.step.mode !== 'rest' && pat.steps[L - 1].mode !== 'rest') pat.steps[L - 1].slide = prevLast.step.slide;
+      }
+      normalize(pat);
+      const info = { length: L, confirmed, loops, phaseKnown: this.phaseKnown, origin, complete: loops >= 1 };
+      if (!this.lastPattern || !patternsEqual(this.lastPattern, pat) || !this.lastInfo || this.lastInfo.confirmed !== confirmed) {
+        this.lastPattern = pat; this.lastInfo = info;
+        if (this.onPattern) this.onPattern(clonePattern(pat), info);
+      } else this.lastInfo = info;
+      if (first > 0) this.base = first;
+    }
+  }
+
+  // ---------- SysEx (format partly guessed: calibrate against a captured pattern) ----------
+  // Pattern dump layout as publicly reverse-engineered for the TD-3:
+  //  F0 00 20 32 00 01 0A 78 GG PP 00 01
+  //  pitch[16] x2 nibbles, accent[16] x2, slide[16] x2, triplet x2, length x2, 00 00, tie x4 nibbles, rest x4 nibbles, F7
+  // Calibrated on a real TD-3 (2026-11-25, pattern IV/4/A: capture and dump matched 100 %).
+  const DEFAULT_CODEC = {
+    pitchOffset: 12,       // midi = (pitch value & 0x7F) + 12  (confirmed)
+    packed: true,          // pitch/accent/slide: one entry per *note*, ties skip an entry (confirmed;
+                           // per-step decoding misaligns after a tie). Rests: assumed to skip too (unverified)
+    bitOrder: 0,           // bytes: steps 4-7, 0-3, 12-15, 8-11 (confirmed)
+    tieMeansHold: false,   // tie bit 1 = new note, 0 = step holds the previous note (confirmed)
+    restMeansRest: true,   // rest bit 1 = rest (as documented; one rest seen in a dump)
+    calibrated: true,
+  };
+
+  function requestPattern(group, pattern) { return [...SYSEX_HEADER, CMD_REQUEST, group & 0x0F, pattern & 0x0F, 0xF7]; }
+
+  function isPatternDump(d) {
+    if (!d || d.length < 20) return false;
+    for (let i = 0; i < SYSEX_HEADER.length; i++) if (d[i] !== SYSEX_HEADER[i]) return false;
+    return d[7] === CMD_PATTERN;
+  }
+
+  function nib2(d, i) { return ((d[i] & 0x0F) << 4) | (d[i + 1] & 0x0F); }
+  function bits16(d, i, order) {
+    const n = [d[i] & 15, d[i + 1] & 15, d[i + 2] & 15, d[i + 3] & 15];
+    if (order === 1) return (n[0] << 12) | (n[1] << 8) | (n[2] << 4) | n[3];
+    return ((n[2] << 4 | n[3]) << 8) | (n[0] << 4 | n[1]);
+  }
+  function put16(v, order) {
+    if (order === 1) return [(v >> 12) & 15, (v >> 8) & 15, (v >> 4) & 15, v & 15];
+    const lo = v & 0xFF, hi = (v >> 8) & 0xFF;
+    return [lo >> 4, lo & 15, hi >> 4, hi & 15];
+  }
+
+  function parseDumpRaw(d) {
+    const o = 12;
+    const pitch = [], accent = [], slide = [];
+    for (let i = 0; i < 16; i++) pitch.push(nib2(d, o + i * 2));
+    for (let i = 0; i < 16; i++) accent.push(nib2(d, o + 32 + i * 2));
+    for (let i = 0; i < 16; i++) slide.push(nib2(d, o + 64 + i * 2));
+    const triplet = nib2(d, o + 96);
+    const length = nib2(d, o + 98);
+    return { group: d[8], pattern: d[9], pitch, accent, slide, triplet, length, tieAt: o + 102, restAt: o + 106, bytes: Array.from(d) };
+  }
+
+  function decodeDump(d, codec) {
+    codec = Object.assign({}, DEFAULT_CODEC, codec || {});
+    const raw = parseDumpRaw(d);
+    const L = Math.min(16, Math.max(1, raw.length || 16));
+    const tie = bits16(d, raw.tieAt, codec.bitOrder);
+    const rest = bits16(d, raw.restAt, codec.bitOrder);
+    const p = emptyPattern(L);
+    p.triplet = !!raw.triplet;
+    let k = 0;
+    for (let i = 0; i < L; i++) {
+      const s = p.steps[i];
+      const isRest = !!((rest >> i) & 1) === codec.restMeansRest;
+      const isTie = !!((tie >> i) & 1) === codec.tieMeansHold;
+      if (isRest) { s.mode = 'rest'; if (!codec.packed) k++; continue; }
+      if (isTie && i > 0) { s.mode = 'tie'; if (!codec.packed) k++; continue; }
+      const idx = codec.packed ? k++ : i;
+      s.mode = 'note';
+      s.note = (raw.pitch[idx] & 0x7F) + codec.pitchOffset;
+      s.accent = !!raw.accent[idx];
+      s.slide = !!raw.slide[idx];
+      if (!codec.packed) k++;
+    }
+    // with packed lists the slide of a held note belongs to the last tied step
+    normalize(p);
+    moveSlidesToSpanEnd(p);
+    return { pattern: p, raw, group: raw.group, slot: raw.pattern };
+  }
+
+  // A slide flag belongs to the last step of a note span (note + its ties).
+  function moveSlidesToSpanEnd(p) {
+    for (let i = 0; i < p.length; i++) {
+      if (p.steps[i].mode !== 'note' || !p.steps[i].slide) continue;
+      let j = i;
+      while (j + 1 < p.length && p.steps[j + 1].mode === 'tie') j++;
+      if (j !== i) { p.steps[i].slide = false; p.steps[j].slide = true; }
+    }
+  }
+
+  // `extra` = the two bytes after group/slot as the device sent them (seen: 00 00).
+  // `base` = the dump this pattern was fetched from: entries the pattern does not use
+  // (after the last note) keep the device's old values, so only real changes are written.
+  function encodeDump(p, group, slot, codec, extra, base) {
+    codec = Object.assign({}, DEFAULT_CODEC, codec || {});
+    let pitch, accent, slide;
+    if (base && isPatternDump(base)) {
+      const r = parseDumpRaw(base);
+      pitch = r.pitch.slice(); accent = r.accent.slice(); slide = r.slide.slice();
+    } else {
+      pitch = new Array(16).fill(0x18); accent = new Array(16).fill(0); slide = new Array(16).fill(0);  // 0x18 = documented "null" pitch
+    }
+    let tie = 0, rest = 0, k = 0;
+    for (let i = 0; i < p.length; i++) {
+      const s = p.steps[i];
+      if (s.mode === 'rest') { if (codec.restMeansRest) rest |= 1 << i; if (!codec.packed) k++; continue; }
+      if (!codec.restMeansRest) rest |= 1 << i;
+      if (s.mode === 'tie') {
+        if (codec.tieMeansHold) tie |= 1 << i;
+        // slide on a tie step = slide of the held note: store on its note entry
+        if (s.slide && k > 0) slide[codec.packed ? k - 1 : i] = 1;
+        if (!codec.packed) k++;
+        continue;
+      }
+      if (!codec.tieMeansHold) tie |= 1 << i;
+      const idx = codec.packed ? k : i;
+      pitch[idx] = Math.max(0, Math.min(127, s.note - codec.pitchOffset));
+      accent[idx] = s.accent ? 1 : 0;
+      // slide flag lives at the end of the span; store it on the note entry
+      let j = i; while (j + 1 < p.length && p.steps[j + 1].mode === 'tie') j++;
+      slide[idx] = p.steps[j].slide ? 1 : 0;
+      k++;
+    }
+    const ex = extra || [0x00, 0x00];
+    const out = [...SYSEX_HEADER, CMD_PATTERN, group & 0x0F, slot & 0x0F, ex[0] & 0x7F, ex[1] & 0x7F];
+    const n2 = v => [(v >> 4) & 15, v & 15];
+    for (const v of pitch) out.push(...n2(v));
+    for (const v of accent) out.push(...n2(v));
+    for (const v of slide) out.push(...n2(v));
+    out.push(...n2(p.triplet ? 1 : 0));
+    out.push(...n2(p.length));
+    out.push(0, 0);
+    out.push(...put16(tie, codec.bitOrder));
+    out.push(...put16(rest, codec.bitOrder));
+    out.push(0xF7);
+    return out;
+  }
+
+  // Try all codec variants and pitch offsets; return the one that best reproduces the captured pattern.
+  function calibrateFixed(dump, captured) {
+    let best = null;
+    for (const packed of [true, false])
+      for (const bitOrder of [0, 1])
+        for (const tieMeansHold of [true, false])
+          for (const restMeansRest of [true, false]) {
+            const base = { packed, bitOrder, tieMeansHold, restMeansRest, pitchOffset: 0 };
+            const d0 = decodeDump(dump, base).pattern;
+            // pitch offset from the first note pair
+            const offs = new Set();
+            for (let i = 0; i < Math.min(d0.length, captured.length); i++) {
+              const a = d0.steps[i], b = captured.steps[i];
+              if (a.mode === 'note' && b.mode === 'note') offs.add(b.note - a.note);
+            }
+            if (!offs.size) offs.add(DEFAULT_CODEC.pitchOffset);
+            for (const off of offs) {
+              const codec = Object.assign({}, base, { pitchOffset: off });
+              const dec = decodeDump(dump, codec).pattern;
+              const L = captured.length;
+              const cmp = clonePattern(dec); cmp.length = L; normalize(cmp);
+              const score = matchScore(captured, cmp);
+              if (!best || score > best.score) best = { score, codec };
+            }
+          }
+    return best;
+  }
+
+  // Rotate a pattern: the step at `r` becomes step 1 (ties and slides move with their steps).
+  function rotate(p, r) {
+    const L = p.length, q = clonePattern(p);
+    r = ((r % L) + L) % L;
+    for (let i = 0; i < L; i++) q.steps[i] = Object.assign({}, p.steps[(i + r) % L]);
+    return normalize(q);
+  }
+
+  // Best score of `captured` against `ref` over all rotations: {score, rot}.
+  // rot = which captured step is step 1 of ref.
+  function matchRotated(captured, ref) {
+    let best = { score: -1, rot: 0 };
+    for (let r = 0; r < captured.length; r++) {
+      const sc = matchScore(rotate(captured, r), ref);
+      if (sc > best.score) best = { score: sc, rot: r };
+    }
+    return best;
+  }
+
+  // Calibrate against a capture that may start anywhere in the pattern (TD-3 not started by
+  // MIDI): try every rotation of the capture. Result: {score, codec, rot}.
+  function calibrate(dump, captured) {
+    let best = null;
+    for (let r = 0; r < captured.length; r++) {
+      const c = calibrateFixed(dump, rotate(captured, r));
+      if (c && (!best || c.score > best.score)) best = Object.assign(c, { rot: r });
+      if (best && best.score === 1) break;
+    }
+    return best;
+  }
+
+  // ---------- playback (pattern -> MIDI events) ----------
+  // Returns events for one loop: {step, type:'on'|'off', note, vel, frac} where frac is the
+  // position inside the step (0..1+). Slides overlap the next note; ties hold.
+  function playEvents(p, opts) {
+    opts = opts || {};
+    const gate = opts.gate == null ? 0.5 : opts.gate;
+    const velN = opts.velNormal || 80, velA = opts.velAccent || 127;
+    const ev = [];
+    const L = p.length;
+    const at = k => p.steps[((k % L) + L) % L];
+    // a step whose note is merely the continuation of a same-pitch slide gets no new note-on
+    const continued = new Set();
+    for (let i = 0; i < L; i++) {
+      const s = p.steps[i];
+      if (s.mode !== 'note' || continued.has(i)) continue;
+      // span: through ties and through slides into the same pitch (legato, no retrigger)
+      let j = i;
+      for (;;) {
+        while (j + 1 < i + L && at(j + 1).mode === 'tie') j++;
+        const nx = at(j + 1);
+        if (at(j).slide && nx.mode === 'note' && nx.note === s.note && j + 1 < i + L) {
+          j++; if (j < L) continued.add(j); else continued.add(j - L);
+          continue;
+        }
+        break;
+      }
+      const end = at(j), next = at(j + 1);
+      ev.push({ step: i, frac: 0, type: 'on', note: s.note, vel: s.accent ? velA : velN });
+      let offStep = j, offFrac = gate;
+      if (end.slide && next.mode === 'note') { offStep = j + 1; offFrac = 0.08; } // overlap = slide
+      else if (end.slide && next.mode === 'rest') { offStep = j + 1; offFrac = gate; } // TD-3: held through the rest
+      ev.push({ step: offStep, frac: offFrac, type: 'off', note: s.note, vel: 0 });
+    }
+    // a span starting at a step that turned out to be a same-pitch continuation (wrap) is dropped
+    for (let k = ev.length - 2; k >= 0; k -= 2) if (continued.has(ev[k].step)) ev.splice(k, 2);
+    ev.sort((a, b) => (a.step + a.frac) - (b.step + b.frac) || (a.type === 'on' ? 1 : -1));
+    return ev;
+  }
+
+  const api = {
+    STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
+    emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
+    Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
+    moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TD3 = api;
+})(typeof window !== 'undefined' ? window : this);

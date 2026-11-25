@@ -1,0 +1,72 @@
+﻿# TD-3 Live Pattern
+
+A browser tool (Web MIDI, Chrome/Edge, also Chrome on Android) for the Behringer TD-3.
+It reads the pattern the TD-3 is playing, finds its slot, and lets you edit it with every
+change written straight back by SysEx. Unofficial, not affiliated with Behringer, use at
+your own risk.
+
+**Open it:** https://philoop1.github.io/td3-live-pattern/ — connect the TD-3 by USB, allow
+MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
+
+## How it works
+
+1. Press Play on the TD-3 and click **↓ Take running pattern** (or switch **Auto** on).
+2. The tool reads the TD-3's MIDI OUT for two loops (notes + clock) and rebuilds the pattern.
+   The TD-3 does not have to be started by MIDI: the capture may start anywhere in the
+   pattern, the slot search finds the rotation.
+3. It asks the TD-3 for its slots by SysEx and compares them with what it heard. At 100 %
+   the slot is known and **Write to TD-3 immediately** switches on.
+4. Every edit is now written to that slot. Before the first write a `.syx` backup of the
+   slot is downloaded (switchable).
+
+A remembered copy of every slot makes the search fast; it is checked fresh against the TD-3
+every time.
+
+## Editing
+
+- **Mouse:** drag a note's bar = pitch · click beside a bar = the step's note at that pitch ·
+  click on a bar = rest · right click = tie on/off · right-drag = mark notes.
+- **Finger:** the same, long press = tie, drag sideways from a free spot = mark notes.
+- **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
+- **◀ Rotate / Rotate ▶**, **Clear**, **Length**, A / S / note in the step cells.
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
+
+## Display
+
+- A note ends a bit before its step end; without a slide there is a clear gap.
+- Slide = orange glide into the next note; a slide into a rest = a short orange stub.
+- Tie = the note runs on, with a dashed line under the held steps. Accent = purple.
+
+## TD-3 details found on hardware
+
+- MIDI OUT: velocity 80 = normal, 112 = accent; slide = overlapping notes; the TD-3 sends no
+  Program Change, Start or clock-start information about the pattern that plays.
+- A slide into a rest is held through the rest step (sounds like a tie).
+- A slide into the same pitch comes as a new note-on while the note still sounds; the slide
+  stored on that second note is not sent.
+- SysEx: request `F0 00 20 32 00 01 0A 77 gg pp F7` (gg = group 0–3, pp = 0–15, A = 0–7,
+  B = 8–15), reply = 123-byte dump `… 78 gg pp 00 00 …`, write acked with `01 00 00`.
+  Pitch, accent and slide are lists with one entry per note (ties and rests skip an entry).
+
+## Run it locally
+
+Web MIDI needs a secure page: `https://` or this computer itself.
+
+```powershell
+.\start.ps1
+```
+
+starts a small no-cache server on http://127.0.0.1:8303 (needs Python) and opens the browser.
+
+## Tests
+
+```powershell
+node tests/test_core.js
+```
+
+Simulated MIDI streams plus real dumps and captures from a TD-3.
+
+## Open
+
+- Triplet mode during capture (4 instead of 6 clocks per step) is not handled.
+- The browser's own playback (▶ Play) still treats a same-pitch slide as one held note.
