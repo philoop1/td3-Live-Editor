@@ -5,7 +5,7 @@ It reads the pattern the TD-3 is playing, finds its slot, and lets you edit it w
 change written straight back by SysEx. Unofficial, not affiliated with Behringer, use at
 your own risk.
 
-**Open it:** https://philoop1.github.io/td3-live-pattern/ — connect the TD-3 by USB, allow
+**Open it:** https://philoop1.github.io/td3-Live-Editor/ — connect the TD-3 by USB, allow
 MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 
 ## How it works
