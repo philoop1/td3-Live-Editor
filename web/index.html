@@ -13,7 +13,7 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, Segoe UI, sans-serif; }
   header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header h1 { font-size: 17px; margin: 0 12px 0 0; letter-spacing: .5px; }
-  main { padding: 14px 18px; max-width: 1100px; }
+  main { padding: 14px 18px; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
   .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0 0 8px; font-weight: 600; }
@@ -68,6 +68,10 @@
   @media (max-height: 500px) {
     #view { height: 52vh; }
     header { flex-wrap: nowrap; overflow-x: auto; }
+  }
+  /* wide PC screen: the page uses the full width, the graph keeps its height, so the steps get wider */
+  @media (min-width: 1101px) and (min-height: 501px) {
+    #view { height: 465px; }
   }
   @media (max-width: 600px) and (orientation: portrait) {
     #rotateHint { display: block; }
@@ -188,10 +192,14 @@ function draw() {
   const pos = player ? S.playPos : (S.ref || cap.phaseKnown) ? S.livePos : -1;
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
-  // so the drawing is not stretched; otherwise the usual 960 x 420
+  // so the drawing is not stretched; on a wide screen the width follows the element
+  // (same scale, more room for the steps); otherwise the usual 960 x 420
   const short = matchMedia('(max-height: 500px)').matches && svg.clientWidth > 0;
-  const W = 960, H = short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
+  const wide = !short && matchMedia('(min-width: 1101px) and (min-height: 501px)').matches && svg.clientHeight > 0;
+  const W = wide ? Math.max(960, Math.round(420 * svg.clientWidth / svg.clientHeight)) : 960;
+  const H = short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('grid').style.marginLeft = `calc(100% * ${GUTTER} / ${W})`;   // step cells line up under the graph
   const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
   const cols = S.chain ? p.length : Math.max(16, p.length);   // a chain: all its steps side by side
   const w = (W - padL - padR) / cols;
