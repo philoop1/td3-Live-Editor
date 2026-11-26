@@ -99,6 +99,7 @@
       opts = opts || {};
       this.channel = opts.channel == null ? -1 : opts.channel;   // -1 = any channel
       this.lengthMode = opts.lengthMode || 'auto';                // 'auto' | number
+      this.lengthHint = null;   // length of the slot found last: an 8-step slot keeps 8, not 16
       this.accentThreshold = opts.accentThreshold == null ? null : opts.accentThreshold;
       this.onStep = opts.onStep || null;          // (stepInPattern, absStep) per step boundary
       this.onPattern = opts.onPattern || null;    // (pattern, info) when the rebuild changes
@@ -261,7 +262,7 @@
       if (complete <= 0) return;
       const all = this.absSteps(complete);
       const first = all.length ? all[0].abs : 0;
-      let L, confirmed = false;
+      let L, confirmed = false, period = null;
       if (this.lengthMode === 'auto') {
         // look only at whole loops measured from the origin (step 0 after Start)
         // step 0 of the very first loop has no "previous loop": a tie/slide from the
@@ -270,9 +271,12 @@
         const sigs = all.filter(x => x.abs > 0).slice(0, -1).map(x => stepSig(x.step));
         const p = Capture.detectPeriod(sigs, MAX_CHAIN);
         if (p) {
-          // prefer 16 if 16 is also consistent and seen twice (pattern with repeated halves)
-          L = p; confirmed = true;
-          for (const cand of [16, 8]) {
+          // An 8-step pattern and a 16-step one with two equal halves sound the same: the slot
+          // found last decides (lengthHint), else prefer 16 when it is consistent and seen twice.
+          L = p; confirmed = true; period = p;
+          const hint = this.lengthHint;
+          if (hint && hint % p === 0 && hint <= MAX_CHAIN && sigs.length >= hint) L = hint;
+          else for (const cand of [16, 8]) {
             if (cand > p && cand % p === 0 && sigs.length >= 2 * cand) { L = cand; break; }
           }
         } else L = 16;
@@ -296,7 +300,7 @@
         if (prevLast && prevLast.step.mode !== 'rest' && pat.steps[L - 1].mode !== 'rest') pat.steps[L - 1].slide = prevLast.step.slide;
       }
       normalize(pat);
-      const info = { length: L, confirmed, loops, phaseKnown: this.phaseKnown, origin, complete: loops >= 1 };
+      const info = { length: L, period: period || L, confirmed, loops, phaseKnown: this.phaseKnown, origin, complete: loops >= 1 };
       if (!this.lastPattern || !patternsEqual(this.lastPattern, pat) || !this.lastInfo || this.lastInfo.confirmed !== confirmed) {
         this.lastPattern = pat; this.lastInfo = info;
         if (this.onPattern) this.onPattern(clonePattern(pat), info);
@@ -492,6 +496,14 @@
     q.triplet = !!p.triplet;
     return normalize(q);
   }
+  // A captured loop repeated (or cut) to `len` steps; `p` must repeat after its own length or
+  // after a divisor of it, as the capture's shortest period says.
+  function repeatTo(p, len, period) {
+    const per = period || p.length, q = emptyPattern(len);
+    for (let i = 0; i < len; i++) q.steps[i] = Object.assign({}, p.steps[i % per]);
+    q.triplet = !!p.triplet;
+    return normalize(q);
+  }
   // Pieces (each with its own length) put together into one long pattern.
   function joinChain(pieces) {
     const total = pieces.reduce((a, q) => a + q.length, 0), out = emptyPattern(total);
@@ -514,7 +526,8 @@
     const byKey = new Map();
     for (const s of slots) byKey.set(s.g * 16 + s.p, { s, sigs: canonSigs(s.pattern) });
     let best = null;
-    for (let r = 0; r < P; r++) {
+    const R = Math.min(P, opts.period || P);    // a loop that repeats after `period` steps: no more rotations needed
+    for (let r = 0; r < R; r++) {
       const rc = rotate(captured, r), memo = new Map();
       const pieceSigs = (off, len) => {
         const k = off * 100 + len;
@@ -603,7 +616,7 @@
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
-    MAX_CHAIN, chainPiece, joinChain, findChain,
+    MAX_CHAIN, chainPiece, joinChain, findChain, repeatTo,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TD3 = api;

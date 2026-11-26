@@ -851,16 +851,38 @@ S.slotCache = load('td3.slotCache') || {};          // 'gg pp' -> dump as hex
 function cachePut(d) { S.slotCache[hex([d[8], d[9]])] = hex(d); save('td3.slotCache', S.slotCache); }
 function unhex(h) { return h.split(' ').map(x => parseInt(x, 16)); }
 function isTarget(d) { return S.target && d[8] === S.target.g && d[9] === S.target.p ? 1 : 0; }
+// The capture in each length it may have: what repeats after 8 steps is an 8-step pattern or a
+// 16-step one with two equal halves (or 2 x 8 linked …); the slot on the TD-3 decides.
+function livePeriod() { return (S.liveInfo && S.liveInfo.period) || S.liveRaw.length; }
+function liveAs(len) { const per = livePeriod(); return len % per === 0 ? TD3.repeatTo(S.liveRaw, len, per) : null; }
+// the slot found decides the length the capture keeps from now on
+function useLive(live) {
+  if (!live) return;
+  if (live.length !== S.liveRaw.length) S.liveRaw = live;
+  cap.lengthHint = live.length;
+}
 function scoreDump(d) {
+  const live = liveAs(TD3.decodeDump(d, S.codec).pattern.length) || S.liveRaw;
   // known codec: only the rotation is searched; otherwise codec and rotation
-  return S.codec.calibrated
-    ? Object.assign(TD3.matchRotated(S.liveRaw, TD3.decodeDump(d, S.codec).pattern), { codec: S.codec })
-    : TD3.calibrate(d, S.liveRaw);
+  const r = S.codec.calibrated
+    ? Object.assign(TD3.matchRotated(live, TD3.decodeDump(d, S.codec).pattern), { codec: S.codec })
+    : TD3.calibrate(d, live);
+  return Object.assign(r, { live });
 }
 
 function decodedSlots(dumps) { return dumps.map(d => ({ g: d[8], p: d[9], pattern: TD3.decodeDump(d, S.codec).pattern })); }
 // linked patterns: the captured loop split into adjacent slots (2 to 4 patterns of equal length)
-function chainSearch(dumps) { return S.codec.calibrated ? TD3.findChain(S.liveRaw, decodedSlots(dumps), { minPieces: 2 }) : null; }
+function chainSearch(dumps) {
+  if (!S.codec.calibrated) return null;
+  const slots = decodedSlots(dumps), per = livePeriod();
+  let best = null;
+  for (let len = per; len <= TD3.MAX_CHAIN; len += per) {
+    if (len < 2) continue;
+    const live = liveAs(len), m = TD3.findChain(live, slots, { minPieces: 2, period: per });
+    if (m && (!best || m.score > best.score + 1e-9 || (Math.abs(m.score - best.score) < 1e-9 && m.n < best.n))) best = Object.assign(m, { live });
+  }
+  return best;
+}
 async function scanSlots() {
   if (!S.liveInfo || !S.liveInfo.confirmed) { $('sysState').textContent = 'Capture a pattern first (two loops).'; return; }
   // 1) quick path: remembered copies, winner confirmed fresh
@@ -875,7 +897,7 @@ async function scanSlots() {
       const r = scoreDump(fresh);
       if (r.score === 1) {
         const others = cands.filter(o => o !== c).map(o => slotName(o.d[8], o.d[9]));
-        return found({ score: 1, codec: r.codec, rot: r.rot, g: fresh[8], p: fresh[9], d: Array.from(fresh) }, others);
+        return found({ score: 1, codec: r.codec, rot: r.rot, live: r.live, g: fresh[8], p: fresh[9], d: Array.from(fresh) }, others);
       }
     }
     // linked patterns from the remembered copies, confirmed fresh
@@ -905,7 +927,7 @@ async function scanSlots() {
       cachePut(d);
       scanDumps[hex([g, p])] = hex(d);
       const cal = scoreDump(d);
-      all.push({ score: cal.score, codec: cal.codec, rot: cal.rot, g, p, d: Array.from(d) });
+      all.push({ score: cal.score, codec: cal.codec, rot: cal.rot, live: cal.live, g, p, d: Array.from(d) });
     }
     if (!groupAnswered) break;
   }
@@ -924,6 +946,7 @@ async function scanSlots() {
 
 // linked patterns found: the editor shows them side by side, each edit goes to its own slot
 function foundChain(m, dumps) {
+  useLive(m.live);
   const prevKey = slotKey();
   S.chain = { n: m.n, slots: dumps.map((d, k) => ({ g: d[8], p: d[9], off: m.slots[k].off, len: m.slots[k].len, extra: [d[10], d[11]], backup: Array.from(d), backedUp: false, sig: null })) };
   if (slotKey() !== prevKey) $('autoWrite').checked = false;
@@ -945,6 +968,7 @@ function found(best, others) {
   S.lastDump = best.d; S.fetchedOk = true;
   const ans = slotName(best.d[8], best.d[9]);
   if (best.score >= 0.9) {
+    useLive(best.live);
     applyCalibration(best, best.d);
     if (best.score === 1 && S.codec.calibrated) $('autoWrite').checked = true;   // sure match: write immediately
     const diff = TD3.matchDiff(TD3.rotate(S.liveRaw, best.rot || 0), TD3.decodeDump(best.d, S.codec).pattern) || [];

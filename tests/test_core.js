@@ -333,6 +333,25 @@ test('chain search: mixed lengths, 8 + 16', () => {
   assert.deepStrictEqual(m.slots.map(s => [s.p, s.len]), [[1, 8], [2, 16]]);
 });
 
+test('capture: an 8-step pattern reports period 8; the slot found last keeps it at 8', () => {
+  const { info } = capture(P8a, 5);
+  assert.strictEqual(info.length, 16);          // sounds like 16 with two equal halves
+  assert.strictEqual(info.period, 8);
+  let got = null, inf = null;
+  const c = new TD3.Capture({ onPattern: (x, i) => { got = x; inf = i; } });
+  c.lengthHint = 8;
+  for (const m of simulate(P8a, 5)) c.feed(m);
+  assert.strictEqual(inf.length, 8);
+  assert.strictEqual(show(got), show(P8a));
+});
+
+test('repeatTo: 8-step capture as 16 and back', () => {
+  const r16 = TD3.repeatTo(P8a, 16);
+  assert.strictEqual(show(TD3.chainPiece(r16, 8, 8)), show(P8a));
+  assert.strictEqual(show(TD3.repeatTo(r16, 8, 8)), show(P8a));
+  assert.strictEqual(TD3.matchRotated(TD3.repeatTo(TD3.rotate(r16, 3), 8, 8), P8a).score, 1);
+});
+
 test('chain piece / join round trip', () => {
   const chain = TD3.joinChain([PA, PB]);
   assert.strictEqual(show(TD3.chainPiece(chain, 0, 16)), show(PA));
