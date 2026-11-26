@@ -21,7 +21,7 @@ MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 
 **Linked patterns** (several adjacent pattern buttons pressed together, same group and
 side) are heard as one long loop of up to 4 × 16 steps. The search splits it into adjacent
-slots of equal length (8-step patterns too) and the editor shows them side by side, each with
+slots whose lengths add up to the loop (16 + 8 + 8, 8 + 16 …) and the editor shows them side by side, each with
 its slot name. Every edit is written to the pattern it touches.
 
 A remembered copy of every slot makes the search fast; it is checked fresh against the TD-3

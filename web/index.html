@@ -165,7 +165,7 @@ const S = {
   lastDump: null, lastDumpSlot: null, fetchedOk: false,
   editDirty: false, editSource: 'none',   // 'none' | 'live' | 'sysex' | 'file'
   target: null,                           // slot to write to: {g, p, extra, backedUp} as the device numbers it
-  chain: null,                            // linked patterns: {n, L, slots: [{g, p, extra, backup, backedUp, sig}]}
+  chain: null,                            // linked patterns: {n, slots: [{g, p, off, len, extra, backup, backedUp, sig}]}
   geo: null,                              // last drawing geometry, for mouse editing
   midi: null, input: null, output: null, channel: 0,
 };
@@ -231,12 +231,12 @@ function draw() {
     }
   }
   for (let i = 0; i <= cols; i++) {
-    const edge = S.chain && i % S.chain.L === 0;            // border between linked patterns
+    const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
     el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#6c7891' : i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
   if (L < cols) el('rect', { x: x(L), y: top - 6, width: x(cols) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
-    const t = el('text', { x: x(k * S.chain.L) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
+    const t = el('text', { x: x(sl.off) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
     t.textContent = slotName(sl.g, sl.p);
   });
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
@@ -295,8 +295,9 @@ function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
-  const cols = S.chain ? p.length : Math.max(16, p.length), PL = S.chain ? S.chain.L : 0;
-  const sig = S.mode + p.length + '/' + PL + p.steps.map(TD3.stepSig).join();
+  const cols = S.chain ? p.length : Math.max(16, p.length);
+  const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
+  const sig = S.mode + p.length + '/' + offs.join('.') + p.steps.map(TD3.stepSig).join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
@@ -307,8 +308,9 @@ function drawGrid(p, pos) {
   for (let i = 0; i < cols; i++) {
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
-    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (PL && i > 0 && i % PL === 0 ? ' pstart' : '');
-    c.innerHTML = `<div class="n">${PL ? (i % PL) + 1 : i + 1}</div>`;
+    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
+    const off = offs.filter(o => o <= i).pop() || 0;          // a chain: numbers start again in each pattern
+    c.innerHTML = `<div class="n">${i - off + 1}</div>`;
     const sel = document.createElement('select');
     for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
     sel.value = s.note == null ? 36 : s.note;
@@ -341,7 +343,7 @@ function chainName() { return S.chain.slots.map(sl => slotName(sl.g, sl.p)).join
 function targetName() { return S.chain ? chainName() : S.target ? slotName(S.target.g, S.target.p) : ''; }
 function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
 // the Length field: a chain's patterns keep their length
-function syncLen() { $('editLen').value = S.chain ? S.chain.L : S.edit.length; $('editLen').disabled = !!S.chain; }
+function syncLen() { $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain; }
 function openHistory(key, p) {
   histKey = key;
   const h = hist[key];
@@ -801,7 +803,7 @@ async function writeTarget(ask) {
   }
   // a chain: only its patterns that changed since they were fetched or last written
   const parts = S.chain
-    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(S.edit, k, S.chain.L) })).filter(x => x.sl.sig !== sigOf(x.pat))
+    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(S.edit, sl.off, sl.len) })).filter(x => x.sl.sig !== sigOf(x.pat))
     : [{ sl: t, pat: S.edit }];
   if (!parts.length) return;
   const names = parts.map(x => slotName(x.sl.g, x.sl.p)).join(', ');
@@ -923,7 +925,7 @@ async function scanSlots() {
 // linked patterns found: the editor shows them side by side, each edit goes to its own slot
 function foundChain(m, dumps) {
   const prevKey = slotKey();
-  S.chain = { n: m.n, L: m.L, slots: dumps.map(d => ({ g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: false, sig: null })) };
+  S.chain = { n: m.n, slots: dumps.map((d, k) => ({ g: d[8], p: d[9], off: m.slots[k].off, len: m.slots[k].len, extra: [d[10], d[11]], backup: Array.from(d), backedUp: false, sig: null })) };
   if (slotKey() !== prevKey) $('autoWrite').checked = false;
   S.target = S.chain.slots[0];                  // the gate for writing; writes go to every pattern
   const pieces = dumps.map(d => TD3.decodeDump(d, S.codec).pattern);
@@ -936,7 +938,7 @@ function foundChain(m, dumps) {
   setRef(big);
   if (m.score === 1) $('autoWrite').checked = true;
   $('sysState').textContent = `found linked: ${chainName()}, ${Math.round(m.score * 100)} %` + (m.rot ? ` · capture shifted by ${m.rot} steps, aligned` : '') +
-    (m.diff.length ? ` · differs at step ${m.diff.map(i => `${slotName(m.slots[Math.floor(i / m.L)].g, m.slots[Math.floor(i / m.L)].p)}:${(i % m.L) + 1}`).join(', ')}` : '');
+    (m.diff.length ? ` · differs at step ${m.diff.map(i => { const sl = m.slots.filter(x => x.off <= i).pop(); return `${slotName(sl.g, sl.p)}:${i - sl.off + 1}`; }).join(', ')}` : '');
 }
 
 function found(best, others) {

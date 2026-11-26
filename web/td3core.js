@@ -485,26 +485,28 @@
   }
 
   // ---------- linked patterns (chains) ----------
-  // Piece k (0-based) of a chain whose patterns are all L steps long, as its own pattern.
-  function chainPiece(p, k, L) {
-    const q = emptyPattern(L);
-    for (let i = 0; i < L; i++) q.steps[i] = Object.assign({}, p.steps[k * L + i]);
+  // The `len` steps from step `off` of a chain, as their own pattern.
+  function chainPiece(p, off, len) {
+    const q = emptyPattern(len);
+    for (let i = 0; i < len; i++) q.steps[i] = Object.assign({}, p.steps[off + i]);
     q.triplet = !!p.triplet;
     return normalize(q);
   }
-  // Pieces put together into one long pattern.
+  // Pieces (each with its own length) put together into one long pattern.
   function joinChain(pieces) {
-    const L = pieces[0].length, out = emptyPattern(L * pieces.length);
-    pieces.forEach((q, k) => { for (let i = 0; i < L; i++) out.steps[k * L + i] = Object.assign({}, q.steps[i]); });
+    const total = pieces.reduce((a, q) => a + q.length, 0), out = emptyPattern(total);
+    let off = 0;
+    for (const q of pieces) { for (let i = 0; i < q.length; i++) out.steps[off + i] = Object.assign({}, q.steps[i]); off += q.length; }
     out.triplet = !!pieces[0].triplet;
     return normalize(out);
   }
   function canonSigs(p) { const q = canonical(p); return q.steps.slice(0, q.length).map(stepSig); }
 
   // Find the slots of a captured loop that may be several linked patterns: n adjacent slots
-  // (same group, same side A or B) of equal length L, n * L = loop length, n = 1..4.
-  // `slots`: [{g, p, pattern}] (decoded dumps). Every rotation of the capture is tried.
-  // Result: {score, n, L, rot, slots: [{g, p}], diff: [chain step indices]} or null.
+  // (same group, same side A or B), each with its own length (16 + 8 + 8 too), whose lengths
+  // add up to the loop length, n = 1..4. `slots`: [{g, p, pattern}] (decoded dumps).
+  // Every rotation of the capture is tried.
+  // Result: {score, n, rot, slots: [{g, p, off, len}], diff: [chain step indices]} or null.
   // Fewer pieces win a tie (one 16-step pattern before two linked 8-step ones).
   function findChain(captured, slots, opts) {
     opts = opts || {};
@@ -512,32 +514,35 @@
     const byKey = new Map();
     for (const s of slots) byKey.set(s.g * 16 + s.p, { s, sigs: canonSigs(s.pattern) });
     let best = null;
-    for (let n = minN; n <= 4; n++) {
-      if (P % n) continue;
-      const L = P / n;
-      if (L > STEPS) continue;
-      for (let r = 0; r < P; r++) {
-        const rc = rotate(captured, r);
-        const pieceSigs = [];
-        for (let k = 0; k < n; k++) pieceSigs.push(canonSigs(chainPiece(rc, k, L)));
-        for (const first of byKey.values()) {
-          const g = first.s.g, p0 = first.s.p;
-          if (first.s.pattern.length !== L || (p0 % 8) + n > 8) continue;
-          let same = 0, diff = [];
-          for (let k = 0; k < n; k++) {
-            const sl = byKey.get(g * 16 + p0 + k);
-            if (!sl || sl.s.pattern.length !== L) { same = -1; break; }
-            for (let i = 0; i < L; i++) { if (pieceSigs[k][i] === sl.sigs[i]) same++; else diff.push(k * L + i); }
-          }
-          if (same < 0) continue;
-          const score = same / P;
-          if (!best || score > best.score + 1e-9) {
-            best = { score, n, L, rot: r, slots: Array.from({ length: n }, (_, k) => ({ g, p: p0 + k })), diff };
-          }
+    for (let r = 0; r < P; r++) {
+      const rc = rotate(captured, r), memo = new Map();
+      const pieceSigs = (off, len) => {
+        const k = off * 100 + len;
+        if (!memo.has(k)) memo.set(k, canonSigs(chainPiece(rc, off, len)));
+        return memo.get(k);
+      };
+      for (const first of byKey.values()) {
+        const g = first.s.g, p0 = first.s.p, side = p0 >> 3;
+        const run = [];
+        let sum = 0;
+        for (let k = 0; k < 4 && sum < P; k++) {
+          const p = p0 + k, sl = byKey.get(g * 16 + p);
+          if ((p >> 3) !== side || !sl) break;
+          run.push({ sl, off: sum, len: sl.s.pattern.length });
+          sum += sl.s.pattern.length;
         }
-        if (best && best.score === 1 && best.n === n) break;
+        if (sum !== P || run.length < minN) continue;
+        let same = 0;
+        const diff = [];
+        for (const x of run) {
+          const want = pieceSigs(x.off, x.len);
+          for (let i = 0; i < x.len; i++) { if (want[i] === x.sl.sigs[i]) same++; else diff.push(x.off + i); }
+        }
+        const score = same / P, n = run.length;
+        if (!best || score > best.score + 1e-9 || (Math.abs(score - best.score) < 1e-9 && n < best.n)) {
+          best = { score, n, rot: r, slots: run.map((x, k) => ({ g, p: p0 + k, off: x.off, len: x.len })), diff };
+        }
       }
-      if (best && best.score === 1) break;     // fewer pieces first
     }
     return best;
   }
