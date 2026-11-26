@@ -34,9 +34,10 @@
   .cell { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; font-size: 11px; }
   .cell.off { opacity: .35; }
   .cell.cur { border-color: #fff6; }
+  .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
   .cell .n { text-align: center; color: #c3ccda; font-weight: 600; margin-bottom: 3px; }
   .cell button, .cell select { padding: 1px 0; font-size: 11px; border-radius: 3px; width: 100%; }
-  .cell .flags { display: flex; gap: 2px; }
+  .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
   .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
   .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
   .hex { font: 11px/1.35 Consolas, monospace; color: var(--dim); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
@@ -62,7 +63,6 @@
     #grid .cell { margin: 0 1px; }
     .cell { padding: 1px; }
     .cell select { font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
-    .cell .flags { flex-direction: column; }
   }
   /* phone sideways: the graph gets a fixed share of the screen height, so the cells stay in view */
   @media (max-height: 500px) {
@@ -161,10 +161,12 @@ const S = {
   lastDump: null, lastDumpSlot: null, fetchedOk: false,
   editDirty: false, editSource: 'none',   // 'none' | 'live' | 'sysex' | 'file'
   target: null,                           // slot to write to: {g, p, extra, backedUp} as the device numbers it
+  chain: null,                            // linked patterns: {n, L, slots: [{g, p, extra, backup, backedUp, sig}]}
   geo: null,                              // last drawing geometry, for mouse editing
   midi: null, input: null, output: null, channel: 0,
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+if (!S.edit || !(S.edit.length >= 1 && S.edit.length <= 16)) S.edit = TD3.emptyPattern(16);   // a stored chain is not reloaded
 function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 
 // ---------- rendering ----------
@@ -191,7 +193,8 @@ function draw() {
   const W = 960, H = short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
-  const w = (W - padL - padR) / 16;
+  const cols = S.chain ? p.length : Math.max(16, p.length);   // a chain: all its steps side by side
+  const w = (W - padL - padR) / cols;
   const L = p.length;
   const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
   let lo, hi;
@@ -219,10 +222,15 @@ function draw() {
       t.textContent = TD3.noteName(n);
     }
   }
-  for (let i = 0; i <= 16; i++) {
-    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': 1 }, svg);
+  for (let i = 0; i <= cols; i++) {
+    const edge = S.chain && i % S.chain.L === 0;            // border between linked patterns
+    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#6c7891' : i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
-  if (L < 16) el('rect', { x: x(L), y: top - 6, width: x(16) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
+  if (L < cols) el('rect', { x: x(L), y: top - 6, width: x(cols) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
+  if (S.chain) S.chain.slots.forEach((sl, k) => {
+    const t = el('text', { x: x(k * S.chain.L) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
+    t.textContent = slotName(sl.g, sl.p);
+  });
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
 
   const at = k => p.steps[((k % L) + L) % L];
@@ -279,18 +287,20 @@ function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
-  const sig = S.mode + p.length + p.steps.map(TD3.stepSig).join();
+  const cols = S.chain ? p.length : Math.max(16, p.length), PL = S.chain ? S.chain.L : 0;
+  const sig = S.mode + p.length + '/' + PL + p.steps.map(TD3.stepSig).join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
   }
   gridBuiltFor = sig;
   g.innerHTML = '';
-  for (let i = 0; i < 16; i++) {
-    const s = p.steps[i];
+  g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  for (let i = 0; i < cols; i++) {
+    const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
-    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '');
-    c.innerHTML = `<div class="n">${i + 1}</div>`;
+    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (PL && i > 0 && i % PL === 0 ? ' pstart' : '');
+    c.innerHTML = `<div class="n">${PL ? (i % PL) + 1 : i + 1}</div>`;
     const sel = document.createElement('select');
     for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
     sel.value = s.note == null ? 36 : s.note;
@@ -315,7 +325,15 @@ function drawGrid(p, pos) {
 const hist = {};
 let histKey = 'none';
 function H() { return hist[histKey] || (hist[histKey] = { undo: [], redo: [], committed: TD3.clonePattern(S.edit) }); }
-function slotKey() { return S.target ? hex([S.target.g, S.target.p]) : 'none'; }
+function slotKey() {
+  if (S.chain) return S.chain.slots.map(sl => hex([sl.g, sl.p])).join('+');
+  return S.target ? hex([S.target.g, S.target.p]) : 'none';
+}
+function chainName() { return S.chain.slots.map(sl => slotName(sl.g, sl.p)).join(' + '); }
+function targetName() { return S.chain ? chainName() : S.target ? slotName(S.target.g, S.target.p) : ''; }
+function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
+// the Length field: a chain's patterns keep their length
+function syncLen() { $('editLen').value = S.chain ? S.chain.L : S.edit.length; $('editLen').disabled = !!S.chain; }
 function openHistory(key, p) {
   histKey = key;
   const h = hist[key];
@@ -334,7 +352,7 @@ function commit() {
 function updateUndo() {
   const h = H();
   $('undoBtn').disabled = !h.undo.length; $('redoBtn').disabled = !h.redo.length;
-  $('undoSlot').textContent = histKey === 'none' || histKey === 'live' ? '' : slotName(S.target.g, S.target.p);
+  $('undoSlot').textContent = histKey === 'none' || histKey === 'live' ? '' : targetName();
 }
 function undoRedo(dir) {
   const h = H(), from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
@@ -342,7 +360,7 @@ function undoRedo(dir) {
   to.push(h.committed);
   S.edit = from.pop(); h.committed = TD3.clonePattern(S.edit);
   save('td3.edit', S.edit); S.editDirty = true;
-  $('editLen').value = S.edit.length;
+  syncLen();
   updateUndo(); draw(); scheduleAutoWrite();
 }
 $('undoBtn').onclick = () => undoRedo(-1);
@@ -363,7 +381,7 @@ document.addEventListener('keydown', ev => {
 
 // a user edit: save, redraw, and (if enabled) write to the TD-3
 function changed() {
-  TD3.normalize(S.edit); save('td3.edit', S.edit);
+  TD3.normalize(S.edit); if (S.edit.length <= 16) save('td3.edit', S.edit);
   S.editDirty = true;
   draw();
   if (commit()) scheduleAutoWrite();
@@ -372,7 +390,8 @@ function changed() {
 // starts (or resumes) the history of its slot; a file loaded into the current slot is an
 // undoable change there.
 function setEdit(p, source) {
-  S.edit = TD3.normalize(TD3.clonePattern(p)); save('td3.edit', S.edit);
+  if (source === 'live' || source === 'file') S.chain = null;
+  S.edit = TD3.normalize(TD3.clonePattern(p)); if (S.edit.length <= 16) save('td3.edit', S.edit);
   if (S.sel) S.sel.clear();
   if (source === 'file') commit();
   else openHistory(source === 'live' ? 'live' : slotKey(), S.edit);
@@ -380,7 +399,7 @@ function setEdit(p, source) {
   // has replaced it with the slot's own (aligned) content
   S.aligned = source !== 'live';
   S.editDirty = false; S.editSource = source;
-  $('editLen').value = S.edit.length;
+  syncLen();
   draw();
 }
 
@@ -736,7 +755,8 @@ function fetchSlot(g, p) {
 // the device's own numbering, as found in its reply
 function setTarget(d) {
   const prev = S.target;
-  const same = prev && prev.g === d[8] && prev.p === d[9];
+  const same = prev && !S.chain && prev.g === d[8] && prev.p === d[9];
+  S.chain = null;                               // one slot from now on
   if (!same) $('autoWrite').checked = false;   // never keep writing into a different slot
   S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false };
   updateTarget();
@@ -747,7 +767,8 @@ function updateTarget() {
   if (!ok) $('autoWrite').checked = false;
   $('writeBtn').disabled = !t;
   $('targetInfo').textContent = !t ? 'no slot fetched' :
-    `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})` + (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
+    (S.chain ? `target: linked ${chainName()}` : `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})`) +
+    (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
 }
 $('fetchBtn').onclick = async () => {
   const { g, p } = slot();
@@ -765,21 +786,32 @@ $('fetchBtn').onclick = async () => {
 async function writeTarget(ask) {
   const t = S.target;
   if (!t || !S.output) return;
+  if (!S.chain && S.edit.length > 16) { $('sysState').textContent = 'not written: longer than one pattern, and its slots are not known'; return; }
   if (!S.aligned) {
     if (!ask) return;
     if (!confirm('The editor shows a captured pattern whose step 1 is not known – it may be shifted. Write anyway?')) return;
   }
-  if (ask && !confirm(`Overwrite pattern ${slotName(t.g, t.p)} on the TD-3?` + (S.codec.calibrated ? '' : '\n\nThe codec is NOT calibrated – the result may be wrong.'))) return;
-  if (!t.backedUp && $('backupSw').checked) {
-    download(`td3-backup-${hex([t.g, t.p]).replace(' ', '-')}.syx`, new Uint8Array(t.backup));
-    t.backedUp = true;
+  // a chain: only its patterns that changed since they were fetched or last written
+  const parts = S.chain
+    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(S.edit, k, S.chain.L) })).filter(x => x.sl.sig !== sigOf(x.pat))
+    : [{ sl: t, pat: S.edit }];
+  if (!parts.length) return;
+  const names = parts.map(x => slotName(x.sl.g, x.sl.p)).join(', ');
+  if (ask && !confirm(`Overwrite pattern ${names} on the TD-3?` + (S.codec.calibrated ? '' : '\n\nThe codec is NOT calibrated – the result may be wrong.'))) return;
+  for (const x of parts) {
+    if (!x.sl.backedUp && $('backupSw').checked) {
+      download(`td3-backup-${hex([x.sl.g, x.sl.p]).replace(' ', '-')}.syx`, new Uint8Array(x.sl.backup));
+      x.sl.backedUp = true;
+    }
+    const out = TD3.encodeDump(x.pat, x.sl.g, x.sl.p, S.codec, x.sl.extra, x.sl.backup);
+    S.output.send(out);
+    cachePut(out);
+    if (S.chain) x.sl.sig = sigOf(x.pat);
+    if (parts.length > 1) await new Promise(r => setTimeout(r, 40));   // one dump after the other
   }
-  const out = TD3.encodeDump(S.edit, t.g, t.p, S.codec, t.extra, t.backup);
-  S.output.send(out);
-  cachePut(out);
   setRef(S.edit);
   S.writeGraceUntil = Date.now() + 6000;   // the TD-3 may need a loop or two before it plays it
-  $('sysState').textContent = slotName(t.g, t.p) + ' written ' + new Date().toLocaleTimeString();
+  $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
 }
 $('writeBtn').onclick = () => writeTarget(true);
 $('backupSw').checked = load('td3.backup') !== false;
@@ -791,7 +823,7 @@ function scheduleAutoWrite() {
   autoTimer = setTimeout(() => writeTarget(false), 300);
 }
 $('autoWrite').onchange = () => {
-  if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + slotName(S.target.g, S.target.p) + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
+  if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + targetName() + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
 };
 function applyCalibration(best, dump) {
   S.codec = Object.assign({}, best.codec, { calibrated: true }); save('td3.codec', S.codec);
@@ -816,6 +848,9 @@ function scoreDump(d) {
     : TD3.calibrate(d, S.liveRaw);
 }
 
+function decodedSlots(dumps) { return dumps.map(d => ({ g: d[8], p: d[9], pattern: TD3.decodeDump(d, S.codec).pattern })); }
+// linked patterns: the captured loop split into adjacent slots (2 to 4 patterns of equal length)
+function chainSearch(dumps) { return S.codec.calibrated ? TD3.findChain(S.liveRaw, decodedSlots(dumps), { minPieces: 2 }) : null; }
 async function scanSlots() {
   if (!S.liveInfo || !S.liveInfo.confirmed) { $('sysState').textContent = 'Capture a pattern first (two loops).'; return; }
   // 1) quick path: remembered copies, winner confirmed fresh
@@ -832,6 +867,19 @@ async function scanSlots() {
         const others = cands.filter(o => o !== c).map(o => slotName(o.d[8], o.d[9]));
         return found({ score: 1, codec: r.codec, rot: r.rot, g: fresh[8], p: fresh[9], d: Array.from(fresh) }, others);
       }
+    }
+    // linked patterns from the remembered copies, confirmed fresh
+    const m = chainSearch(Object.values(S.slotCache).map(unhex));
+    if (m && m.score === 1) {
+      const fresh = [];
+      try {
+        for (const sl of m.slots) {
+          $('sysState').textContent = 'checking ' + slotName(sl.g, sl.p) + ' …';
+          const d = await fetchSlot(sl.g, sl.p); cachePut(d); fresh.push(Array.from(d));
+        }
+        const m2 = chainSearch(fresh);
+        if (m2 && m2.score === 1) return foundChain(m2, fresh);
+      } catch (e) { /* fall through to the full search */ }
     }
   }
   // 2) full search: every slot fresh (fills the list)
@@ -855,7 +903,32 @@ async function scanSlots() {
   all.sort((a, b) => b.score - a.score || isTarget(b.d) - isTarget(a.d));
   const best = all[0];
   const others = all.slice(1).filter(o => o.score === 1 && best.score === 1).map(o => slotName(o.d[8], o.d[9]));
+  if (best.score < 1) {
+    const m = chainSearch(all.map(a => a.d));
+    if (m && m.score >= 0.9 && m.score > best.score) {
+      return foundChain(m, m.slots.map(sl => all.find(a => a.d[8] === sl.g && a.d[9] === sl.p).d));
+    }
+  }
   found(best, others);
+}
+
+// linked patterns found: the editor shows them side by side, each edit goes to its own slot
+function foundChain(m, dumps) {
+  const prevKey = slotKey();
+  S.chain = { n: m.n, L: m.L, slots: dumps.map(d => ({ g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: false, sig: null })) };
+  if (slotKey() !== prevKey) $('autoWrite').checked = false;
+  S.target = S.chain.slots[0];                  // the gate for writing; writes go to every pattern
+  const pieces = dumps.map(d => TD3.decodeDump(d, S.codec).pattern);
+  S.chain.slots.forEach((sl, k) => { sl.sig = sigOf(pieces[k]); });
+  const big = TD3.joinChain(pieces);
+  S.lastDump = dumps[0]; S.fetchedOk = true;
+  updateTarget();
+  setEdit(big, 'sysex');
+  S.liveRot = m.rot;
+  setRef(big);
+  if (m.score === 1) $('autoWrite').checked = true;
+  $('sysState').textContent = `found linked: ${chainName()}, ${Math.round(m.score * 100)} %` + (m.rot ? ` · capture shifted by ${m.rot} steps, aligned` : '') +
+    (m.diff.length ? ` · differs at step ${m.diff.map(i => `${slotName(m.slots[Math.floor(i / m.L)].g, m.slots[Math.floor(i / m.L)].p)}:${(i % m.L) + 1}`).join(', ')}` : '');
 }
 
 function found(best, others) {
@@ -883,7 +956,7 @@ $('diagBtn').onclick = () => {
     time: new Date().toISOString(),
     input: S.input && S.input.name, output: S.output && S.output.name,
     live: S.live, liveRaw: S.liveRaw, liveRot: S.liveRot, liveInfo: S.liveInfo, notes: cap.notes, clocks: cap.clocks, phaseKnown: cap.phaseKnown,
-    edit: S.edit, codec: S.codec, target: S.target, status: $('sysState').textContent, dumps: scanDumps, cache: S.slotCache, rawLog,
+    edit: S.edit, codec: S.codec, target: S.target, chain: S.chain, status: $('sysState').textContent, dumps: scanDumps, cache: S.slotCache, rawLog,
   });
 };
 
@@ -903,7 +976,7 @@ $('loadFile').onchange = async () => {
 };
 
 updateTarget();
-$('editLen').value = S.edit.length;
+syncLen();
 $('view').style.cursor = 'pointer';
 draw();
 // full screen (phones: hides the browser bars; not on iPhone)

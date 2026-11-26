@@ -264,6 +264,62 @@ test('capture: TD-3 same-pitch slide (new note-on while the note still sounds) r
   assert.strictEqual(show(got), 'n36 t36S n36 n50');
 });
 
+// ---------- linked patterns ----------
+const PA = pat(16, ['C2', 'C3S', 'D3', '.', 'D#2AS', 'G2', '.', 'G2', 'A#2', '.', 'C3', '.', 'F2', '.', 'G2', 'C2A']);
+const PB = pat(16, ['F2A', '.', 'F3', 'F2', '.', 'G#2S', 'C3', '.', 'A#2', 'A#2', '.', 'C3A', 'D#3', '.', 'F2', '.']);
+const P8a = pat(8, ['C2A', 'C3', '.', 'D#2S', 'F2', '.', 'G2', 'C2']);
+const P8b = pat(8, ['G2', '.', 'G3', 'F2A', '.', 'D#2', 'C2S', 'D2']);
+function slotList(entries) { return entries.map(([g, p, q]) => ({ g, p, pattern: TD3.decodeDump(TD3.encodeDump(q, g, p, undefined, [0, 0])).pattern })); }
+const filler = (seed) => pat(16, Array.from({ length: 16 }, (_, i) => ['C2', 'D2', '.', 'E2', 'G2A', 'A2S', '.', 'C3'][(i * 7 + seed) % 8]));
+
+test('capture: two linked 16-step patterns are found as one 32-step loop', () => {
+  const chain = TD3.joinChain([PA, PB]);
+  const { got, info } = capture(chain, 3);
+  assert.strictEqual(info.length, 32);
+  assert.strictEqual(show(got), show(chain));
+});
+
+test('capture: a single 16-step pattern is still confirmed as 16 (not as a longer loop)', () => {
+  const { info } = capture(PA, 3);
+  assert.strictEqual(info.length, 16);
+  assert.strictEqual(info.confirmed, true);
+});
+
+test('chain search: 2 x 16 in adjacent slots, capture started mid-chain', () => {
+  const slots = slotList([[3, 3, filler(1)], [3, 4, PA], [3, 5, PB], [3, 6, filler(2)], [1, 0, PB], [1, 1, PA]]);
+  const raw = TD3.rotate(TD3.joinChain([PA, PB]), 21);       // heard from chain step 22 on
+  const m = TD3.findChain(raw, slots);
+  assert.strictEqual(m.score, 1);
+  assert.strictEqual(m.n, 2);
+  assert.deepStrictEqual(m.slots, [{ g: 3, p: 4 }, { g: 3, p: 5 }]);
+  assert.strictEqual(m.rot, 32 - 21);
+});
+
+test('chain search: two linked 8-step patterns vs one 16-step pattern', () => {
+  const slots = slotList([[0, 2, P8a], [0, 3, P8b], [0, 4, PA]]);
+  const raw = TD3.rotate(TD3.joinChain([P8a, P8b]), 3);
+  const m = TD3.findChain(raw, slots);
+  assert.strictEqual(m.score, 1);
+  assert.strictEqual(m.n, 2);
+  assert.deepStrictEqual(m.slots, [{ g: 0, p: 2 }, { g: 0, p: 3 }]);
+  // a real 16-step pattern stays one pattern
+  const m1 = TD3.findChain(TD3.rotate(PA, 5), slots);
+  assert.strictEqual(m1.n, 1);
+  assert.deepStrictEqual(m1.slots, [{ g: 0, p: 4 }]);
+});
+
+test('chain search: linked patterns never cross from A to B', () => {
+  const slots = slotList([[2, 7, PA], [2, 8, PB]]);          // 2/8/A and 2/1/B
+  const m = TD3.findChain(TD3.joinChain([PA, PB]), slots);
+  assert.ok(!m || m.score < 1);
+});
+
+test('chain piece / join round trip', () => {
+  const chain = TD3.joinChain([PA, PB]);
+  assert.strictEqual(show(TD3.chainPiece(chain, 0, 16)), show(PA));
+  assert.strictEqual(show(TD3.chainPiece(chain, 1, 16)), show(PB));
+});
+
 test('playback: slide into a rest holds the note through the rest step', () => {
   const p = pat(4, ['C2S', '.', 'D2', '.']);
   const ev = TD3.playEvents(p, { gate: 0.5 });

@@ -4,6 +4,7 @@
   'use strict';
 
   const STEPS = 16;
+  const MAX_CHAIN = 64;                // linked patterns: up to 4 x 16 steps in one loop
   const TICKS_PER_STEP = 6;            // 24 ppqn MIDI clock, 16th steps
   const SYSEX_HEADER = [0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A];
   const CMD_REQUEST = 0x77;
@@ -15,7 +16,7 @@
   // step.slide on a step means: this note glides into the next note.
   function emptyStep() { return { mode: 'rest', note: null, accent: false, slide: false }; }
   function emptyPattern(length) {
-    return { length: length || 16, triplet: false, steps: Array.from({ length: STEPS }, emptyStep) };
+    return { length: length || 16, triplet: false, steps: Array.from({ length: Math.max(STEPS, length || 16) }, emptyStep) };
   }
   function clonePattern(p) { return JSON.parse(JSON.stringify(p)); }
   function noteName(n) { return n == null ? '—' : NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); }
@@ -102,7 +103,7 @@
       this.onStep = opts.onStep || null;          // (stepInPattern, absStep) per step boundary
       this.onPattern = opts.onPattern || null;    // (pattern, info) when the rebuild changes
       this.onState = opts.onState || null;        // (stateString)
-      this.maxSteps = 96;
+      this.maxSteps = 2 * MAX_CHAIN + 32;   // two loops of the longest chain
       this.reset();
     }
 
@@ -240,12 +241,16 @@
       return out;
     }
 
+    // Smallest period L of the newest steps. Each candidate is checked over the last
+    // max(34, 2L+2) steps: short patterns are found as quickly as before, and a short repeat
+    // inside one pattern of a chain does not count, because 34 steps reach into the next one.
     static detectPeriod(sigs, maxLen) {
       const N = sigs.length;
       for (let L = 1; L <= maxLen; L++) {
         if (N < 2 * L) return null;
+        const w = Math.min(N, Math.max(34, 2 * L + 2)), s = N - w;
         let ok = true;
-        for (let i = 0; i + L < N; i++) if (sigs[i] !== sigs[i + L]) { ok = false; break; }
+        for (let i = s; i + L < N; i++) if (sigs[i] !== sigs[i + L]) { ok = false; break; }
         if (ok) return L;
       }
       return null;
@@ -263,7 +268,7 @@
         // last step shows up there as a fresh note only once, so leave it out.
         // The newest step's slide is not known yet (the next note-on has not arrived): leave it out too.
         const sigs = all.filter(x => x.abs > 0).slice(0, -1).map(x => stepSig(x.step));
-        const p = Capture.detectPeriod(sigs.slice(-Math.min(sigs.length, 34)), STEPS);
+        const p = Capture.detectPeriod(sigs, MAX_CHAIN);
         if (p) {
           // prefer 16 if 16 is also consistent and seen twice (pattern with repeated halves)
           L = p; confirmed = true;
@@ -479,6 +484,64 @@
     return best;
   }
 
+  // ---------- linked patterns (chains) ----------
+  // Piece k (0-based) of a chain whose patterns are all L steps long, as its own pattern.
+  function chainPiece(p, k, L) {
+    const q = emptyPattern(L);
+    for (let i = 0; i < L; i++) q.steps[i] = Object.assign({}, p.steps[k * L + i]);
+    q.triplet = !!p.triplet;
+    return normalize(q);
+  }
+  // Pieces put together into one long pattern.
+  function joinChain(pieces) {
+    const L = pieces[0].length, out = emptyPattern(L * pieces.length);
+    pieces.forEach((q, k) => { for (let i = 0; i < L; i++) out.steps[k * L + i] = Object.assign({}, q.steps[i]); });
+    out.triplet = !!pieces[0].triplet;
+    return normalize(out);
+  }
+  function canonSigs(p) { const q = canonical(p); return q.steps.slice(0, q.length).map(stepSig); }
+
+  // Find the slots of a captured loop that may be several linked patterns: n adjacent slots
+  // (same group, same side A or B) of equal length L, n * L = loop length, n = 1..4.
+  // `slots`: [{g, p, pattern}] (decoded dumps). Every rotation of the capture is tried.
+  // Result: {score, n, L, rot, slots: [{g, p}], diff: [chain step indices]} or null.
+  // Fewer pieces win a tie (one 16-step pattern before two linked 8-step ones).
+  function findChain(captured, slots, opts) {
+    opts = opts || {};
+    const P = captured.length, minN = opts.minPieces || 1;
+    const byKey = new Map();
+    for (const s of slots) byKey.set(s.g * 16 + s.p, { s, sigs: canonSigs(s.pattern) });
+    let best = null;
+    for (let n = minN; n <= 4; n++) {
+      if (P % n) continue;
+      const L = P / n;
+      if (L > STEPS) continue;
+      for (let r = 0; r < P; r++) {
+        const rc = rotate(captured, r);
+        const pieceSigs = [];
+        for (let k = 0; k < n; k++) pieceSigs.push(canonSigs(chainPiece(rc, k, L)));
+        for (const first of byKey.values()) {
+          const g = first.s.g, p0 = first.s.p;
+          if (first.s.pattern.length !== L || (p0 % 8) + n > 8) continue;
+          let same = 0, diff = [];
+          for (let k = 0; k < n; k++) {
+            const sl = byKey.get(g * 16 + p0 + k);
+            if (!sl || sl.s.pattern.length !== L) { same = -1; break; }
+            for (let i = 0; i < L; i++) { if (pieceSigs[k][i] === sl.sigs[i]) same++; else diff.push(k * L + i); }
+          }
+          if (same < 0) continue;
+          const score = same / P;
+          if (!best || score > best.score + 1e-9) {
+            best = { score, n, L, rot: r, slots: Array.from({ length: n }, (_, k) => ({ g, p: p0 + k })), diff };
+          }
+        }
+        if (best && best.score === 1 && best.n === n) break;
+      }
+      if (best && best.score === 1) break;     // fewer pieces first
+    }
+    return best;
+  }
+
   // Calibrate against a capture that may start anywhere in the pattern (TD-3 not started by
   // MIDI): try every rotation of the capture. Result: {score, codec, rot}.
   function calibrate(dump, captured) {
@@ -535,6 +598,7 @@
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
+    MAX_CHAIN, chainPiece, joinChain, findChain,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TD3 = api;
