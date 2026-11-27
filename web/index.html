@@ -63,6 +63,19 @@
   #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
   #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
   #rotateHint { display: none; }
+  /* song view */
+  .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
+  .sgList { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 64px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
+  .sgList.drop { border-color: var(--slide); background: #ffb5470d; }
+  .sgList .tile { width: 92px; position: relative; }
+  .sgList .tile .x { display: flex; gap: 2px; margin-top: 2px; }
+  .sgList .tile .x button { flex: 1; padding: 0; font-size: 11px; min-height: 0; }
+  .tile.play { border-color: var(--good); box-shadow: inset 0 0 0 2px var(--good); }
+  .tile.next { border-color: var(--slide); }
+  .tile .bf { font-size: 10px; color: var(--dim); }
+  .sgH { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 14px 0 0; font-weight: 600; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #sgLog { font: 12px/1.45 Consolas, monospace; color: var(--dim); max-height: 220px; overflow: auto; margin-top: 6px; white-space: pre-wrap; }
+  #sgLog .ok { color: var(--good); } #sgLog .bad { color: var(--bad); } #sgLog .wr { color: var(--slide); }
   /* fingers: bigger buttons */
   @media (pointer: coarse) {
     button, select, input { min-height: 34px; }
@@ -101,7 +114,10 @@
   <label>Channel <select id="chSel"></select></label>
   <span id="midiState" class="pill">MIDI …</span>
   <span id="runState" class="pill">stopped</span>
-  <button id="viewBtn" title="Switch between the editor and the overview of all 64 patterns">▦ Patterns</button>
+  <span class="row tabs" style="gap:4px">
+    <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
+    <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
+  </span>
   <button id="fsBtn" title="Full screen on / off">⛶</button>
 </header>
 
@@ -181,6 +197,33 @@
   </div>
   <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
   <div id="ovGrid"></div>
+</div>
+<div id="songView" class="panel" hidden>
+  <h2>Song – a long arrangement through two linked slots</h2>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <label title="The two linked slots the TD-3 loops; the app keeps refilling them">Buffers <select id="sgGrp"></select></label>
+      <select id="sgSide"><option value="0">A</option><option value="1">B</option></select>
+      <select id="sgSlot"></select>
+      <label><input id="sgLoop" type="checkbox"> Loop song</label>
+      <button id="sgArm" title="Saves the two buffer slots, writes song steps 1 and 2 into them and starts following the TD-3">● Arm</button>
+      <button id="sgStop" disabled title="Stops refilling (the TD-3 keeps playing what is in the buffers)">■ Stop</button>
+      <button id="sgRestore" disabled title="Writes back what the two buffer slots held before Arm">↶ Restore buffers</button>
+    </div>
+    <span id="sgState" class="pill">not armed</span>
+  </div>
+  <p class="muted">Drag patterns from the overview above into the song (finger: hold, then drag). On the TD-3: play the two buffer slots as linked patterns (e.g. 1A + 2A). Press Arm, then start the TD-3 (trigger, MIDI or Play). The app finds where the TD-3 is from its clock and notes and always rewrites the slot that is not playing with the next song step. The TD-3 must send MIDI clock.</p>
+  <div class="sgH">Song <span id="sgCount" class="muted"></span> <button id="sgClear">Clear song</button>
+    <button id="sgFileBtn" title="Patterns from a .syx or SynthTribe .sqs file to add to the song – nothing is written to the TD-3">Patterns from file …</button>
+    <input id="sgFile" type="file" accept=".syx,.sqs" hidden>
+  </div>
+  <div id="sgList" class="sgList"></div>
+  <div id="sgSrcBox" hidden>
+    <div class="sgH">From <span id="sgSrcName"></span> – click to add <button id="sgSrcClose">✕</button></div>
+    <div id="sgSrc" class="sgGrid"></div>
+  </div>
+  <div class="sgH">Log</div>
+  <div id="sgLog"></div>
 </div>
 </main>
 
@@ -670,7 +713,7 @@ $('takeBtn').onclick = () => {
 // clearly different pattern (< 75 % in every rotation), and not right after a write.
 S.writeGraceUntil = 0;
 function autoLoadCheck() {
-  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag) return;
+  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower) return;   // a song changes the pattern all the time
   if (!S.liveInfo || !S.liveInfo.confirmed || Date.now() < S.writeGraceUntil) return;
   const m = S.ref && S.ref.length === S.liveRaw.length ? TD3.matchRotated(S.liveRaw, S.ref) : { score: 0 };
   if (m.score >= 0.75) return;
@@ -730,6 +773,7 @@ function onMidi(e) {
   if (d[0] === 0xF8) clockCount++;
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
+  if (SG.follower) SG.follower.feed(d);
   cap.feed(d);
 }
 for (let c = 0; c < 16; c++) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $('chSel').appendChild(o); }
@@ -1063,11 +1107,12 @@ S.ovFresh = new Set();                  // slots read from the TD-3 in this sess
 let ovUndo = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
-  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v === 'editor';
-  $('viewBtn').textContent = v === 'editor' ? '▦ Patterns' : '✎ Editor';
-  if (v === 'editor') draw(); else renderOverview();
+  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over';
+  $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
+  if (v === 'editor') draw(); else { renderOverview(); renderSong(); }
 }
-$('viewBtn').onclick = () => showView($('overView').hidden ? 'over' : 'editor');
+$('tabEditor').onclick = () => showView('editor');
+$('tabOver').onclick = () => showView('over');
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
@@ -1183,12 +1228,14 @@ async function ovOpen(g, p) {
 }
 // pointer: click = open; mouse drag, or hold a finger and drag = pick up, drop on a slot = menu
 let ovDrag = null;
-function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.tile') : null; }
+function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#ovGrid .tile') : null; }
+function songAt(x, y) { const el = document.elementFromPoint(x, y); return !!(el && el.closest && el.closest('#sgList') && !SG.follower); }
 function ovEndDrag() {
   if (!ovDrag) return;
   clearTimeout(ovDrag.timer);
   if (ovDrag.ghost) ovDrag.ghost.remove();
   document.querySelectorAll('.tile.drop, .tile.lift').forEach(t => t.classList.remove('drop', 'lift'));
+  $('sgList').classList.remove('drop');
   ovDrag = null;
 }
 function ovLift() {
@@ -1204,6 +1251,7 @@ function ovMoveGhost(x, y) {
   const t = tileAt(x, y);
   document.querySelectorAll('.tile.drop').forEach(o => { if (o !== t) o.classList.remove('drop'); });
   if (t && t !== d.tile) t.classList.add('drop');
+  $('sgList').classList.toggle('drop', songAt(x, y));
 }
 $('ovGrid').addEventListener('pointerdown', e => {
   const t = e.target.closest('.tile');
@@ -1230,8 +1278,9 @@ addEventListener('pointerup', e => {
   if (!ovDrag || !e.isPrimary) return;
   const d = ovDrag;
   if (!d.lifted) { ovEndDrag(); if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 8) ovOpen(d.g, d.p); return; }
-  const t = tileAt(e.clientX, e.clientY);
+  const t = tileAt(e.clientX, e.clientY), toSong = songAt(e.clientX, e.clientY);
   ovEndDrag();
+  if (toSong) { sgAddSlot(d.g, d.p); return; }
   if (t && t !== d.tile) ovMenu(e.clientX, e.clientY, { g: d.g, p: d.p }, { g: +t.dataset.g, p: +t.dataset.p });
 });
 addEventListener('pointercancel', () => ovEndDrag());
@@ -1291,6 +1340,177 @@ $('loadAllFile').onchange = async () => {
   try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
 };
 
+// ---------- song: a long arrangement through two linked slots ----------
+// The TD-3 loops two linked slots (the buffers). The song is a list of dumps kept here; the
+// follower (td3core) finds where the TD-3 is and asks for the slot that is not playing to be
+// refilled with the next song step.
+const SG = { src: [], song: load('td3.song') || [], pats: [], follower: null, backup: null, playK: null, bufK: [null, null] };
+['I', 'II', 'III', 'IV'].forEach((g, k) => { const o = document.createElement('option'); o.value = k; o.textContent = g; $('sgGrp').appendChild(o); });
+for (let k = 0; k < 7; k++) { const o = document.createElement('option'); o.value = k; o.textContent = `${k + 1} + ${k + 2}`; $('sgSlot').appendChild(o); }
+{
+  const b = load('td3.songBuf') || { g: 3, side: 0, slot: 0 };
+  $('sgGrp').value = b.g; $('sgSide').value = b.side; $('sgSlot').value = b.slot;
+  $('sgLoop').checked = load('td3.songLoop') === true;
+}
+for (const id of ['sgGrp', 'sgSide', 'sgSlot']) $(id).onchange = () => save('td3.songBuf', { g: +$('sgGrp').value, side: +$('sgSide').value, slot: +$('sgSlot').value });
+$('sgLoop').onchange = () => { save('td3.songLoop', $('sgLoop').checked); if (SG.follower) SG.follower.loop = $('sgLoop').checked; };
+function sgBuffers() { const g = +$('sgGrp').value, p = +$('sgSide').value * 8 + +$('sgSlot').value; return [{ g, p }, { g, p: p + 1 }]; }
+function sgBufName(b) { const x = (SG.armedBufs || sgBuffers())[b]; return slotName(x.g, x.p); }
+function sgPattern(k) { return TD3.decodeDump(unhex(SG.song[k].d), S.codec).pattern; }
+function sgSave() { save('td3.song', SG.song); }
+function sgState(t, cls) { $('sgState').textContent = t; $('sgState').className = 'pill' + (cls ? ' ' + cls : ''); }
+function sgLog(msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  $('sgLog').prepend(line);
+  while ($('sgLog').childNodes.length > 300) $('sgLog').lastChild.remove();
+}
+function sgTile(d, label, extra) {
+  const pat = TD3.decodeDump(d, S.codec).pattern;
+  const info = (pat.triplet ? '<i>3</i> ' : '') + pat.length;
+  return `<div class="tile ${extra.cls || ''}" ${extra.attrs || ''} title="${label}"><div class="tn"><span>${label}</span><span>${info}</span></div>${miniSvg(pat)}${extra.html || ''}</div>`;
+}
+function renderSongList() {
+  const armed = !!SG.follower;
+  const total = SG.song.reduce((a, e) => a + TD3.decodeDump(unhex(e.d), S.codec).pattern.length, 0);
+  $('sgCount').textContent = SG.song.length ? `${SG.song.length} patterns · ${total} steps` : 'empty – drag patterns from the overview into the box';
+  $('sgList').innerHTML = SG.song.map((e, k) => {
+    const where = SG.bufK.map((bk, b) => bk === k ? sgBufName(b).replace(/ /g, '') : null).filter(Boolean).join(' ');
+    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.bufK.includes(k) ? ' next' : '');
+    const btns = armed ? `<div class="bf">${where || '&nbsp;'}</div>` :
+      `<div class="x"><button data-a="l" data-k="${k}" ${k ? '' : 'disabled'}>◀</button><button data-a="x" data-k="${k}">✕</button><button data-a="r" data-k="${k}" ${k < SG.song.length - 1 ? '' : 'disabled'}>▶</button></div>`;
+    return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns });
+  }).join('');
+  $('sgClear').disabled = armed || !SG.song.length;
+}
+function renderSongSrc() {
+  $('sgSrcBox').hidden = !SG.src.length;
+  $('sgSrc').innerHTML = SG.src.map((e, i) => sgTile(e.d, e.name, { attrs: `data-i="${i}"` })).join('');
+}
+function renderSong() { if ($('songView').hidden) return; renderSongList(); renderSongSrc(); }
+$('sgSrcClose').onclick = () => { SG.src = []; renderSongSrc(); };
+// a tile of the overview dropped on the song: added (fresh from the TD-3 when it can be read)
+async function sgAddSlot(g, p) {
+  let d = null;
+  try { d = await ovGet(g, p); renderOverview(); } catch { d = ovDump(g, p); }
+  if (!d || !TD3.isPatternDump(d)) { sgLog(`${slotName(g, p)}: no copy of this slot – read it first`, 'bad'); return; }
+  SG.song.push({ d: hex(d), name: slotName(g, p).replace(/ /g, '') }); sgSave(); renderSongList();
+}
+$('sgFileBtn').onclick = () => $('sgFile').click();
+$('sgFile').onchange = async () => {
+  const f = $('sgFile').files[0]; $('sgFile').value = '';
+  if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let dumps;
+  try { dumps = TD3.isSqs(buf) ? TD3.parseSqs(buf).dumps : splitSyx(buf); } catch (e) { alert(e.message); return; }
+  dumps = dumps.filter(d => TD3.isPatternDump(d));
+  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  SG.src = dumps.map(d => ({ d, name: d[8] < 4 && d[9] < 16 ? slotName(d[8], d[9]).replace(/ /g, '') : 'pattern' }));
+  $('sgSrcName').textContent = f.name;
+  renderSongSrc();
+};
+$('sgSrc').addEventListener('click', e => {
+  const t = e.target.closest('.tile'); if (!t || SG.follower) return;
+  const s = SG.src[+t.dataset.i];
+  SG.song.push({ d: hex(s.d), name: s.name }); sgSave(); renderSongList();
+});
+$('sgList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || SG.follower) return;
+  const k = +b.dataset.k, s = SG.song;
+  if (b.dataset.a === 'x') s.splice(k, 1);
+  else if (b.dataset.a === 'l' && k > 0) [s[k - 1], s[k]] = [s[k], s[k - 1]];
+  else if (b.dataset.a === 'r' && k < s.length - 1) [s[k + 1], s[k]] = [s[k], s[k + 1]];
+  sgSave(); renderSongList();
+});
+$('sgClear').onclick = () => { if (confirm('Remove all patterns from the song?')) { SG.song = []; sgSave(); renderSongList(); } };
+// write song step k (-1 = empty) into buffer b
+function sgWrite(b, k) {
+  const x = SG.armedBufs[b];
+  const d = k < 0 ? Array.from(TD3.encodeDump(TD3.emptyPattern(16), x.g, x.p, S.codec, [0, 0])) : unhex(SG.song[k].d);
+  d[8] = x.g; d[9] = x.p;
+  S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+  SG.bufK[b] = k;
+}
+async function sgArm() {
+  if (!S.output || !S.input) { alert('Select MIDI In and Out.'); return; }
+  if (!SG.song.length) { alert('The song is empty.'); return; }
+  if (SG.song.some((e, k) => sgPattern(k).triplet)) { alert('Triplet patterns cannot be used in a song yet.'); return; }
+  if (!S.codec.calibrated && !confirm('The pattern format is not confirmed yet (no slot fetched and matched). The app may not recognise what the TD-3 plays. Arm anyway?')) return;
+  const bufs = sgBuffers(), names = bufs.map(x => slotName(x.g, x.p)).join(' + '), key = names;
+  if (!confirm(`Arm the song? ${names} are overwritten again and again while the song plays. What they hold now is saved first (↶ Restore buffers).`)) return;
+  sgStop(true);
+  try {
+    if (!SG.backup || SG.backup.key !== key) {
+      if (SG.backup && !confirm(`The buffers ${SG.backup.key} were not restored yet. Forget their saved content?`)) return;
+      const list = [];
+      for (const x of bufs) { sgState('saving ' + slotName(x.g, x.p) + ' …'); list.push({ g: x.g, p: x.p, d: Array.from(await fetchSlot(x.g, x.p)) }); }
+      SG.backup = { key, list };
+      if ($('backupSw').checked) download(`td3-song-buffers-${Date.now()}.syx`, Uint8Array.from(list.flatMap(o => o.d)));
+    }
+  } catch (e) { sgState(e.message, 'bad'); return; }
+  if (bufs.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the editor slot is a song buffer now – open it again before editing'; }
+  SG.armedBufs = bufs;
+  SG.pats = SG.song.map((e, k) => sgPattern(k));
+  sgWrite(0, 0); await sleep(60);
+  sgWrite(1, SG.song.length > 1 ? 1 : 0);
+  SG.playK = null;
+  SG.follower = new TD3.SongFollower({
+    songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k],
+    onFill: sgWrite, onEvent: sgEvent,
+  });
+  $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+  sgState('armed – start the TD-3', 'good');
+  sgLog(`armed: song steps 1 and 2 written to ${names} – play them linked on the TD-3 and start it`, 'wr');
+  renderSongList();
+}
+function sgEvent(e) {
+  const k = e.k, step = k < 0 ? 'the empty end pattern' : `song step ${k + 1} (${SG.song[k].name})`;
+  switch (e.type) {
+    case 'locked':
+      sgState('following', 'good'); SG.playK = k;
+      sgLog(`found the TD-3: ${step} in ${sgBufName(e.buffer)}, at its step ${e.step + 1}` + (e.transpose ? ` · transposed ${e.transpose > 0 ? '+' : ''}${e.transpose}` : ''), 'ok');
+      break;
+    case 'playing':
+      SG.playK = k;
+      if (k < 0) {   // song end: the other buffer gets the empty pattern too (right after this), then nothing more to do
+        sgLog('song finished – the TD-3 plays an empty pattern now', 'ok');
+        sgStop(true); sgState('song finished', 'good');
+        return;
+      }
+      sgLog(`▶ ${step} · ${sgBufName(e.buffer)}`); break;
+    case 'filled': sgLog(`✎ ${step} → ${sgBufName(e.buffer)}`, 'wr'); break;
+    case 'checked':
+      if (e.ratio >= 0.75) sgLog(`✓ ${step} heard as written` + (e.ratio < 1 ? ` (${Math.round(e.ratio * 100)} %)` : ''), 'ok');
+      else if (e.oldRatio != null && e.oldRatio >= 0.75) sgLog(`✗ ${step}: the TD-3 played the OLD content of ${sgBufName(e.buffer)} – it did not take the new pattern`, 'bad');
+      else sgLog(`✗ ${step} not heard as written (${Math.round(e.ratio * 100)} %)`, 'bad');
+      break;
+    case 'lost': sgState('sync lost', 'bad'); SG.playK = null; sgLog('sync lost – nothing is written until the TD-3 is found again', 'bad'); break;
+    case 'stopped': sgState('armed – TD-3 stopped', 'good'); SG.playK = null; sgLog('TD-3 stopped'); break;
+    case 'noclock': sgState('no MIDI clock', 'bad'); sgLog('notes arrive but no MIDI clock – the song needs the clock the TD-3 sends', 'bad'); break;
+    case 'nomatch': sgState('not found', 'bad'); sgLog(`the notes do not match the two buffers – is the TD-3 playing ${SG.armedBufs.map(x => slotName(x.g, x.p)).join(' + ')} linked?`, 'bad'); break;
+    case 'ambiguous': sgLog('song steps 1 and 2 sound the same – start the TD-3 with MIDI Start, or make them differ', 'bad'); break;
+  }
+  if (e.type !== 'checked') renderSongList();
+}
+function sgStop(quiet) {
+  if (!SG.follower) return;
+  SG.follower = null; SG.playK = null;
+  $('sgArm').disabled = false; $('sgStop').disabled = true;
+  sgState('stopped');
+  if (!quiet) sgLog('stopped following – the TD-3 keeps playing what is in the buffers');
+  renderSongList();
+}
+$('sgArm').onclick = () => sgArm();
+$('sgStop').onclick = () => sgStop();
+$('sgRestore').onclick = async () => {
+  const b = SG.backup; if (!b) return;
+  if (!confirm(`Write back what ${b.key} held before the song?`)) return;
+  sgStop(true);
+  for (const o of b.list) { const d = Array.from(o.d); S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
+  SG.backup = null; SG.bufK = [null, null]; $('sgRestore').disabled = true;
+  sgState('buffers restored'); sgLog(`${b.key} restored`, 'wr'); renderSongList();
+};
 updateTarget();
 syncLen();
 $('view').style.cursor = 'pointer';

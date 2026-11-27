@@ -39,8 +39,8 @@ every time.
 
 ## Pattern overview
 
-**▦ Patterns** (top right) switches to all 64 patterns as small pictures (4 groups × A 1–8 |
-B 1–8); **✎ Editor** goes back.
+**▦ Patterns** (top) switches to all 64 patterns as small pictures (4 groups × A 1–8 |
+B 1–8) with the song below; **✎ Editor** goes back.
 
 - **↻ Read all** fetches all 64 fresh; faded tiles are remembered copies not read yet.
 - **Click** a tile = open it in the editor (fetched fresh).
@@ -50,6 +50,27 @@ B 1–8); **✎ Editor** goes back.
   back to its own slot.
 - **↶ Undo last change** writes back what the last copy / swap / move / load overwrote. With the
   backup switch on, those patterns are also saved as a .syx file first.
+
+## Song (below the overview)
+
+The TD-3's own tracks cannot be read or written over SysEx, so the song lives in the app and
+the TD-3 only loops two linked slots (the **buffers**, e.g. IV / 1A + 2A). While one buffer
+plays, the app rewrites the other one with the next song step.
+
+1. Drag patterns from the overview into the **Song** box (finger: hold, then drag), or add
+   them from a .syx / .sqs file (**Patterns from file …**, nothing is written). ◀ ✕ ▶ reorder.
+2. Pick the buffers and press **● Arm**: their content is saved (and downloaded with the
+   backup switch), song steps 1 and 2 are written into them.
+3. On the TD-3, play the two buffer slots linked and start it – trigger, MIDI or Play.
+   The app finds where the TD-3 is from its MIDI clock and notes (no Start needed; transposing
+   on the TD-3 is fine) and refills the free buffer at the start of every song step.
+4. Without **Loop song** the song ends with an empty pattern. **↶ Restore buffers** writes back
+   what the buffers held before Arm.
+
+Every song step is checked against what the TD-3 played; the log says when it played the old
+content of a buffer (= it did not take the rewritten slot) or when sync was lost (nothing is
+written then until it is found again). Needs the MIDI clock from the TD-3; triplet patterns
+are not supported in a song yet.
 
 ## Display
 

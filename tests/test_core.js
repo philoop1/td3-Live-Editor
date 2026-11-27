@@ -394,5 +394,83 @@ test('joined mid-play without Start still finds the loop', () => {
   assert.ok(rotations.includes(a.join(' ')), show(got));
 });
 
+// ---------- song follower ----------
+// A simulated TD-3 loops two linked buffers; `reload` = it reads a buffer fresh each time
+// the chain enters it (else it keeps playing what it had when started).
+function songRun(song, opts) {
+  opts = opts || {};
+  const buffers = [song[0], song[1 % song.length]];
+  const events = [], written = [];
+  const f = new TD3.SongFollower({
+    songLen: song.length, loop: !!opts.loop, patternOf: k => song[k],
+    onFill: (b, k) => { written.push([b, k]); buffers[b] = k < 0 ? TD3.emptyPattern(16) : song[k]; },
+    onEvent: e => events.push(e),
+  });
+  const playing = [buffers[0], buffers[1]];       // what the device holds in RAM
+  let b = 0, pos = 0, cur = opts.reload === false ? playing[0] : buffers[0];
+  const heardSigs = [];
+  let sig = [];
+  const skip = (opts.skipSteps || 0) * TD3.TICKS_PER_STEP;
+  for (let tick = 0; tick < opts.steps * TD3.TICKS_PER_STEP; tick++) {
+    if (tick % TD3.TICKS_PER_STEP === 0 && pos === cur.length) {
+      heardSigs.push(sig.join(' ')); sig = [];
+      b = 1 - b; pos = 0;
+      cur = opts.reload === false ? playing[b] : buffers[b];
+    }
+    if (tick >= skip) f.feed([0xF8]);
+    if (tick % TD3.TICKS_PER_STEP === 0) {
+      const st = cur.steps[pos];
+      const note = st.mode === 'note' ? st.note + (opts.transpose || 0) : null;
+      sig.push(note == null ? '.' : note - (opts.transpose || 0));
+      if (note != null && tick >= skip) f.feed([0x90, note, 100]);
+      pos++;
+    }
+  }
+  return { events, written, heardSigs, f };
+}
+function sigP(p) { return TD3.normalize(p).steps.slice(0, p.length).map(s => s.mode === 'note' ? s.note : '.').join(' '); }
+const songPats = [
+  pat(16, ['C2', '.', 'C3', '.', 'D2', '.', 'G2', '.', 'C2', '.', 'A#2', '.', 'C2', 'F2', '.', 'G2']),
+  pat(16, ['E2', 'E2', '.', 'E3', '.', 'G2', '.', 'G2', 'B2', '.', '.', 'E2', '.', 'D3', 'E2', '.']),
+  pat(8, ['A1', '.', 'A2', 'A1', '.', 'C2', '.', 'E2']),
+  pat(16, ['F2', '.', '.', 'F2', 'G#2', '.', 'C3', '.', 'F2', '.', 'D#3', '.', 'F2', 'G2', '-', '.']),
+  pat(12, ['D2', 'D3', '.', 'D2', '.', 'F2', 'A2', '.', 'D2', '.', 'C3', '.']),
+];
+
+test('song: joined mid-play, plays every song step in order (TD-3 reads buffers fresh)', () => {
+  const r = songRun(songPats, { steps: 16 * 12, skipSteps: 5 });
+  assert.ok(r.events.find(e => e.type === 'locked'), JSON.stringify(r.events.slice(0, 5)));
+  const want = songPats.map(sigP), heard = r.heardSigs;
+  const k = heard.findIndex((s, i) => s === want[1] && heard[i + 1] === want[2]);
+  assert.ok(k >= 0, heard.join('\n'));
+  assert.deepStrictEqual(heard.slice(k, k + 4), want.slice(1, 5));
+  assert.ok(r.written.some(w => w[1] === -1), 'no empty pattern at the song end');
+  const bad = r.events.filter(e => e.type === 'checked' && e.ratio < 1 && e.k >= 0);
+  assert.strictEqual(bad.length, 0, JSON.stringify(bad));
+});
+
+test('song: loop goes back to the first step; transposed on the device still follows', () => {
+  const r = songRun(songPats.slice(0, 3), { steps: 16 * 14, loop: true, transpose: 5 });
+  const lock = r.events.find(e => e.type === 'locked');
+  assert.strictEqual(lock.transpose, 5);
+  const ks = r.events.filter(e => e.type === 'playing').map(e => e.k);
+  assert.ok(ks.join(',').includes('0,1,2,0,1,2'), ks.join(','));
+  assert.ok(!r.events.some(e => e.type === 'lost'));
+});
+
+test('song: a TD-3 that does not re-read its slots is reported (old content heard), then sync lost', () => {
+  const r = songRun(songPats, { steps: 16 * 12, reload: false });
+  const old = r.events.find(e => e.type === 'checked' && e.ratio < 0.75 && e.oldRatio === 1);
+  assert.ok(old, JSON.stringify(r.events.filter(e => e.type === 'checked')));
+  assert.ok(r.events.some(e => e.type === 'lost'));
+});
+
+test('song: notes but no MIDI clock is reported', () => {
+  const ev = [];
+  const f = new TD3.SongFollower({ songLen: 2, patternOf: k => songPats[k], onEvent: e => ev.push(e) });
+  for (let i = 0; i < 6; i++) f.feed([0x90, 40, 100]);
+  assert.ok(ev.some(e => e.type === 'noclock'));
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

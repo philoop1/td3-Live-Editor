@@ -640,7 +640,145 @@
     return ev;
   }
 
+  // ---------- song follower ----------
+  // The TD-3 loops two linked slots ("buffers" 0 and 1); the song lives in the app. While one
+  // buffer plays, the other one gets the song step after it. The follower finds where the
+  // TD-3 is from its MIDI clock and notes (no Start needed: the notes are matched against the
+  // two buffers' contents), and calls onFill(buffer, k) when a buffer is free to be rewritten.
+  // k = index into the song, -1 = an empty pattern (song end without loop).
+  // Each finished song step is checked against what was written: heard as written, or as the
+  // buffer's old content (the TD-3 did not take the new one), reported via onEvent.
+  function onsetsOf(p) {
+    const out = [];
+    for (let i = 0; i < p.length; i++) { const s = p.steps[i]; out.push(s.mode === 'note' ? s.note : null); }
+    return out;
+  }
+  class SongFollower {
+    constructor(opts) {
+      this.songLen = opts.songLen;
+      this.patternOf = opts.patternOf;                 // k -> pattern (k = -1: empty)
+      this.loop = !!opts.loop;
+      this.onFill = opts.onFill || (() => {});
+      this.onEvent = opts.onEvent || (() => {});
+      this.margin = opts.margin == null ? 2 : opts.margin;   // steps a refill needs before its buffer plays
+      this.buf = [0, this.songLen > 1 ? 1 : 0];        // song step held by each buffer (written by Arm)
+      this.prev = [null, null];                        // what each buffer held before its last refill
+      this.clockSeen = false; this.noClockNotes = 0;
+      this.reset();
+    }
+    reset() {
+      this.ticks = 0; this.step = -1; this.heard = new Map();
+      this.locked = false; this.cur = null; this.misses = 0; this.since = 0; this.started = false; this.failNote = '';
+    }
+    pat(k) { return k < 0 ? emptyPattern(16) : this.patternOf(k); }
+    feed(data) {
+      const st = data[0];
+      if (st === 0xF8) return this._clock();
+      if (st === 0xFA) { this.reset(); this.started = true; return; }
+      if (st === 0xFC) { if (this.locked) this.onEvent({ type: 'stopped' }); this.reset(); return; }
+      if ((st & 0xF0) !== 0x90 || !data[2]) return;
+      if (!this.clockSeen) { if (++this.noClockNotes === 4) this.onEvent({ type: 'noclock' }); return; }
+      const s = Math.floor(Math.max(0, this.ticks - 1) / TICKS_PER_STEP + 2 / TICKS_PER_STEP + 1e-9);
+      if (!this.heard.has(s)) this.heard.set(s, data[1]);
+    }
+    _clock() {
+      this.clockSeen = true;
+      this.ticks++;
+      const s = Math.floor((this.ticks - 1) / TICKS_PER_STEP);
+      if (s === this.step) return;
+      const done = this.step;
+      this.step = s;
+      if (done >= 0) this._stepDone(done);
+      if (this.locked) this._advance(s);
+      if (s > 256 && s % 64 === 0) for (const k of this.heard.keys()) if (k < s - 256) this.heard.delete(k);
+    }
+    _match(on, h, t) { return (on == null) === (h == null) && (on == null || h - on === t); }
+    _stepDone(done) {
+      if (!this.locked) return this._tryLock(done);
+      const c = this.cur, i = done - c.start;
+      if (i < 0 || i >= c.len) return;
+      const h = this.heard.has(done) ? this.heard.get(done) : null;
+      c.n++;
+      if (this._match(c.on[i], h, c.t)) c.hits++;
+      if (c.old && this._match(c.old[i], h, c.t)) c.oldHits++;
+    }
+    // where in the loop buffer 0 + buffer 1 are we? (all rotations; transpose allowed)
+    _tryLock(done) {
+      const A = onsetsOf(this.pat(this.buf[0])), B = onsetsOf(this.pat(this.buf[1]));
+      const cyc = A.concat(B), C = cyc.length;
+      const w0 = Math.max(this.since, done - C + 1), n = done - w0 + 1;
+      let heardOn = 0;
+      for (let s = w0; s <= done; s++) if (this.heard.has(s)) heardOn++;
+      if (n < Math.min(C, 8) || (heardOn < 3 && n < C)) return;
+      let best = -1, cands = [];
+      for (let r = 0; r < C; r++) {
+        const diffs = new Map();
+        for (let s = w0; s <= done; s++) {
+          const e = cyc[(s + r) % C], h = this.heard.get(s);
+          if (e != null && h != null) diffs.set(h - e, (diffs.get(h - e) || 0) + 1);
+        }
+        let t = 0, tc = -1;
+        for (const [d, c] of diffs) if (c > tc || (c === tc && Math.abs(d) < Math.abs(t))) { t = d; tc = c; }
+        let score = 0;
+        for (let s = w0; s <= done; s++) if (this._match(cyc[(s + r) % C], this.heard.has(s) ? this.heard.get(s) : null, t)) score++;
+        if (score > best) { best = score; cands = [{ r, t }]; } else if (score === best) cands.push({ r, t });
+      }
+      if (best < n * 0.9) {
+        if (n >= 2 * C && this.failNote !== 'nomatch') { this.failNote = 'nomatch'; this.onEvent({ type: 'nomatch' }); }
+        return;
+      }
+      let pick = cands.length === 1 ? cands[0] : null;
+      if (!pick && this.started) pick = cands.find(c => c.r === 0) || null;   // started by MIDI: the chain starts with buffer 0
+      if (!pick) {
+        if (n >= 2 * C && this.failNote !== 'ambiguous') { this.failNote = 'ambiguous'; this.onEvent({ type: 'ambiguous' }); }
+        return;
+      }
+      // the step now running (done + 1) in the loop
+      const s = done + 1, idx = (s + pick.r) % C, b = idx < A.length ? 0 : 1, inPiece = b ? idx - A.length : idx;
+      this.locked = true; this.misses = 0; this.failNote = '';
+      this.cur = this._piece(b, s - inPiece, pick.t, true);
+      this.onEvent({ type: 'locked', buffer: b, k: this.cur.k, step: inPiece, transpose: pick.t });
+      this._refill(s);
+    }
+    _piece(b, start, t, partial) {
+      const k = this.buf[b], p = this.pat(k);
+      const old = this.prev[b] == null ? null : onsetsOf(this.pat(this.prev[b]));
+      return { b, k, start, len: p.length, t, on: onsetsOf(p), old, n: 0, hits: 0, oldHits: 0, partial: !!partial };
+    }
+    _advance(s) {
+      const c = this.cur;
+      if (s < c.start + c.len) return;
+      // a song step has ended: was it heard as written?
+      if (!c.partial && c.n) {
+        const ratio = c.hits / c.n, oldRatio = c.old ? c.oldHits / c.n : null;
+        this.onEvent({ type: 'checked', buffer: c.b, k: c.k, ratio, oldRatio });
+        if (ratio < 0.75) {
+          if (++this.misses >= 2) {
+            this.locked = false; this.since = s; this.cur = null;
+            this.onEvent({ type: 'lost' });
+            return;
+          }
+        } else this.misses = 0;
+      }
+      this.prev[c.b] = null;            // it played: its old content is gone for good
+      this.cur = this._piece(1 - c.b, c.start + c.len, c.t, false);
+      this.onEvent({ type: 'playing', buffer: this.cur.b, k: this.cur.k });
+      this._refill(s);
+    }
+    _refill(s) {
+      const c = this.cur, free = 1 - c.b;
+      const want = c.k < 0 ? -1 : c.k + 1 < this.songLen ? c.k + 1 : this.loop ? 0 : -1;
+      if (this.buf[free] === want) return;
+      if (c.start + c.len - s < this.margin) return;   // too late: it plays its old content once more
+      this.prev[free] = this.buf[free];
+      this.buf[free] = want;
+      this.onFill(free, want);
+      this.onEvent({ type: 'filled', buffer: free, k: want });
+    }
+  }
+
   const api = {
+    SongFollower,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
