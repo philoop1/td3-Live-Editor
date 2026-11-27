@@ -484,11 +484,65 @@ test('song: a pause in the clock = restart at buffer 0, followed again', () => {
   assert.ok(steps.includes('0:15'), steps.slice(-5).join());
 });
 
-test('song: notes but no MIDI clock is reported', () => {
-  const ev = [];
-  const f = new TD3.SongFollower({ songLen: 2, patternOf: k => songPats[k], onEvent: e => ev.push(e) });
-  for (let i = 0; i < 6; i++) f.feed([0x90, 40, 100]);
-  assert.ok(ev.some(e => e.type === 'noclock'));
+// A TD-3 that sends only notes (no clock): the device plays the two linked buffers at `dms`
+// ms per step; the follower gets `fms` (from the BPM field, maybe a bit off) and a timer.
+function songRunCl(song, opts) {
+  opts = opts || {};
+  const buffers = [song[0], song[1 % song.length]];
+  const events = [], written = [];
+  const dms = opts.dms || 125, fms = opts.fms || dms;
+  const f = new TD3.SongFollower({
+    songLen: song.length, loop: !!opts.loop, patternOf: k => song[k], msPerStep: fms, running: opts.running,
+    onFill: (b, k) => { written.push([b, k]); buffers[b] = k < 0 ? TD3.emptyPattern(16) : song[k]; }, onEvent: e => events.push(e),
+  });
+  const heardSigs = [];
+  let b = 0, pos = 0, cur = buffers[0];
+  const skip = opts.skip || 0;
+  for (let st = 0; st < opts.steps; st++) {
+    if (pos === cur.length) { b = 1 - b; pos = 0; cur = buffers[b]; }
+    if (pos === 0) heardSigs.push(sigP(cur));
+    const jit = opts.jit ? ((st * 37) % 7) - 3 : 0;      // a few ms of timing jitter
+    const t = st * dms + jit;
+    if (st >= skip) {
+      const s = cur.steps[pos];
+      if (s.mode === 'note') f.feed([0x90, s.note + (opts.transpose || 0), 100], t);
+      f.tick(t + dms * 0.4);
+    }
+    pos++;
+  }
+  return { events, written, heardSigs, f };
+}
+
+test('song (no clock): follows from notes + BPM, plays the whole song in order', () => {
+  const r = songRunCl(songPats, { steps: 16 * 12, dms: 120, running: false, jit: true });
+  assert.ok(r.events.find(e => e.type === 'locked'), JSON.stringify(r.events.slice(0, 4)));
+  const want = songPats.map(sigP);
+  const k = r.heardSigs.findIndex((s, i) => s === want[1] && r.heardSigs[i + 1] === want[2]);
+  assert.ok(k >= 0, r.heardSigs.join('\n'));
+  assert.deepStrictEqual(r.heardSigs.slice(k, k + 4), want.slice(1, 5));
+  assert.ok(r.written.some(w => w[1] === -1));
+  assert.ok(!r.events.some(e => e.type === 'lost'), JSON.stringify(r.events.filter(e => e.type === 'lost')));
+});
+
+test('song (no clock): BPM 8% off is corrected from the note timing, no desync', () => {
+  const r = songRunCl(songPats.slice(0, 3), { steps: 16 * 10, dms: 120, fms: 130, loop: true, running: false });
+  assert.ok(r.events.find(e => e.type === 'locked'));
+  const ks = r.events.filter(e => e.type === 'playing').map(e => e.k);
+  assert.ok(ks.join(',').includes('0,1,2,0,1,2'), ks.join(','));
+  assert.ok(!r.events.some(e => e.type === 'lost'));
+});
+
+test('song (no clock): equal first two steps, started after Arm -> whole song plays', () => {
+  const song = [songPats[0], songPats[0], songPats[2], songPats[3]];
+  const r = songRunCl(song, { steps: 16 * 8, dms: 120, running: false });
+  assert.ok(!r.events.some(e => e.type === 'ambiguous'));
+  assert.deepStrictEqual(r.heardSigs.slice(0, 4), song.map(sigP));
+});
+
+test('song (no clock): joined mid-play locks by matching and follows', () => {
+  const r = songRunCl(songPats, { steps: 16 * 10, dms: 120, running: true, skip: 22 });
+  assert.ok(r.events.find(e => e.type === 'locked'));
+  assert.ok(!r.events.some(e => e.type === 'lost'));
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

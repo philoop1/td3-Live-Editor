@@ -60,21 +60,25 @@ plays, the app rewrites the other one with the next song step.
 1. Drag patterns from the overview into the **Song** box (finger: hold, then drag) – an orange
    mark shows where they go – or add them from a .syx / .sqs file (**Patterns from file …**,
    nothing is written). Drag a song tile to move it; ✕ removes it.
-2. Pick the buffers and press **● Arm**: their content is saved (and downloaded with the
-   backup switch), song steps 1 and 2 are written into them.
-3. On the TD-3, play the two buffer slots linked and start it – trigger, MIDI or Play.
-   The app finds where the TD-3 is from its MIDI clock and notes (no Start needed; transposing
-   on the TD-3 is fine) and refills the free buffer at the start of every song step. A clock
-   that begins after a pause counts as a fresh start at the first buffer – so two equal song
-   steps at the start also work when the TD-3 is started after Arm.
-   The playing song step is green, with a play head, a progress bar and its step number.
+2. Pick the buffers and the **Timing** mode (see below), press **● Arm**: the buffers' content
+   is saved (and downloaded with the backup switch), song steps 1 and 2 are written into them.
+3. On the TD-3, play the two buffer slots linked and start it. The app tracks where the TD-3 is
+   and refills the free buffer at the start of every song step. The playing song step is green,
+   with a play head, a progress bar and its step number.
 4. Without **Loop song** the song ends with an empty pattern. **↶ Restore buffers** writes back
    what the buffers held before Arm.
 
-Every song step is checked against what the TD-3 played; the log says when it played the old
-content of a buffer (= it did not take the rewritten slot) or when sync was lost (nothing is
-written then until it is found again). Needs the MIDI clock from the TD-3; triplet patterns
-are not supported in a song yet.
+**Timing** – how the app knows the TD-3's position:
+- **TD-3 clock**: follows the MIDI clock the TD-3 sends. Start the TD-3 so it sends clock.
+- **Trigger (notes)**: for a trigger setup where the TD-3 sends no clock. The app follows the
+  notes alone and works out the tempo from them (set the **BPM** roughly as a start value).
+- **App clock**: the app sends MIDI clock at the BPM to the TD-3 and starts it, so it knows the
+  position exactly. Set the TD-3 to external / MIDI clock.
+
+A fresh start (clock after a pause, or the app's own start) begins at the first buffer, so two
+equal song steps at the start also work. Every song step is checked against what the TD-3
+played; the log says when it played the old content of a buffer (= it did not take the
+rewritten slot) or when sync was lost. Triplet patterns are not supported in a song yet.
 
 ## Display
 
