@@ -404,7 +404,7 @@ function songRun(song, opts) {
   const f = new TD3.SongFollower({
     songLen: song.length, loop: !!opts.loop, patternOf: k => song[k],
     onFill: (b, k) => { written.push([b, k]); buffers[b] = k < 0 ? TD3.emptyPattern(16) : song[k]; },
-    onEvent: e => events.push(e),
+    onEvent: e => events.push(e), running: opts.running,
   });
   const playing = [buffers[0], buffers[1]];       // what the device holds in RAM
   let b = 0, pos = 0, cur = opts.reload === false ? playing[0] : buffers[0];
@@ -417,7 +417,7 @@ function songRun(song, opts) {
       b = 1 - b; pos = 0;
       cur = opts.reload === false ? playing[b] : buffers[b];
     }
-    if (tick >= skip) f.feed([0xF8]);
+    if (tick >= skip) f.feed([0xF8], opts.ms ? tick * opts.ms : undefined);
     if (tick % TD3.TICKS_PER_STEP === 0) {
       const st = cur.steps[pos];
       const note = st.mode === 'note' ? st.note + (opts.transpose || 0) : null;
@@ -463,6 +463,25 @@ test('song: a TD-3 that does not re-read its slots is reported (old content hear
   const old = r.events.find(e => e.type === 'checked' && e.ratio < 0.75 && e.oldRatio === 1);
   assert.ok(old, JSON.stringify(r.events.filter(e => e.type === 'checked')));
   assert.ok(r.events.some(e => e.type === 'lost'));
+});
+
+test('song: first two song steps identical, TD-3 started after Arm (no MIDI Start) -> whole song plays', () => {
+  const song = [songPats[0], songPats[0], songPats[2], songPats[3]];
+  const r = songRun(song, { steps: 16 * 8, running: false, ms: 20 });
+  assert.ok(r.events.find(e => e.type === 'locked'), JSON.stringify(r.events.slice(0, 4)));
+  const want = song.map(sigP);
+  assert.deepStrictEqual(r.heardSigs.slice(0, 4), want);
+  assert.ok(!r.events.some(e => e.type === 'ambiguous'));
+});
+
+test('song: a pause in the clock = restart at buffer 0, followed again', () => {
+  const ev = [], steps = [];
+  const f = new TD3.SongFollower({ songLen: 3, patternOf: k => songPats[k], running: false, onEvent: e => ev.push(e.type), onStep: (k, s) => steps.push(k + ':' + s) });
+  const play = (p, t0) => { let t = t0; for (let i = 0; i < p.length; i++) for (let c = 0; c < 6; c++) { f.feed([0xF8], t); if (!c && p.steps[i].mode === 'note') f.feed([0x90, p.steps[i].note, 100]); t += 20; } return t; };
+  let t = play(songPats[0], 0); t = play(songPats[1], t);
+  t = play(songPats[0], t + 2000);                 // stopped, then started again: buffer 0 first
+  assert.ok(ev.includes('restart'), ev.join());
+  assert.ok(steps.includes('0:15'), steps.slice(-5).join());
 });
 
 test('song: notes but no MIDI clock is reported', () => {

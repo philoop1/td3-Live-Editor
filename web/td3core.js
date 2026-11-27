@@ -663,7 +663,12 @@
       this.margin = opts.margin == null ? 2 : opts.margin;   // steps a refill needs before its buffer plays
       this.buf = [0, this.songLen > 1 ? 1 : 0];        // song step held by each buffer (written by Arm)
       this.prev = [null, null];                        // what each buffer held before its last refill
+      this.onStep = opts.onStep || null;               // (k, stepInSongStep, length) while following
       this.clockSeen = false; this.noClockNotes = 0;
+      // A clock that begins after a pause is a fresh start of the TD-3 (trigger, Play or MIDI):
+      // it starts at step 1 of the first linked slot, buffer 0. `running: false` = the TD-3 is
+      // stopped now, so its first clock is such a start.
+      this.lastClockT = null; this.expectStart = opts.running === false;
       this.reset();
     }
     reset() {
@@ -671,9 +676,20 @@
       this.locked = false; this.cur = null; this.misses = 0; this.since = 0; this.started = false; this.failNote = '';
     }
     pat(k) { return k < 0 ? emptyPattern(16) : this.patternOf(k); }
-    feed(data) {
+    feed(data, t) {
       const st = data[0];
-      if (st === 0xF8) return this._clock();
+      if (st === 0xF8) {
+        if (t != null) {
+          if (this.lastClockT != null && t - this.lastClockT > 250) this.expectStart = true;
+          this.lastClockT = t;
+        }
+        if (this.expectStart) {
+          this.expectStart = false;
+          if (this.locked) this.onEvent({ type: 'restart' });
+          this.reset(); this.started = true;
+        }
+        return this._clock();
+      }
       if (st === 0xFA) { this.reset(); this.started = true; return; }
       if (st === 0xFC) { if (this.locked) this.onEvent({ type: 'stopped' }); this.reset(); return; }
       if ((st & 0xF0) !== 0x90 || !data[2]) return;
@@ -690,6 +706,7 @@
       this.step = s;
       if (done >= 0) this._stepDone(done);
       if (this.locked) this._advance(s);
+      if (this.locked && this.onStep) this.onStep(this.cur.k, s - this.cur.start, this.cur.len);
       if (s > 256 && s % 64 === 0) for (const k of this.heard.keys()) if (k < s - 256) this.heard.delete(k);
     }
     _match(on, h, t) { return (on == null) === (h == null) && (on == null || h - on === t); }
