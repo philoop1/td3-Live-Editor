@@ -96,6 +96,10 @@
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
         <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
+        <label style="margin-left:8px">Length <select id="editLen"></select></label>
+        <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
+        <button id="halfBtn" title="Half the length: the first half stays">/2</button>
+        <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Write to TD-3 immediately</label>
       </div>
       <div class="row">
         <span id="info" class="muted"></span>
@@ -115,7 +119,6 @@
       <label><input id="sendClock" type="checkbox"> Send clock</label>
       <label>Velocity normal <input id="velN" type="number" min="1" max="127" value="80" style="width:60px"></label>
       <label>Accent <input id="velA" type="number" min="1" max="127" value="127" style="width:60px"></label>
-      <label>Length <select id="editLen"></select></label>
       <button id="clearBtn">Clear</button>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
@@ -135,7 +138,6 @@
       <span id="sysState" class="muted"></span>
     </div>
     <div class="row" style="margin-top:6px">
-      <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Write to TD-3 immediately</label>
       <label title="Before the first write to a slot (per session), the slot is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup .syx before first write</label>
       <span id="targetInfo" class="muted"></span>
     </div>
@@ -343,7 +345,11 @@ function chainName() { return S.chain.slots.map(sl => slotName(sl.g, sl.p)).join
 function targetName() { return S.chain ? chainName() : S.target ? slotName(S.target.g, S.target.p) : ''; }
 function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
 // the Length field: a chain's patterns keep their length
-function syncLen() { $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain; }
+function syncLen() {
+  $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain;
+  $('dblBtn').disabled = !!S.chain || S.edit.length > 8;
+  $('halfBtn').disabled = !!S.chain || S.edit.length < 2;
+}
 function openHistory(key, p) {
   histKey = key;
   const h = hist[key];
@@ -392,7 +398,7 @@ document.addEventListener('keydown', ev => {
 // a user edit: save, redraw, and (if enabled) write to the TD-3
 function changed() {
   TD3.normalize(S.edit); if (S.edit.length <= 16) save('td3.edit', S.edit);
-  S.editDirty = true;
+  S.editDirty = true; syncLen();
   draw();
   if (commit()) scheduleAutoWrite();
 }
@@ -649,6 +655,16 @@ async function doTake() {
   try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
 }
 $('editLen').onchange = () => { S.edit.length = Number($('editLen').value); changed(); };
+// ×2: the pattern twice in a row; /2: the first half
+$('dblBtn').onclick = () => {
+  const L = S.edit.length; if (S.chain || L > 8) return;
+  for (let i = 0; i < L; i++) S.edit.steps[L + i] = Object.assign({}, S.edit.steps[i]);
+  S.edit.length = 2 * L; S.sel.clear(); changed();
+};
+$('halfBtn').onclick = () => {
+  const L = S.edit.length; if (S.chain || L < 2) return;
+  S.edit.length = Math.floor(L / 2); S.sel.clear(); changed();
+};
 $('clearBtn').onclick = () => { const L = S.edit.length; S.edit = TD3.emptyPattern(L); S.sel.clear(); changed(); };
 // rotate inside the pattern length; one undo step each, written like any other edit
 $('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); changed(); };

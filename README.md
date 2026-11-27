@@ -33,7 +33,8 @@ every time.
   click on a bar = rest · right-drag = mark notes.
 - **Finger:** the same, long press = tie, drag sideways from a free spot = mark notes.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
-- **◀ Rotate / Rotate ▶**, **Clear**, **Length**, A / S / note in the step cells.
+- **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Write to TD-3 immediately** above the graph.
+- **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
 
 ## Display
