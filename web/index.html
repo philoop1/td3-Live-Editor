@@ -1148,7 +1148,7 @@ async function ovWrite(list, what) {
   // the editor's slot was overwritten: no more writing from the old editor copy
   if (list.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
   renderOverview();
-  $('ovState').textContent = `${what}: ${list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
+  $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
 }
 $('ovUndoBtn').onclick = async () => {
   if (!ovUndo || !confirm(`Write back ${ovUndo.map(o => slotName(o.g, o.p)).join(', ')} as before the last change?`)) return;
