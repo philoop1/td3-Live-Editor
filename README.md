@@ -37,6 +37,20 @@ every time.
 - **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
 
+## Pattern overview
+
+**▦ Patterns** (top right) switches to all 64 patterns as small pictures (4 groups × A 1–8 |
+B 1–8); **✎ Editor** goes back.
+
+- **↻ Read all** fetches all 64 fresh; faded tiles are remembered copies not read yet.
+- **Click** a tile = open it in the editor (fetched fresh).
+- **Drag** a tile onto another (finger: hold, then drag) = **Copy**, **Swap** or **Move**
+  (Move leaves the source empty). Each asks first.
+- **Backup all (.syx)** = all 64 in one file; **Load all …** writes every pattern of a .syx file
+  back to its own slot.
+- **↶ Undo last change** writes back what the last copy / swap / move / load overwrote. With the
+  backup switch on, those patterns are also saved as a .syx file first.
+
 ## Display
 
 - A note ends a bit before its step end; without a slide there is a clear gap.

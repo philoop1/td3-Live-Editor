@@ -47,6 +47,21 @@
   /* one finger draws (no scrolling or text selection); two fingers = the browser's pinch zoom */
   #view { touch-action: pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #fsBtn { margin-left: auto; }
+  /* pattern overview: 4 groups x (A 1-8 | B 1-8) */
+  #ovGrid { -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: auto repeat(8, minmax(0, 1fr)) 8px repeat(8, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+  .ovG { color: #c3ccda; font-weight: 600; align-self: center; padding-right: 6px; }
+  .tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 3px 3px; cursor: pointer;
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; min-width: 0; }
+  .tile .tn { font-size: 11px; color: #c3ccda; display: flex; justify-content: space-between; }
+  .tile .tn i { font-style: normal; color: var(--slide); }
+  .tile svg { width: 100%; aspect-ratio: 1.6; height: auto; max-height: 110px; display: block; }
+  .tile svg line { vector-effect: non-scaling-stroke; }
+  .tile.stale { opacity: .6; } .tile.none { opacity: .3; }
+  .tile.cur { border-color: var(--note); }
+  .tile.drop { border-color: var(--slide); box-shadow: inset 0 0 0 2px var(--slide); }
+  .tile.lift { opacity: .35; }
+  #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
+  #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
   #rotateHint { display: none; }
   /* fingers: bigger buttons */
   @media (pointer: coarse) {
@@ -86,10 +101,12 @@
   <label>Channel <select id="chSel"></select></label>
   <span id="midiState" class="pill">MIDI …</span>
   <span id="runState" class="pill">stopped</span>
+  <button id="viewBtn" title="Switch between the editor and the overview of all 64 patterns">▦ Patterns</button>
   <button id="fsBtn" title="Full screen on / off">⛶</button>
 </header>
 
 <main>
+<div id="editorView">
   <div class="panel">
     <div class="row" style="justify-content: space-between">
       <div class="row">
@@ -149,6 +166,21 @@
       <label><input id="loadFile" type="file" accept=".json,.syx" style="max-width:240px"></label>
     </div>
   </div>
+</div>
+<div id="overView" class="panel" hidden>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <button id="readAllBtn" title="Fetches all 64 patterns fresh from the TD-3">↻ Read all</button>
+      <button id="backupAllBtn" title="All 64 patterns in one .syx file (read fresh first)">Backup all (.syx)</button>
+      <button id="loadAllBtn" title="Writes every pattern of a .syx file back to its own slot">Load all …</button>
+      <input id="loadAllFile" type="file" accept=".syx" hidden>
+      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo last change</button>
+    </div>
+    <span id="ovState" class="muted"></span>
+  </div>
+  <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
+  <div id="ovGrid"></div>
+</div>
 </main>
 
 <script src="td3core.js"></script>
@@ -1023,6 +1055,232 @@ $('loadFile').onchange = async () => {
   if (buf[0] === 0xF0) { if (TD3.isPatternDump(buf)) setEdit(TD3.decodeDump(buf, S.codec).pattern, 'file'); else alert('Not a TD-3 pattern dump.'); }
   else { try { setEdit(JSON.parse(new TextDecoder().decode(buf)), 'file'); } catch { alert('File not readable.'); } }
   $('loadFile').value = '';
+};
+
+// ---------- overview of all 64 patterns ----------
+S.ovFresh = new Set();                  // slots read from the TD-3 in this session ('gg pp')
+let ovUndo = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function showView(v) {
+  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v === 'editor';
+  $('viewBtn').textContent = v === 'editor' ? '▦ Patterns' : '✎ Editor';
+  if (v === 'editor') draw(); else renderOverview();
+}
+$('viewBtn').onclick = () => showView($('overView').hidden ? 'over' : 'editor');
+function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
+function ovIsCur(g, p) {
+  if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
+  return !!(S.target && S.target.g === g && S.target.p === p);
+}
+// a small picture of a pattern: bars, slides orange, accents purple
+function miniSvg(pat) {
+  const L = pat.length, W = 160, H = 40;
+  const notes = pat.steps.slice(0, L).filter(st => st.mode !== 'rest' && st.note != null).map(st => st.note);
+  const lo = notes.length ? Math.min(...notes) : 36, hi = notes.length ? Math.max(...notes) : 48;
+  const span = Math.max(12, hi - lo), base = lo - (span - (hi - lo)) / 2;
+  const y = n => (H - 4 - (n - base) / span * (H - 8)).toFixed(1);
+  let out = '';
+  if (L < 16) out += `<rect x="${L * 10}" y="0" width="${(16 - L) * 10}" height="${H}" fill="#000" opacity=".22"/>`;
+  for (let i = 0; i < L; i++) {
+    const st = pat.steps[i];
+    if (st.mode !== 'note') continue;
+    let end = i + 1;
+    while (end < L && pat.steps[end].mode === 'tie') end++;
+    const last = pat.steps[end - 1], col = st.accent ? 'var(--accent)' : 'var(--note)';
+    out += `<line x1="${i * 10 + 1}" x2="${end * 10 - (last.slide ? 1 : 2.5)}" y1="${y(st.note)}" y2="${y(st.note)}" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+    const nx = pat.steps[end % L];
+    if (last.slide && nx && nx.mode === 'note' && end < L) {
+      out += `<line x1="${end * 10 - 1}" x2="${end * 10 + 1.5}" y1="${y(st.note)}" y2="${y(nx.note)}" stroke="var(--slide)" stroke-width="2"/>`;
+    } else if (last.slide) {
+      out += `<line x1="${end * 10 - 3}" x2="${end * 10 + 1}" y1="${y(st.note)}" y2="${y(st.note)}" stroke="var(--slide)" stroke-width="3"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`;
+}
+function tileHtml(g, p) {
+  const d = ovDump(g, p), k = hex([g, p]);
+  let info = '', pic = '<svg viewBox="0 0 160 40"></svg>';
+  if (d && TD3.isPatternDump(d)) {
+    const pat = TD3.decodeDump(d, S.codec).pattern;
+    info = (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '');
+    pic = miniSvg(pat);
+  }
+  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '');
+  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}</span></div>${pic}</div>`;
+}
+function renderOverview() {
+  if ($('overView').hidden) return;
+  let h = '';
+  for (let g = 0; g < 4; g++) {
+    h += `<div class="ovG">${['I', 'II', 'III', 'IV'][g]}</div>`;
+    for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
+  }
+  $('ovGrid').innerHTML = h;
+}
+// one slot fresh from the TD-3 (or the copy read fresh before)
+async function ovGet(g, p) {
+  const k = hex([g, p]);
+  if (!S.ovFresh.has(k)) { const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(k); }
+  return unhex(S.slotCache[k]);
+}
+async function readAll() {
+  for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) {
+    $('ovState').textContent = `reading ${slotName(g, p)} …`;
+    const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(hex([g, p]));
+    renderOverview();
+  }
+  $('ovState').textContent = 'all 64 patterns read ' + new Date().toLocaleTimeString();
+}
+$('readAllBtn').onclick = () => readAll().catch(e => { $('ovState').textContent = e.message; });
+// write dumps to their slots: what they overwrite is kept for one undo (and saved as .syx with the backup switch)
+async function ovWrite(list, what) {
+  if (!S.output) throw new Error('select MIDI Out');
+  const old = [];
+  for (const x of list) { $('ovState').textContent = `reading ${slotName(x.g, x.p)} …`; old.push({ g: x.g, p: x.p, d: await ovGet(x.g, x.p) }); }
+  if ($('backupSw').checked) download(`td3-backup-before-${what}-${Date.now()}.syx`, Uint8Array.from(old.flatMap(o => o.d)));
+  for (const x of list) {
+    const d = Array.from(x.d); d[8] = x.g; d[9] = x.p;
+    $('ovState').textContent = `writing ${slotName(x.g, x.p)} …`;
+    S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+    await sleep(60);
+  }
+  ovUndo = old; $('ovUndoBtn').disabled = false;
+  // the editor's slot was overwritten: no more writing from the old editor copy
+  if (list.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
+  renderOverview();
+  $('ovState').textContent = `${what}: ${list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
+}
+$('ovUndoBtn').onclick = async () => {
+  if (!ovUndo || !confirm(`Write back ${ovUndo.map(o => slotName(o.g, o.p)).join(', ')} as before the last change?`)) return;
+  const u = ovUndo;
+  try { await ovWrite(u, 'undo'); } catch (e) { $('ovState').textContent = e.message; return; }
+  ovUndo = null; $('ovUndoBtn').disabled = true;
+};
+async function ovAction(kind, a, b) {
+  const da = await ovGet(a.g, a.p), db = await ovGet(b.g, b.p);
+  const A = slotName(a.g, a.p), B = slotName(b.g, b.p);
+  const q = { copy: `Copy ${A} onto ${B}? ${B} is overwritten.`, swap: `Swap ${A} and ${B}?`, move: `Move ${A} to ${B}? ${B} is overwritten, ${A} becomes empty.` }[kind];
+  if (!confirm(q)) return;
+  let list;
+  if (kind === 'copy') list = [{ g: b.g, p: b.p, d: da }];
+  else if (kind === 'swap') list = [{ g: b.g, p: b.p, d: da }, { g: a.g, p: a.p, d: db }];
+  else list = [{ g: b.g, p: b.p, d: da }, { g: a.g, p: a.p, d: Array.from(TD3.encodeDump(TD3.emptyPattern(16), a.g, a.p, S.codec, [da[10], da[11]])) }];
+  await ovWrite(list, kind);
+}
+// open a slot in the editor, fresh from the TD-3
+async function ovOpen(g, p) {
+  try {
+    $('ovState').textContent = `fetching ${slotName(g, p)} …`;
+    const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(hex([g, p]));
+    S.lastDump = Array.from(d); S.lastDumpSlot = { g, p }; S.fetchedOk = true;
+    setTarget(d);
+    setEdit(TD3.decodeDump(d, S.codec).pattern, 'sysex');
+    $('sysState').textContent = `opened ${slotName(g, p)} from the overview`;
+    $('ovState').textContent = '';
+    showView('editor');
+  } catch (e) { $('ovState').textContent = e.message; }
+}
+// pointer: click = open; mouse drag, or hold a finger and drag = pick up, drop on a slot = menu
+let ovDrag = null;
+function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.tile') : null; }
+function ovEndDrag() {
+  if (!ovDrag) return;
+  clearTimeout(ovDrag.timer);
+  if (ovDrag.ghost) ovDrag.ghost.remove();
+  document.querySelectorAll('.tile.drop, .tile.lift').forEach(t => t.classList.remove('drop', 'lift'));
+  ovDrag = null;
+}
+function ovLift() {
+  const d = ovDrag; d.lifted = true;
+  d.tile.classList.add('lift');
+  d.ghost = d.tile.cloneNode(true); d.ghost.id = 'ovGhost'; d.ghost.classList.remove('lift');
+  document.body.appendChild(d.ghost);
+  ovMoveGhost(d.x, d.y);
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+function ovMoveGhost(x, y) {
+  const d = ovDrag; d.ghost.style.left = (x - 45) + 'px'; d.ghost.style.top = (y - 30) + 'px';
+  const t = tileAt(x, y);
+  document.querySelectorAll('.tile.drop').forEach(o => { if (o !== t) o.classList.remove('drop'); });
+  if (t && t !== d.tile) t.classList.add('drop');
+}
+$('ovGrid').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile');
+  if (!t || !e.isPrimary || e.button > 0) return;
+  e.preventDefault();                                   // no text selection while dragging
+  ovMenuClose();
+  ovDrag = { tile: t, g: +t.dataset.g, p: +t.dataset.p, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', lifted: false, moved: false };
+  if (ovDrag.touch) ovDrag.timer = setTimeout(() => { if (ovDrag && !ovDrag.moved) ovLift(); }, 380);
+});
+addEventListener('pointermove', e => {
+  if (!ovDrag || !e.isPrimary) return;
+  ovDrag.x = e.clientX; ovDrag.y = e.clientY;
+  const far = Math.hypot(e.clientX - ovDrag.sx, e.clientY - ovDrag.sy) > 8;
+  if (!ovDrag.lifted) {
+    if (!far) return;
+    if (ovDrag.touch) { ovEndDrag(); return; }       // a finger moved before the hold: the page scrolls
+    ovLift();
+  }
+  ovMoveGhost(e.clientX, e.clientY);
+});
+// while a tile is held, the finger does not scroll the page
+addEventListener('touchmove', e => { if (ovDrag && ovDrag.lifted) e.preventDefault(); }, { passive: false });
+addEventListener('pointerup', e => {
+  if (!ovDrag || !e.isPrimary) return;
+  const d = ovDrag;
+  if (!d.lifted) { ovEndDrag(); if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 8) ovOpen(d.g, d.p); return; }
+  const t = tileAt(e.clientX, e.clientY);
+  ovEndDrag();
+  if (t && t !== d.tile) ovMenu(e.clientX, e.clientY, { g: d.g, p: d.p }, { g: +t.dataset.g, p: +t.dataset.p });
+});
+addEventListener('pointercancel', () => ovEndDrag());
+$('ovGrid').addEventListener('contextmenu', e => e.preventDefault());
+$('ovGrid').addEventListener('dragstart', e => e.preventDefault());   // no native drag of the pictures
+function ovMenuClose() { const m = $('ovMenu'); if (m) m.remove(); }
+function ovMenu(x, y, a, b) {
+  ovMenuClose();
+  const m = document.createElement('div'); m.id = 'ovMenu';
+  m.innerHTML = `<span class="muted" style="align-self:center">${slotName(a.g, a.p)} → ${slotName(b.g, b.p)}</span>` +
+    '<button data-k="copy">Copy</button><button data-k="swap">Swap</button><button data-k="move">Move</button><button data-k="">✕</button>';
+  document.body.appendChild(m);
+  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, x - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, y + 12)) + 'px';
+  m.onclick = ev => {
+    const k = ev.target.dataset && ev.target.dataset.k;
+    if (k === undefined) return;
+    ovMenuClose();
+    if (k) ovAction(k, a, b).catch(err => { $('ovState').textContent = err.message; });
+  };
+}
+// all 64 in one file, and back
+$('backupAllBtn').onclick = async () => {
+  try {
+    if (S.ovFresh.size < 64) await readAll();
+    const all = [];
+    for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) all.push(...ovDump(g, p));
+    const t = new Date(), ds = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}`;
+    download(`td3-all-patterns-${ds}.syx`, Uint8Array.from(all));
+    $('ovState').textContent = 'backup of all 64 patterns saved';
+  } catch (e) { $('ovState').textContent = e.message; }
+};
+function splitSyx(buf) {
+  const out = [];
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] !== 0xF0) continue;
+    const j = buf.indexOf(0xF7, i);
+    if (j < 0) break;
+    out.push(Array.from(buf.slice(i, j + 1))); i = j;
+  }
+  return out;
+}
+$('loadAllBtn').onclick = () => $('loadAllFile').click();
+$('loadAllFile').onchange = async () => {
+  const f = $('loadAllFile').files[0]; $('loadAllFile').value = '';
+  if (!f) return;
+  const dumps = splitSyx(new Uint8Array(await f.arrayBuffer())).filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
+  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  if (!confirm(`${f.name}: ${dumps.length} pattern(s). Write them to their slots on the TD-3? The patterns there are overwritten (Undo keeps them).`)) return;
+  try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
 };
 
 updateTarget();
