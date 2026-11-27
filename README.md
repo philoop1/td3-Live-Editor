@@ -46,7 +46,7 @@ B 1–8); **✎ Editor** goes back.
 - **Click** a tile = open it in the editor (fetched fresh).
 - **Drag** a tile onto another (finger: hold, then drag) = **Copy**, **Swap** or **Move**
   (Move leaves the source empty). Each asks first.
-- **Backup all (.syx)** = all 64 in one file; **Load all …** writes every pattern of a .syx file
+- **Backup all (.syx)** or **(.sqs)** = all 64 in one file (.sqs opens in SynthTribe); **Load all …** writes every pattern of a .syx or SynthTribe .sqs file
   back to its own slot.
 - **↶ Undo last change** writes back what the last copy / swap / move / load overwrote. With the
   backup switch on, those patterns are also saved as a .syx file first.

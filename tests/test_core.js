@@ -352,6 +352,18 @@ test('repeatTo: 8-step capture as 16 and back', () => {
   assert.strictEqual(TD3.matchRotated(TD3.repeatTo(TD3.rotate(r16, 3), 8, 8), P8a).score, 1);
 });
 
+test('SynthTribe .sqs: 64 dumps in, the same 64 out', () => {
+  const dumps = [];
+  for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(Array.from(TD3.encodeDump(filler(g * 16 + p), g, p, undefined, [0, p ? 1 : 0])));
+  const f = TD3.buildSqs(dumps, '1.3.7');
+  assert.strictEqual(f.length, 30 + 64 * 124);               // as SynthTribe writes it
+  assert.ok(TD3.isSqs(f));
+  const r = TD3.parseSqs(f);
+  assert.strictEqual(r.device, 'TD-3');
+  assert.strictEqual(r.firmware, '1.3.7');
+  assert.deepStrictEqual(r.dumps, dumps);
+});
+
 test('chain piece / join round trip', () => {
   const chain = TD3.joinChain([PA, PB]);
   assert.strictEqual(show(TD3.chainPiece(chain, 0, 16)), show(PA));

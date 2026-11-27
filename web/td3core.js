@@ -560,6 +560,35 @@
     return best;
   }
 
+  // ---------- SynthTribe .sqs (all 64 patterns) ----------
+  // Header: magic 87 43 91 02, then two strings (u32 byte length + UTF-16BE): device name and
+  // firmware. Then one record per pattern: u32 group, u32 pattern, u32 112, and the 112 data
+  // bytes of the SysEx dump (dump bytes 10..121, between "78 gg pp" and F7).
+  const SQS_MAGIC = [0x87, 0x43, 0x91, 0x02];
+  function isSqs(buf) { return buf.length > 8 && SQS_MAGIC.every((v, i) => buf[i] === v); }
+  function parseSqs(buf) {
+    if (!isSqs(buf)) throw new Error('not a SynthTribe .sqs file');
+    const u32 = o => ((buf[o] << 24) | (buf[o + 1] << 16) | (buf[o + 2] << 8) | buf[o + 3]) >>> 0;
+    let o = 4;
+    const str = () => { const n = u32(o); o += 4; let t = ''; for (let i = 0; i < n; i += 2) t += String.fromCharCode((buf[o + i] << 8) | buf[o + i + 1]); o += n; return t; };
+    const device = str(), firmware = str(), dumps = [];
+    while (o + 12 <= buf.length) {
+      const g = u32(o), p = u32(o + 4), n = u32(o + 8); o += 12;
+      if (n !== 112 || o + n > buf.length) break;
+      dumps.push([0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A, CMD_PATTERN, g, p, ...Array.from(buf.slice(o, o + n)), 0xF7]);
+      o += n;
+    }
+    return { device, firmware, dumps };
+  }
+  function buildSqs(dumps, firmware) {
+    const out = [...SQS_MAGIC];
+    const u32 = v => out.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255);
+    const str = t => { u32(t.length * 2); for (const ch of t) out.push(ch.charCodeAt(0) >> 8, ch.charCodeAt(0) & 255); };
+    str('TD-3'); str(firmware || '1.3.7');
+    for (const d of dumps) { u32(d[8]); u32(d[9]); u32(112); for (let i = 10; i < 122; i++) out.push(d[i]); }
+    return Uint8Array.from(out);
+  }
+
   // Calibrate against a capture that may start anywhere in the pattern (TD-3 not started by
   // MIDI): try every rotation of the capture. Result: {score, codec, rot}.
   function calibrate(dump, captured) {
@@ -617,6 +646,7 @@
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
     MAX_CHAIN, chainPiece, joinChain, findChain, repeatTo,
+    isSqs, parseSqs, buildSqs,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TD3 = api;

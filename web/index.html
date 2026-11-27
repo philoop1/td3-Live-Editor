@@ -172,8 +172,9 @@
     <div class="row">
       <button id="readAllBtn" title="Fetches all 64 patterns fresh from the TD-3">↻ Read all</button>
       <button id="backupAllBtn" title="All 64 patterns in one .syx file (read fresh first)">Backup all (.syx)</button>
-      <button id="loadAllBtn" title="Writes every pattern of a .syx file back to its own slot">Load all …</button>
-      <input id="loadAllFile" type="file" accept=".syx" hidden>
+      <button id="backupSqsBtn" title="All 64 patterns as a SynthTribe .sqs file (read fresh first)">Backup all (.sqs)</button>
+      <button id="loadAllBtn" title="Writes every pattern of a .syx or SynthTribe .sqs file back to its own slot">Load all …</button>
+      <input id="loadAllFile" type="file" accept=".syx,.sqs" hidden>
       <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo last change</button>
     </div>
     <span id="ovState" class="muted"></span>
@@ -1253,16 +1254,18 @@ function ovMenu(x, y, a, b) {
   };
 }
 // all 64 in one file, and back
-$('backupAllBtn').onclick = async () => {
+async function backupAll(kind) {
   try {
     if (S.ovFresh.size < 64) await readAll();
-    const all = [];
-    for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) all.push(...ovDump(g, p));
+    const dumps = [];
+    for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(ovDump(g, p));
     const t = new Date(), ds = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}`;
-    download(`td3-all-patterns-${ds}.syx`, Uint8Array.from(all));
-    $('ovState').textContent = 'backup of all 64 patterns saved';
+    download(`td3-all-patterns-${ds}.${kind}`, kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat()));
+    $('ovState').textContent = `backup of all 64 patterns saved (.${kind})`;
   } catch (e) { $('ovState').textContent = e.message; }
-};
+}
+$('backupAllBtn').onclick = () => backupAll('syx');
+$('backupSqsBtn').onclick = () => backupAll('sqs');
 function splitSyx(buf) {
   const out = [];
   for (let i = 0; i < buf.length; i++) {
@@ -1277,7 +1280,12 @@ $('loadAllBtn').onclick = () => $('loadAllFile').click();
 $('loadAllFile').onchange = async () => {
   const f = $('loadAllFile').files[0]; $('loadAllFile').value = '';
   if (!f) return;
-  const dumps = splitSyx(new Uint8Array(await f.arrayBuffer())).filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let dumps;
+  if (TD3.isSqs(buf)) {                       // SynthTribe: its firmware string is kept for .sqs backups
+    try { const r = TD3.parseSqs(buf); dumps = r.dumps; S.sqsFirmware = r.firmware; } catch (e) { alert(e.message); return; }
+  } else dumps = splitSyx(buf);
+  dumps = dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
   if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
   if (!confirm(`${f.name}: ${dumps.length} pattern(s). Write them to their slots on the TD-3? The patterns there are overwritten (Undo keeps them).`)) return;
   try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
