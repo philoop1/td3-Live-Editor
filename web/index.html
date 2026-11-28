@@ -215,7 +215,6 @@
         <option value="clock">TD-3 clock</option>
         <option value="notes">Trigger (notes)</option>
         <option value="master">App clock</option>
-        <option value="pc">App clock + PC (test)</option>
       </select></label>
       <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
       <label><input id="sgLoop" type="checkbox"> Loop song</label>
@@ -788,7 +787,6 @@ function onMidi(e) {
   if (d[0] === 0xF0) return onSysex(d);
   if (d[0] === 0xF8) S.lastClockT = e.timeStamp;
   if (SG.follower) SG.follower.feed(d, e.timeStamp);
-  if (SG.pc && (d[0] & 0xF0) === 0x90 && d[2]) { const st = Math.round(SG.pc.tick / TD3.TICKS_PER_STEP); if (!SG.pc.notes.has(st)) SG.pc.notes.set(st, d[1]); }
   cap.feed(d);
 }
 for (let c = 0; c < 16; c++) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $('chSel').appendChild(o); }
@@ -1374,7 +1372,6 @@ const SG_HELP = {
   clock: 'Timing from the TD-3’s MIDI clock. Play the two buffer slots linked, press Arm, then start the TD-3 so it sends clock and notes.',
   notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the buffers linked, press Arm, then start the TD-3.',
   master: 'The app sends MIDI clock at the BPM to the TD-3 and starts it. Set the TD-3 to external / MIDI clock, play the two buffers linked, press Arm.',
-  pc: 'Test: the app clocks the TD-3 and switches between the two buffers itself with a Program Change, which forces the TD-3 to reload the slot from memory. Set the TD-3 to external / MIDI clock, play ONE pattern looping (no chain), not transposed. The log says per bar whether the new pattern was taken.',
 };
 function sgModeUi() {
   const m = $('sgMode').value;
@@ -1519,7 +1516,7 @@ addEventListener('pointercancel', () => sgEndDrag());
 $('sgList').addEventListener('dragstart', e => e.preventDefault());
 // the locator: which song step plays, and where in it
 function sgStep(k, step, len) {
-  if ((!SG.follower && !SG.pc) || k < 0) return;
+  if (!SG.follower || k < 0) return;
   const t = $('sgList').querySelector(`.tile[data-k="${k}"]`);
   if (t) {
     const bar = t.querySelector('.pg i'); if (bar) bar.style.width = ((step + 1) / len * 100) + '%';
@@ -1572,19 +1569,13 @@ async function sgArm() {
     running: mode === 'clock' ? (S.lastClockT != null && performance.now() - S.lastClockT < 250) : false,
   });
   SG.mode = mode;
-  $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
-  const how = {
-    clock: 'play them linked, start the TD-3 so it sends clock',
-    notes: 'play them linked, start the TD-3 (trigger)',
-    master: 'play them linked; the app is clocking the TD-3',
-    pc: 'play ONE pattern looping on the TD-3 (external clock); the app clocks and switches it',
-  }[mode];
-  sgState('armed – start the TD-3', 'good');
-  sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): steps 1 and 2 written to ${names} – ${how}`, 'wr');
-  renderSongList();
-  if (mode === 'pc') { SG.follower = null; sgPcStart(); }
   if (mode === 'notes') SG.pollTimer = setInterval(() => { if (SG.follower) SG.follower.tick(performance.now()); }, 15);
   if (mode === 'master') sgMasterStart();
+  $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+  const how = { clock: 'start the TD-3 so it sends clock', notes: 'start the TD-3 (trigger)', master: 'the app is sending clock to the TD-3' }[mode];
+  sgState(mode === 'master' ? 'following' : 'armed – start the TD-3', 'good');
+  sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): steps 1 and 2 written to ${names} – play them linked, ${how}`, 'wr');
+  renderSongList();
 }
 function sgEvent(e) {
   const k = e.k, step = k == null ? '' : k < 0 ? 'the empty end pattern' : `song step ${k + 1} (${SG.song[k] ? SG.song[k].name : '?'})`;
@@ -1632,84 +1623,10 @@ function sgMasterStart() {
   }, 4);
 }
 function sgMasterStop() { if (SG.clock) { clearInterval(SG.clock.timer); send([0xFC]); SG.clock = null; } }
-// ---- App clock + Program Change (test) ----
-// The app clocks the TD-3, plays one pattern, and switches between the two buffers itself with
-// a Program Change. The PC forces the TD-3 to load that slot fresh from memory; so if the song
-// step was written there just before, the PC should make the TD-3 take it. Each bar is checked
-// against the notes heard, so the log says whether the reload happened.
-function sgOnsets(p) { const o = []; for (let i = 0; i < p.length; i++) o.push(p.steps[i].mode === 'note' ? p.steps[i].note : null); return o; }
-function sgEq(a, b) { return (a == null) === (b == null) && (a == null || a === b); }
-function sgPcPat(k) { return k < 0 ? TD3.emptyPattern(16) : SG.pats[k]; }
-function sgPcLen(k) { return sgPcPat(k).length; }
-function sgPcSelect(buf) {
-  const x = SG.armedBufs[buf], pc = (x.g * 16 + x.p) & 0x7f;
-  send([0xC0 | S.channel, pc]);
-  return pc;
-}
-function sgPcStart() {
-  SG.pc = {
-    curBuf: 0, curIdx: 0, bufStep: [0, SG.song.length > 1 ? 1 : 0], bufPrev: [null, null],
-    tick: 0, bar: sgPcLen(0) * TD3.TICKS_PER_STEP, notes: new Map(),
-    per: sgMsps() / TD3.TICKS_PER_STEP, next: performance.now(), pcSent: false, nextBuf: null, nextIdx: null,
-  };
-  send([0xFA]);
-  const pc = sgPcSelect(0);
-  SG.playK = 0; sgState('following (PC)', 'good');
-  sgLog(`PC ${pc} → ${sgBufName(0)} (song step 1) · the app is clocking and switching the TD-3`, 'wr');
-  SG.pc.timer = setInterval(sgPcTick, 4);
-  renderSongList();
-}
-function sgPcTick() {
-  const p = SG.pc; if (!p) return;
-  const now = performance.now();
-  let guard = 0;
-  while (SG.pc && p.next <= now + 2 && guard++ < 128) {
-    send([0xF8]); p.tick++;
-    sgStep(p.curIdx, Math.min(sgPcLen(p.curIdx) - 1, Math.floor(p.tick / TD3.TICKS_PER_STEP)), sgPcLen(p.curIdx));
-    if (!p.pcSent && p.tick >= p.bar - TD3.TICKS_PER_STEP) { sgPcPrepareNext(); p.pcSent = true; }
-    if (p.tick >= p.bar) { sgPcBoundary(); if (!SG.pc) return; }
-    p.next += p.per;
-  }
-}
-// near the end of the bar: write the next step into the free buffer and select it (so the PC
-// takes effect at the coming bar line)
-function sgPcPrepareNext() {
-  const p = SG.pc, free = 1 - p.curBuf;
-  const want = p.curIdx + 1 < SG.song.length ? p.curIdx + 1 : ($('sgLoop').checked ? 0 : -1);
-  p.nextIdx = want; p.nextBuf = free;
-  if (p.bufStep[free] !== want) { p.bufPrev[free] = p.bufStep[free]; sgWrite(free, want); p.bufStep[free] = want; }
-  const pc = sgPcSelect(free);
-  sgLog(`✎ ${want < 0 ? 'empty end' : 'song step ' + (want + 1)} → ${sgBufName(free)}, PC ${pc}`, 'wr');
-}
-function sgPcEval() {
-  const p = SG.pc, k = p.curIdx; if (k < 0) return;
-  const exp = sgOnsets(sgPcPat(k)), oldK = p.bufPrev[p.curBuf], old = oldK == null ? null : sgOnsets(sgPcPat(oldK));
-  let n = 0, hit = 0, oldHit = 0;
-  for (let i = 0; i < exp.length; i++) {
-    const h = p.notes.has(i) ? p.notes.get(i) : null;
-    n++; if (sgEq(exp[i], h)) hit++; if (old && sgEq(old[i], h)) oldHit++;
-  }
-  const r = n ? hit / n : 0;
-  if (r >= 0.75) sgLog(`✓ song step ${k + 1} (${SG.song[k].name}) heard as written` + (r < 1 ? ` (${Math.round(r * 100)}%)` : ''), 'ok');
-  else if (old && oldHit / n >= 0.75) sgLog(`✗ song step ${k + 1}: the TD-3 played the OLD content of ${sgBufName(p.curBuf)} – the Program Change did not reload it`, 'bad');
-  else sgLog(`✗ song step ${k + 1} not heard as written (${Math.round(r * 100)}%)`, 'bad');
-}
-function sgPcBoundary() {
-  const p = SG.pc;
-  sgPcEval();
-  p.curBuf = p.nextBuf != null ? p.nextBuf : 1 - p.curBuf;
-  p.curIdx = p.bufStep[p.curBuf];
-  SG.playK = p.curIdx;
-  if (p.curIdx < 0) { sgLog('song finished – the app stops clocking', 'ok'); sgState('song finished', 'good'); sgStop(true); return; }
-  p.bar = sgPcLen(p.curIdx) * TD3.TICKS_PER_STEP; p.tick = 0; p.notes = new Map(); p.pcSent = false; p.nextBuf = null;
-  sgLog(`▶ song step ${p.curIdx + 1} (${SG.song[p.curIdx].name}) · ${sgBufName(p.curBuf)}`);
-  renderSongList();
-}
-function sgPcStop() { if (SG.pc) { clearInterval(SG.pc.timer); send([0xFC]); SG.pc = null; } }
 function sgStop(quiet) {
-  if (!SG.follower && !SG.pc) return;
+  if (!SG.follower) return;
   if (SG.pollTimer) { clearInterval(SG.pollTimer); SG.pollTimer = null; }
-  sgMasterStop(); sgPcStop();
+  sgMasterStop();
   SG.follower = null; SG.playK = null; SG.mode = null;
   $('sgArm').disabled = false; $('sgStop').disabled = true;
   sgState('stopped');

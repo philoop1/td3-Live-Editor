@@ -74,11 +74,6 @@ plays, the app rewrites the other one with the next song step.
   notes alone and works out the tempo from them (set the **BPM** roughly as a start value).
 - **App clock**: the app sends MIDI clock at the BPM to the TD-3 and starts it, so it knows the
   position exactly. Set the TD-3 to external / MIDI clock.
-- **App clock + PC (test)**: like App clock, but the app does not rely on the TD-3's own chain.
-  It plays one pattern and switches between the two buffers itself with a **Program Change**,
-  which forces the TD-3 to reload that slot from memory. Set the TD-3 to external / MIDI clock
-  and one looping pattern (no chain), not transposed. The log reports per bar whether the new
-  pattern was taken — use it to find out whether this TD-3 reloads a slot on Program Change.
 
 A fresh start (clock after a pause, or the app's own start) begins at the first buffer, so two
 equal song steps at the start also work. Every song step is checked against what the TD-3
