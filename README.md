@@ -54,19 +54,21 @@ B 1–8) with the song below; **✎ Editor** goes back.
 ## Song (below the overview)
 
 The TD-3's own tracks cannot be read or written over SysEx, so the song lives in the app and
-the TD-3 only loops two linked slots (the **buffers**, e.g. IV / 1A + 2A). While one buffer
-plays, the app rewrites the other one with the next song step.
+the TD-3 loops a single pattern (the **slot**). Each loop the app overwrites that slot with the
+next song step; the TD-3 reloads the slot at the loop point, so the arrangement plays on from
+one slot. (A two-slot chain does not work: the TD-3 caches both linked patterns and ignores a
+live rewrite — confirmed on hardware.)
 
 1. Drag patterns from the overview into the **Song** box (finger: hold, then drag) – an orange
    mark shows where they go – or add them from a .syx / .sqs file (**Patterns from file …**,
    nothing is written). Drag a song tile to move it; ✕ removes it.
-2. Pick the buffers and the **Timing** mode (see below), press **● Arm**: the buffers' content
-   is saved (and downloaded with the backup switch), song steps 1 and 2 are written into them.
-3. On the TD-3, play the two buffer slots linked and start it. The app tracks where the TD-3 is
-   and refills the free buffer at the start of every song step. The playing song step is green,
-   with a play head, a progress bar and its step number.
-4. Without **Loop song** the song ends with an empty pattern. **↶ Restore buffers** writes back
-   what the buffers held before Arm.
+2. Pick the slot and the **Timing** mode (see below), press **● Arm**: the slot's content is
+   saved (and downloaded with the backup switch), song step 1 is written into it.
+3. On the TD-3, play that one slot looping and start it. The app tracks where the TD-3 is and
+   overwrites the slot each loop with the next step. The playing song step is green, with a play
+   head, a progress bar and its step number.
+4. Without **Loop song** the song ends with an empty pattern. **↶ Restore slot** writes back what
+   the slot held before Arm.
 
 **Timing** – how the app knows the TD-3's position:
 - **TD-3 clock**: follows the MIDI clock the TD-3 sends. Start the TD-3 so it sends clock.
@@ -75,10 +77,9 @@ plays, the app rewrites the other one with the next song step.
 - **App clock**: the app sends MIDI clock at the BPM to the TD-3 and starts it, so it knows the
   position exactly. Set the TD-3 to external / MIDI clock.
 
-A fresh start (clock after a pause, or the app's own start) begins at the first buffer, so two
-equal song steps at the start also work. Every song step is checked against what the TD-3
-played; the log says when it played the old content of a buffer (= it did not take the
-rewritten slot) or when sync was lost. Triplet patterns are not supported in a song yet.
+A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song
+step is checked against what the TD-3 played; the log says when it played the old content of the
+slot (= it did not reload) or when sync was lost. Triplet patterns are not supported in a song yet.
 
 ## Display
 

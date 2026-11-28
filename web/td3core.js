@@ -660,14 +660,11 @@
       this.loop = !!opts.loop;
       this.onFill = opts.onFill || (() => {});
       this.onEvent = opts.onEvent || (() => {});
-      this.margin = opts.margin == null ? 2 : opts.margin;   // steps a refill needs before its buffer plays
-      this.buf = [0, this.songLen > 1 ? 1 : 0];        // song step held by each buffer (written by Arm)
-      this.prev = [null, null];                        // what each buffer held before its last refill
-      this.onStep = opts.onStep || null;               // (k, stepInSongStep, length) while following
+      // One slot: the TD-3 loops a single pattern; the app overwrites that slot each loop with
+      // the next song step. slotStep = the step last written into the slot (Arm writes step 0).
+      this.slotStep = 0;
+      this.onStep = opts.onStep || null;               // (k, stepInLoop, length) while following
       this.clockSeen = false; this.noClockNotes = 0;
-      // A clock that begins after a pause is a fresh start of the TD-3 (trigger, Play or MIDI):
-      // it starts at step 1 of the first linked slot, buffer 0. `running: false` = the TD-3 is
-      // stopped now, so its first clock is such a start.
       this.lastClockT = null; this.expectStart = opts.running === false;
       this.msps = opts.msPerStep || null;              // ms per step (clock-free mode: from BPM, refined from notes)
       this.reset();
@@ -788,10 +785,10 @@
       if (this._match(c.on[i], h, c.t)) c.hits++;
       if (c.old && this._match(c.old[i], h, c.t)) c.oldHits++;
     }
-    // where in the loop buffer 0 + buffer 1 are we? (all rotations; transpose allowed)
+    _next(k) { return k < 0 ? -1 : k + 1 < this.songLen ? k + 1 : this.loop ? 0 : -1; }
+    // where in the loop of the slot's current pattern are we? (all rotations; transpose allowed)
     _tryLock(done) {
-      const A = onsetsOf(this.pat(this.buf[0])), B = onsetsOf(this.pat(this.buf[1]));
-      const cyc = A.concat(B), C = cyc.length;
+      const P = onsetsOf(this.pat(this.slotStep)), C = P.length;
       const w0 = Math.max(this.since, done - C + 1), n = done - w0 + 1;
       let heardOn = 0;
       for (let s = w0; s <= done; s++) if (this.heard.has(s)) heardOn++;
@@ -800,66 +797,54 @@
       for (let r = 0; r < C; r++) {
         const diffs = new Map();
         for (let s = w0; s <= done; s++) {
-          const e = cyc[(s + r) % C], h = this.heard.get(s);
+          const e = P[(s + r) % C], h = this.heard.get(s);
           if (e != null && h != null) diffs.set(h - e, (diffs.get(h - e) || 0) + 1);
         }
         let t = 0, tc = -1;
         for (const [d, c] of diffs) if (c > tc || (c === tc && Math.abs(d) < Math.abs(t))) { t = d; tc = c; }
         let score = 0;
-        for (let s = w0; s <= done; s++) if (this._match(cyc[(s + r) % C], this.heard.has(s) ? this.heard.get(s) : null, t)) score++;
+        for (let s = w0; s <= done; s++) if (this._match(P[(s + r) % C], this.heard.has(s) ? this.heard.get(s) : null, t)) score++;
         if (score > best) { best = score; cands = [{ r, t }]; } else if (score === best) cands.push({ r, t });
       }
       if (best < n * 0.9) {
         if (n >= 2 * C && this.failNote !== 'nomatch') { this.failNote = 'nomatch'; this.onEvent({ type: 'nomatch' }); }
         return;
       }
-      let pick = cands.length === 1 ? cands[0] : null;
-      if (!pick && this.started) pick = cands.find(c => c.r === 0) || null;   // started by MIDI: the chain starts with buffer 0
-      if (!pick) {
-        if (n >= 2 * C && this.failNote !== 'ambiguous') { this.failNote = 'ambiguous'; this.onEvent({ type: 'ambiguous' }); }
-        return;
-      }
-      // the step now running (done + 1) in the loop
-      const s = done + 1, idx = (s + pick.r) % C, b = idx < A.length ? 0 : 1, inPiece = b ? idx - A.length : idx;
+      const pick = cands.length === 1 ? cands[0] : (this.started && cands.find(c => c.r === 0)) || cands[0];
+      const s = done + 1, inPiece = (s + pick.r) % C;
       this.locked = true; this.misses = 0; this.failNote = '';
-      this.cur = this._piece(b, s - inPiece, pick.t, true);
-      this.onEvent({ type: 'locked', buffer: b, k: this.cur.k, step: inPiece, transpose: pick.t });
-      this._refill(s);
+      this.cur = this._piece(this.slotStep, s - inPiece, pick.t, true, null);
+      this.onEvent({ type: 'locked', k: this.cur.k, step: inPiece, transpose: pick.t });
+      this._writeAhead();                        // put the next step into the slot for the next loop
     }
-    _piece(b, start, t, partial) {
-      const k = this.buf[b], p = this.pat(k);
-      const old = this.prev[b] == null ? null : onsetsOf(this.pat(this.prev[b]));
-      return { b, k, start, len: p.length, t, on: onsetsOf(p), old, n: 0, hits: 0, oldHits: 0, partial: !!partial };
+    _piece(k, start, t, partial, oldK) {
+      const p = this.pat(k);
+      return { k, start, len: p.length, t, on: onsetsOf(p), old: oldK == null ? null : onsetsOf(this.pat(oldK)), n: 0, hits: 0, oldHits: 0, partial: !!partial };
+    }
+    // write the step that should play next loop into the slot (a full loop of margin)
+    _writeAhead() {
+      const nx = this._next(this.cur.k);
+      if (nx === this.slotStep) return;          // nothing new to write (e.g. a one-step loop)
+      this.slotStep = nx;
+      this.onFill(nx);
+      this.onEvent({ type: 'filled', k: nx });
     }
     _advance(s) {
       const c = this.cur;
       if (s < c.start + c.len) return;
-      // a song step has ended: was it heard as written?
-      if (!c.partial && c.n) {
+      if (!c.partial && c.n) {                   // the loop ended: was the new pattern taken?
         const ratio = c.hits / c.n, oldRatio = c.old ? c.oldHits / c.n : null;
-        this.onEvent({ type: 'checked', buffer: c.b, k: c.k, ratio, oldRatio });
+        this.onEvent({ type: 'checked', k: c.k, ratio, oldRatio });
         if (ratio < 0.75) {
-          if (++this.misses >= 2) {
-            this.locked = false; this.since = s; this.cur = null;
-            this.onEvent({ type: 'lost' });
-            return;
-          }
+          if (++this.misses >= 2) { this.locked = false; this.since = s; this.cur = null; this.onEvent({ type: 'lost' }); return; }
         } else this.misses = 0;
       }
-      this.prev[c.b] = null;            // it played: its old content is gone for good
-      this.cur = this._piece(1 - c.b, c.start + c.len, c.t, false);
-      this.onEvent({ type: 'playing', buffer: this.cur.b, k: this.cur.k });
-      this._refill(s);
-    }
-    _refill(s) {
-      const c = this.cur, free = 1 - c.b;
-      const want = c.k < 0 ? -1 : c.k + 1 < this.songLen ? c.k + 1 : this.loop ? 0 : -1;
-      if (this.buf[free] === want) return;
-      if (c.start + c.len - s < this.margin) return;   // too late: it plays its old content once more
-      this.prev[free] = this.buf[free];
-      this.buf[free] = want;
-      this.onFill(free, want);
-      this.onEvent({ type: 'filled', buffer: free, k: want });
+      // at the loop boundary the TD-3 reloads the slot = the step we wrote last loop
+      const newK = this.slotStep;
+      this.cur = this._piece(newK, c.start + c.len, c.t, false, c.k);
+      this.onEvent({ type: 'playing', k: newK });
+      if (newK < 0) { this.locked = false; this.cur = null; return; }   // empty end: song finished
+      this._writeAhead();
     }
   }
 
