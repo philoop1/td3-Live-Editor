@@ -74,6 +74,7 @@
   .sgList .tile.insL { box-shadow: -5px 0 0 -1px var(--slide); }
   .sgList .tile.insR { box-shadow: 5px 0 0 -1px var(--slide); }
   .sgList .tile.repl { box-shadow: inset 0 0 0 2px var(--slide); }
+  .sgList .tile.trip { outline: 2px solid var(--bad); outline-offset: -2px; }
   .sgList .tile { position: relative; }
   .sgList .tile .xa { position: absolute; top: 1px; right: 1px; z-index: 2; padding: 0 3px; min-height: 0; font-size: 10px; line-height: 14px; opacity: .6; }
   .sgList .tile .xa:hover { opacity: 1; }
@@ -1420,19 +1421,21 @@ function sgLog(msg, cls) {
 function sgTile(d, label, extra) {
   const pat = TD3.decodeDump(d, S.codec).pattern;
   const info = (pat.triplet ? '<i>3</i> ' : '') + pat.length;
-  return `<div class="tile ${extra.cls || ''}" ${extra.attrs || ''} title="${label}"><div class="tn"><span>${label}</span><span>${info}</span></div>${miniSvg(pat)}${extra.html || ''}</div>`;
+  return `<div class="tile ${extra.cls || ''}" ${extra.attrs || ''} title="${extra.title || label}"><div class="tn"><span>${label}</span><span>${info}</span></div>${miniSvg(pat)}${extra.html || ''}</div>`;
 }
 function renderSongList() {
   const armed = !!SG.follower;
   const total = SG.song.reduce((a, e) => a + TD3.decodeDump(unhex(e.d), S.codec).pattern.length, 0);
   $('sgCount').textContent = SG.song.length ? `${SG.song.length} patterns · ${total} steps` : 'empty – drag patterns from the overview into the box';
   $('sgList').innerHTML = SG.song.map((e, k) => {
-    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '');
+    const trip = TD3.decodeDump(unhex(e.d), S.codec).pattern.triplet;
+    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '') + (trip ? ' trip' : '');
     const where = SG.playK === k ? 'playing' : SG.slotK === k ? 'in slot' : '';
     const btns = armed
       ? `<button class="xa" data-a="x" data-k="${k}" title="Remove from the song">✕</button><div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>`
       : `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
-    return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
+    const label = `${k + 1}. ${e.name}`;
+    return sgTile(unhex(e.d), label, { cls, html: btns, attrs: `data-k="${k}"`, title: trip ? label + ' – stored as TRIPLET on the TD-3' : '' });
   }).join('');
   $('sgClear').disabled = armed || !SG.song.length;
 }
@@ -1583,7 +1586,13 @@ function sgWrite(k) {
 async function sgArm() {
   if (!S.output || !S.input) { alert('Select MIDI In and Out.'); return; }
   if (!SG.song.length) { alert('The song is empty.'); return; }
-  if (SG.song.some((e, k) => sgPattern(k).triplet)) { alert('Triplet patterns cannot be used in a song yet.'); return; }
+  const trip = SG.song.map((e, k) => sgPattern(k).triplet ? `step ${k + 1} (${e.name})` : null).filter(Boolean);
+  if (trip.length && !confirm(`The TD-3 has these song patterns stored as TRIPLET (the triplet flag in their dump is set, marked red):
+
+${trip.join(', ')}
+
+If the TD-3 really plays them in triplet timing, the app loses sync there (the log will say). If they play straight, the song runs normally. Arm anyway?`)) return;
+  if (trip.length) sgLog(`triplet flag set: ${trip.join(', ')}`, 'bad');
   if (!S.codec.calibrated && !confirm('The pattern format is not confirmed yet (no slot fetched and matched). The app may not recognise what the TD-3 plays. Arm anyway?')) return;
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
   if (!confirm(`Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (↶ Restore slot).`)) return;
