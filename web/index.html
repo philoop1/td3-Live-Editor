@@ -73,6 +73,10 @@
   .sgList .tile { cursor: grab; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
   .sgList .tile.insL { box-shadow: -5px 0 0 -1px var(--slide); }
   .sgList .tile.insR { box-shadow: 5px 0 0 -1px var(--slide); }
+  .sgList .tile.repl { box-shadow: inset 0 0 0 2px var(--slide); }
+  .sgList .tile { position: relative; }
+  .sgList .tile .xa { position: absolute; top: 1px; right: 1px; z-index: 2; padding: 0 3px; min-height: 0; font-size: 10px; line-height: 14px; opacity: .6; }
+  .sgList .tile .xa:hover { opacity: 1; }
   .tile .pg { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 2px; }
   .tile svg .ph { fill: var(--good); opacity: .28; }
   .tile .pg i { display: block; height: 100%; width: 0; background: var(--good); transition: width .08s linear; }
@@ -1242,7 +1246,7 @@ async function ovOpen(g, p) {
 // pointer: click = open; mouse drag, or hold a finger and drag = pick up, drop on a slot = menu
 let ovDrag = null;
 function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#ovGrid .tile') : null; }
-function songAt(x, y) { const el = document.elementFromPoint(x, y); return !!(el && el.closest && el.closest('#sgList') && !SG.follower); }
+function songAt(x, y) { const el = document.elementFromPoint(x, y); return !!(el && el.closest && el.closest('#sgList')); }
 function ovEndDrag() {
   if (!ovDrag) return;
   clearTimeout(ovDrag.timer);
@@ -1291,9 +1295,9 @@ addEventListener('pointerup', e => {
   if (!ovDrag || !e.isPrimary) return;
   const d = ovDrag;
   if (!d.lifted) { ovEndDrag(); if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 8) ovOpen(d.g, d.p); return; }
-  const t = tileAt(e.clientX, e.clientY), toSong = songAt(e.clientX, e.clientY) ? sgInsertAt(e.clientX, e.clientY) : -1;
+  const t = tileAt(e.clientX, e.clientY), onSong = songAt(e.clientX, e.clientY), tg = onSong ? sgDropTarget(e.clientX, e.clientY) : null;
   ovEndDrag();
-  if (toSong >= 0) { sgAddSlot(d.g, d.p, toSong); return; }
+  if (tg) { sgAddSlot(d.g, d.p, tg); return; }
   if (t && t !== d.tile) ovMenu(e.clientX, e.clientY, { g: d.g, p: d.p }, { g: +t.dataset.g, p: +t.dataset.p });
 });
 addEventListener('pointercancel', () => ovEndDrag());
@@ -1357,6 +1361,25 @@ $('loadAllFile').onchange = async () => {
 // The TD-3 loops a single slot. The song is a list of dumps kept here; the follower (td3core)
 // finds where the TD-3 is and overwrites the slot each loop with the next song step.
 const SG = { src: [], song: load('td3.song') || [], pats: [], follower: null, backup: null, playK: null, slotK: null };
+let sgSeq = 0;
+function sgEnsureIds() { for (const e of SG.song) { if (e.id == null) e.id = ++sgSeq; else if (e.id > sgSeq) sgSeq = e.id; } }
+sgEnsureIds();
+// Apply a change to the song (fn mutates SG.song); while the song runs, keep the follower in
+// step: rebuild the patterns, update the length, re-point it at the step that is playing (by
+// id, so inserts/reorders don't derail it) and rewrite the slot for the next loop.
+function sgEdit(fn) {
+  const f = SG.follower;
+  let curId = null;
+  if (f) { const ix = f.songIndex(); if (ix.cur != null && ix.cur >= 0 && SG.song[ix.cur]) curId = SG.song[ix.cur].id; }
+  fn();
+  sgEnsureIds(); sgSave();
+  SG.pats = SG.song.map((e, k) => sgPattern(k));
+  if (f && SG.follower === f) {
+    f.songLen = SG.song.length;
+    f.reindex(curId != null ? SG.song.findIndex(e => e.id === curId) : -1);
+  }
+  renderSongList();
+}
 ['I', 'II', 'III', 'IV'].forEach((g, k) => { const o = document.createElement('option'); o.value = k; o.textContent = g; $('sgGrp').appendChild(o); });
 for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.value = k; o.textContent = k + 1; $('sgSlot').appendChild(o); }
 {
@@ -1406,8 +1429,9 @@ function renderSongList() {
   $('sgList').innerHTML = SG.song.map((e, k) => {
     const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '');
     const where = SG.playK === k ? 'playing' : SG.slotK === k ? 'in slot' : '';
-    const btns = armed ? `<div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>` :
-      `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
+    const btns = armed
+      ? `<button class="xa" data-a="x" data-k="${k}" title="Remove from the song">✕</button><div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>`
+      : `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
     return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
   }).join('');
   $('sgClear').disabled = armed || !SG.song.length;
@@ -1418,12 +1442,18 @@ function renderSongSrc() {
 }
 function renderSong() { if ($('songView').hidden) return; renderSongList(); renderSongSrc(); }
 $('sgSrcClose').onclick = () => { SG.src = []; renderSongSrc(); };
-// a tile of the overview dropped on the song: added (fresh from the TD-3 when it can be read)
-async function sgAddSlot(g, p, at) {
+// a tile of the overview dropped on the song: on a tile = replace it, in a gap/at the end = add.
+// Works while the song runs (the change is picked up on the next loop).
+async function sgAddSlot(g, p, target) {
   let d = null;
   try { d = await ovGet(g, p); renderOverview(); } catch { d = ovDump(g, p); }
   if (!d || !TD3.isPatternDump(d)) { sgLog(`${slotName(g, p)}: no copy of this slot – read it first`, 'bad'); return; }
-  SG.song.splice(at == null ? SG.song.length : at, 0, { d: hex(d), name: slotName(g, p).replace(/ /g, '') }); sgSave(); renderSongList();
+  const name = slotName(g, p).replace(/ /g, '');
+  sgEdit(() => {
+    if (target && target.replace != null && SG.song[target.replace]) SG.song[target.replace] = { id: SG.song[target.replace].id, d: hex(d), name };
+    else SG.song.splice(target && target.insert != null ? target.insert : SG.song.length, 0, { d: hex(d), name });
+  });
+  if (SG.follower) sgLog(target && target.replace != null ? `swapped song step ${target.replace + 1} → ${name}` : `added ${name}`, 'wr');
 }
 $('sgFileBtn').onclick = () => $('sgFile').click();
 $('sgFile').onchange = async () => {
@@ -1439,13 +1469,13 @@ $('sgFile').onchange = async () => {
   renderSongSrc();
 };
 $('sgSrc').addEventListener('click', e => {
-  const t = e.target.closest('.tile'); if (!t || SG.follower) return;
+  const t = e.target.closest('.tile'); if (!t) return;
   const s = SG.src[+t.dataset.i];
-  SG.song.push({ d: hex(s.d), name: s.name }); sgSave(); renderSongList();
+  sgEdit(() => SG.song.push({ d: hex(s.d), name: s.name }));
 });
 $('sgList').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || SG.follower) return;
-  if (b.dataset.a === 'x') { SG.song.splice(+b.dataset.k, 1); sgSave(); renderSongList(); }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.a === 'x') sgEdit(() => SG.song.splice(+b.dataset.k, 1));
 });
 // where a tile dropped at x, y goes in the song (index), with a marker
 function sgInsertAt(x, y) {
@@ -1456,13 +1486,27 @@ function sgInsertAt(x, y) {
   }
   return tiles.length;
 }
-function sgMark(x, y) {
-  $('sgList').querySelectorAll('.insL, .insR').forEach(t => t.classList.remove('insL', 'insR'));
+// over the middle of a tile = replace it; near an edge or in a gap = insert there
+function sgDropTarget(x, y) {
+  const tiles = [...$('sgList').querySelectorAll('.tile')];
+  for (let i = 0; i < tiles.length; i++) {
+    const r = tiles[i].getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      if (x < r.left + r.width * 0.3) return { insert: i };
+      if (x > r.right - r.width * 0.3) return { insert: i + 1 };
+      return { replace: i };
+    }
+  }
+  return { insert: sgInsertAt(x, y) };
+}
+function sgMark(x, y, replaceOnly) {
+  $('sgList').querySelectorAll('.insL, .insR, .repl').forEach(t => t.classList.remove('insL', 'insR', 'repl'));
   const on = x != null && songAt(x, y);
   $('sgList').classList.toggle('drop', on);
   if (!on) return;
-  const tiles = $('sgList').querySelectorAll('.tile'), i = sgInsertAt(x, y);
-  if (tiles[i]) tiles[i].classList.add('insL'); else if (tiles.length) tiles[tiles.length - 1].classList.add('insR');
+  const tiles = $('sgList').querySelectorAll('.tile'), tg = sgDropTarget(x, y);
+  if (!replaceOnly && tg.replace != null && tiles[tg.replace]) tiles[tg.replace].classList.add('repl');
+  else { const i = replaceOnly ? sgInsertAt(x, y) : (tg.insert != null ? tg.insert : sgInsertAt(x, y)); if (tiles[i]) tiles[i].classList.add('insL'); else if (tiles.length) tiles[tiles.length - 1].classList.add('insR'); }
 }
 // song list: grab a tile and move it (finger: hold, then drag)
 let sgDrag = null;
@@ -1482,10 +1526,10 @@ function sgLift() {
   sgMoveGhost(d.x, d.y);
   if (navigator.vibrate) navigator.vibrate(20);
 }
-function sgMoveGhost(x, y) { sgDrag.ghost.style.left = (x - 45) + 'px'; sgDrag.ghost.style.top = (y - 30) + 'px'; sgMark(x, y); }
+function sgMoveGhost(x, y) { sgDrag.ghost.style.left = (x - 45) + 'px'; sgDrag.ghost.style.top = (y - 30) + 'px'; sgMark(x, y, true); }
 $('sgList').addEventListener('pointerdown', e => {
   const t = e.target.closest('.tile');
-  if (!t || SG.follower || e.target.closest('button') || !e.isPrimary || e.button > 0) return;
+  if (!t || e.target.closest('button') || !e.isPrimary || e.button > 0) return;
   e.preventDefault();
   sgDrag = { tile: t, k: +t.dataset.k, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', lifted: false };
   if (sgDrag.touch) sgDrag.timer = setTimeout(() => { if (sgDrag && !sgDrag.lifted) sgLift(); }, 380);
@@ -1506,10 +1550,8 @@ addEventListener('pointerup', e => {
   const d = sgDrag, inside = d.lifted && songAt(e.clientX, e.clientY);
   let to = inside ? sgInsertAt(e.clientX, e.clientY) : -1;
   sgEndDrag();
-  if (to < 0) return;
-  const item = SG.song.splice(d.k, 1)[0];
-  if (to > d.k) to--;
-  SG.song.splice(to, 0, item); sgSave(); renderSongList();
+  if (to < 0 || to === d.k || to === d.k + 1) return;
+  sgEdit(() => { const item = SG.song.splice(d.k, 1)[0]; SG.song.splice(to > d.k ? to - 1 : to, 0, item); });
 });
 addEventListener('pointercancel', () => sgEndDrag());
 $('sgList').addEventListener('dragstart', e => e.preventDefault());

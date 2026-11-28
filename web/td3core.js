@@ -786,6 +786,22 @@
       if (c.old && this._match(c.old[i], h, c.t)) c.oldHits++;
     }
     _next(k) { return k < 0 ? -1 : k + 1 < this.songLen ? k + 1 : this.loop ? 0 : -1; }
+    // the song was edited live: which step is playing (so the app can track it by id)
+    songIndex() { return { cur: this.cur ? this.cur.k : null, slot: this.slotStep }; }
+    // after an edit, point at the playing step's new index and rewrite the slot for the next loop
+    reindex(curK) {
+      this.misses = 0;                 // a live edit may cause one transient mismatch; don't drop sync for it
+      if (this.cur) {
+        this.cur.k = curK >= 0 ? curK : Math.max(0, Math.min(this.cur.k, this.songLen - 1));
+        this.requeue();
+      } else if (this.slotStep >= this.songLen) this.slotStep = 0;
+    }
+    requeue() {
+      if (!this.cur) return;
+      this.slotStep = this._next(this.cur.k);
+      this.onFill(this.slotStep);
+      this.onEvent({ type: 'requeued', k: this.slotStep });
+    }
     // where in the loop of the slot's current pattern are we? (all rotations; transpose allowed)
     _tryLock(done) {
       const P = onsetsOf(this.pat(this.slotStep)), C = P.length;

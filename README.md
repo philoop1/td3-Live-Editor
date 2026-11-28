@@ -70,6 +70,11 @@ live rewrite — confirmed on hardware.)
 4. Without **Loop song** the song ends with an empty pattern. **↶ Restore slot** writes back what
    the slot held before Arm.
 
+The song can be edited **while it runs**: drag a pattern from the overview onto a song tile to
+swap it, into a gap to insert between two, or past the end to append; drag a song tile to move
+it, ✕ removes it. The change is picked up on the next loop (tracked by a stable id, so inserts
+and moves don't derail the playing step).
+
 **Timing** – how the app knows the TD-3's position:
 - **TD-3 clock**: follows the MIDI clock the TD-3 sends. Start the TD-3 so it sends clock.
 - **Trigger (notes)**: for a trigger setup where the TD-3 sends no clock. The app follows the

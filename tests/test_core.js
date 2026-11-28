@@ -409,8 +409,9 @@ function slotRun(song, opts) {
   const useClock = opts.mode !== 'notes', dms = opts.dms || 120;
   let ram = mem.pat, pos = 0, t = 0;            // the device plays `ram` (step 0 at the start)
   const heard = [];
+  let loopN = 0;
   for (let i = 0; i < opts.steps; i++) {
-    if (pos >= ram.length) { pos = 0; if (opts.reload) ram = mem.pat; }
+    if (pos >= ram.length) { pos = 0; if (opts.reload) ram = mem.pat; if (opts.onLoop) opts.onLoop(loopN++, f); }
     if (pos === 0) heard.push(sigP(ram));
     const st = ram.steps[pos], note = st.mode === 'note' ? st.note + (opts.transpose || 0) : null;
     const jit = opts.jit ? ((i * 37) % 7) - 3 : 0;
@@ -458,6 +459,16 @@ test('song (one slot): a TD-3 that does not reload is caught (old content), then
   const old = r.events.find(e => e.type === 'checked' && e.ratio < 0.75 && e.oldRatio >= 0.75);
   assert.ok(old, JSON.stringify(r.events.filter(e => e.type === 'checked')));
   assert.ok(r.events.some(e => e.type === 'lost'));
+});
+
+test('song (one slot): edited while running (append) keeps following, plays the new step', () => {
+  const song = [songPats[0], songPats[1], songPats[2]];
+  const r = slotRun(song, {
+    steps: 16 * 9, reload: true, loop: true, running: false,
+    onLoop: (n, f) => { if (n === 2) { song.push(songPats[3]); f.songLen = song.length; f.reindex(f.songIndex().cur); } },
+  });
+  assert.ok(!r.events.some(e => e.type === 'lost'), JSON.stringify(r.events.filter(e => e.type === 'lost')));
+  assert.ok(r.events.some(e => e.type === 'playing' && e.k === 3), 'the appended step never played');
 });
 
 test('song (one slot): loop wraps; transposed on the device still follows', () => {
