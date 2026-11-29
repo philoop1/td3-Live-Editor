@@ -31,13 +31,17 @@ every time.
 
 - **Mouse:** drag a note's bar = pitch · click beside a bar = the step's note at that pitch ·
   click on a bar = rest · right-drag = mark notes.
-- **Finger:** the same, long press = tie, drag sideways from a free spot = mark notes.
+- **Hold a note** (mouse or finger, without moving) = accent on; hold again = off.
+- **Note end:** the mouse shows a bracket **]** there. Drag the end to the right = tie (the note
+  is held longer), back to the left = shorter, onto the next note = slide into it.
+- **Finger:** the same; drag sideways from a free spot = mark notes.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
 - **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Auto-write to TD-3** above the graph.
 - **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
 - **⛶** in the editor: only the editor (tool bar, graph, steps) fills the screen – all on one line, handy on a
-  phone held sideways. **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
+  phone held sideways; the step row then shows only step numbers and note names (accent, tie and
+  slide by the gestures above). **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
 ## Pattern overview
 

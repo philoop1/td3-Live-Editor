@@ -71,6 +71,16 @@
   #editMain:fullscreen #rotateHint { display: none !important; }
   #editMain:-webkit-full-screen #rotateHint { display: none !important; }
   #editMain:fullscreen #fsExit { display: inline-block; }
+  #editMain:fullscreen .cell .flags { display: none; }
+  #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
+  #editMain:fullscreen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
+  #editMain:fullscreen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
+  #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+  #editMain:-webkit-full-screen .cell .flags { display: none; }
+  #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
+  #editMain:-webkit-full-screen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
+  #editMain:-webkit-full-screen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
+  #editMain:-webkit-full-screen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
   #editMain:fullscreen > .row:first-child { overflow-x: auto; }
   #editMain:fullscreen > .row:first-child label { white-space: nowrap; }
@@ -387,6 +397,11 @@ function draw() {
     const x1 = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
     if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
     el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+    if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
+      // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
+      const bx = x1 + 3, bh = 9;
+      el('path', { d: `M${bx - 5} ${yy - bh} H${bx} V${yy + bh} H${bx - 5}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 2.2, 'stroke-linejoin': 'round', opacity: .9 }, svg);
+    }
     if (j > i) {
       // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
       el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
@@ -555,12 +570,46 @@ function hitStep(ev) {
   const n = Math.max(NOTE_MIN, Math.min(NOTE_MAX, Math.round(g.hi - (q.y - g.top) / g.semi)));
   return { i, n, x: q.x, y: q.y };
 }
-// long press (finger): tie on/off (a tie holds the note before it)
-function toggleTie(i) {
-  const L = S.edit.length, s = S.edit.steps[i], prev = S.edit.steps[(i - 1 + L) % L];
-  if (s.mode === 'tie') s.mode = 'rest';
-  else if (prev.mode !== 'rest') { s.mode = 'tie'; s.accent = false; }
-  changed();
+// the note that covers step i (its start a and its last held step j), or null
+function spanOf(i) {
+  const st = S.edit.steps, L = S.edit.length;
+  if (i < 0 || i >= L) return null;
+  let a = i; while (a > 0 && st[a].mode === 'tie') a--;
+  if (st[a].mode !== 'note') return null;
+  let j = a; while (j + 1 < L && st[j + 1].mode === 'tie') j++;
+  return i <= j ? { a, j } : null;
+}
+function barY(n) { const g = S.geo; return g.top + (g.hi - n) * g.semi; }
+function nearBar(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * 1.3, 12); }
+// the end of a note under the pointer (its last step's right part, or just after it):
+// drag it = length (tie) or onto the next note (slide)
+function handleAt(h) {
+  const g = S.geo;
+  for (const c of [h.i, h.i - 1]) {
+    const sp = spanOf(c);
+    if (!sp || sp.j !== c) continue;
+    const xs = g.padL + sp.j * g.w;
+    if (h.x >= xs + g.w * 0.55 && h.x <= xs + g.w * 1.2 && nearBar(h.y, S.edit.steps[sp.a].note)) return sp;
+  }
+  return null;
+}
+// drag the note end to step e: ties up to e, rests after; reaching the next note = slide into it
+function applyLen(d, h) {
+  const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
+  S.lenA = a;
+  for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
+  let k = a + 1; while (k < L && snap[k].mode !== 'note') k++;   // the next note (L: none)
+  const e = Math.max(a, Math.min(L - 1, h.i));
+  for (let m = a; m < k; m++) st[m].slide = false;
+  if (k < L && e >= k) {
+    for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
+    st[k - 1].slide = true;
+    d.lenTo = { e: k - 1, slide: true };
+  } else {
+    for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
+    d.lenTo = { e, slide: false };
+  }
+  TD3.normalize(S.edit); draw();
 }
 let lastPointer = 'mouse';
 // the right mouse button only marks notes: no browser menu over the graph
@@ -569,12 +618,16 @@ $('view').addEventListener('contextmenu', ev => {
   if (drag && (drag.kind === 'band' || drag.kind === 'rpending')) endDrag();
 });
 const LONG_PRESS_MS = 500;
+// hold a note (finger or mouse, without moving) = accent on/off; also on its held steps
 function longPress() {
-  if (!drag) return;
+  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending') || drag.moved) return;
+  const sp = spanOf(drag.i);
+  if (!sp || !nearBar(drag.y0, S.edit.steps[sp.a].note)) return;   // not on a note: the press goes on as usual
   const d = drag; drag = null; S.band = null;
-  Object.assign(S.edit.steps[d.i], d.orig);   // undo what the touch started (new note / about to become a rest)
+  Object.assign(S.edit.steps[d.i], d.orig);
   if (navigator.vibrate) navigator.vibrate(15);
-  toggleTie(d.i);
+  const t = S.edit.steps[sp.a]; t.accent = !t.accent;
+  changed();
 }
 // press on a note's bar: drag = pitch (all marked notes together if it is marked), tap = rest.
 // press anywhere else: drag up/down = the step's note follows the pointer, tap = the step's
@@ -584,7 +637,9 @@ function cancelDrag() {
   clearTimeout(drag.timer);
   const d = drag; drag = null; S.band = null;
   if (d.group) for (const m of d.group) S.edit.steps[m.k].note = m.n;
-  if (d.orig) Object.assign(S.edit.steps[d.i], d.orig);
+  S.lenA = null;
+  if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
+  else if (d.orig) Object.assign(S.edit.steps[d.i], d.orig);
   TD3.normalize(S.edit); draw();
 }
 $('view').addEventListener('pointerdown', ev => {
@@ -614,7 +669,9 @@ $('view').addEventListener('pointerdown', ev => {
   } else {
     drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
   }
-  if (lastPointer !== 'mouse') drag.timer = setTimeout(longPress, LONG_PRESS_MS);
+  const hd = handleAt(h);
+  if (hd) drag.handle = { a: hd.a, j0: hd.j, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+  drag.timer = setTimeout(longPress, LONG_PRESS_MS);
   draw();
 });
 function bandSelect() {
@@ -639,6 +696,11 @@ $('view').addEventListener('pointermove', ev => {
     drag.kind = 'band';
     S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
   }
+  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved && dx >= g.w * 0.2 && dx > dy) {
+    clearTimeout(drag.timer);
+    drag.kind = 'len'; S.sel.clear(); $('view').style.cursor = 'ew-resize';
+  }
+  if (drag.kind === 'len') { applyLen(drag, h); return; }
   if (drag.kind === 'pending') {
     if (lastPointer !== 'mouse' && dx >= g.w * 0.4) {        // finger: sideways = mark (mouse: right button)
       clearTimeout(drag.timer);
@@ -677,8 +739,10 @@ function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
+  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = null; }
   if (d.kind === 'rpending') return;                              // plain right click: nothing
   if (d.kind === 'band') { S.band = null; draw(); return; }
+  if (d.kind === 'len') { changed(); return; }
   const s = S.edit.steps[d.i];
   if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
     const keep = d.orig.mode === 'note';
@@ -688,6 +752,14 @@ function endDrag() {
   changed();
 }
 $('view').addEventListener('pointerup', ev => { if (ev.isPrimary) endDrag(); });
+// mouse over a note's end: a resize cursor and a bracket to grab (drag = tie / slide)
+$('view').addEventListener('pointermove', ev => {
+  if (drag || ev.pointerType !== 'mouse' || S.mode !== 'edit' || !S.geo) return;
+  const hd = handleAt(hitStep(ev)), key = hd ? hd.a + ':' + hd.j : null;
+  $('view').style.cursor = hd ? 'ew-resize' : 'pointer';
+  if (key !== S.hoverEnd) { S.hoverEnd = key; draw(); }
+});
+$('view').addEventListener('pointerleave', () => { if (S.hoverEnd) { S.hoverEnd = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
 $('view').addEventListener('pointercancel', cancelDrag);
 // the right button's release does not always reach the graph: end a marking rectangle on
 // any release in the window too
