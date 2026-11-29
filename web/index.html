@@ -63,6 +63,15 @@
   #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
   #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
   #rotateHint { display: none; }
+  #fsExit { display: none; }
+  #editMain:fullscreen { background: var(--bg); margin: 0; border-radius: 0; padding: 8px 10px; display: flex; flex-direction: column; overflow: auto; }
+  #editMain:-webkit-full-screen { background: var(--bg); margin: 0; border-radius: 0; padding: 8px 10px; display: flex; flex-direction: column; overflow: auto; }
+  #editMain:fullscreen #view { flex: 1 1 0; min-height: 120px; height: auto !important; }
+  #editMain:-webkit-full-screen #view { flex: 1 1 0; min-height: 120px; height: auto !important; }
+  #editMain:fullscreen #rotateHint { display: none !important; }
+  #editMain:-webkit-full-screen #rotateHint { display: none !important; }
+  #editMain:fullscreen #fsExit { display: inline-block; }
+  #editMain:-webkit-full-screen #fsExit { display: inline-block; }
   /* song view */
   .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
   .sgList { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 64px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
@@ -137,7 +146,7 @@
 
 <main>
 <div id="editorView">
-  <div class="panel">
+  <div class="panel" id="editMain">
     <div class="row" style="justify-content: space-between">
       <div class="row">
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
@@ -152,6 +161,7 @@
         <span id="info" class="muted"></span>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take running pattern</button>
+        <button id="fsExit" title="Leave full screen">✕ ⛶</button>
       </div>
     </div>
     <div id="rotateHint" class="warn">Turn the phone sideways for a bigger editor.</div>
@@ -285,6 +295,7 @@ function el(tag, attrs, parent) {
   return e;
 }
 
+function fsOn() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
@@ -293,10 +304,12 @@ function draw() {
   // the height follows the element on short screens (CSS gives it a fixed height there),
   // so the drawing is not stretched; on a wide screen the width follows the element
   // (same scale, more room for the steps); otherwise the usual 960 x 420
-  const short = matchMedia('(max-height: 500px)').matches && svg.clientWidth > 0;
-  const wide = !short && matchMedia('(min-width: 1101px) and (min-height: 501px)').matches && svg.clientHeight > 0;
-  const W = wide ? Math.max(960, Math.round(420 * svg.clientWidth / svg.clientHeight)) : 960;
-  const H = short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
+  const full = fsOn() === $('editMain') && svg.clientWidth > 0 && svg.clientHeight > 0;
+  const short = !full && matchMedia('(max-height: 500px)').matches && svg.clientWidth > 0;
+  const wide = !full && !short && matchMedia('(min-width: 1101px) and (min-height: 501px)').matches && svg.clientHeight > 0;
+  const ratio = full ? svg.clientWidth / svg.clientHeight : 0;
+  const W = full ? (ratio >= 960 / 420 ? Math.round(420 * ratio) : 960) : wide ? Math.max(960, Math.round(420 * svg.clientWidth / svg.clientHeight)) : 960;
+  const H = full ? (ratio >= 960 / 420 ? 420 : Math.max(160, Math.round(960 / ratio))) : short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   $('grid').style.marginLeft = `calc(100% * ${GUTTER} / ${W})`;   // step cells line up under the graph
   const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
@@ -1706,14 +1719,18 @@ updateTarget();
 syncLen();
 $('view').style.cursor = 'pointer';
 draw();
-// full screen (phones: hides the browser bars; not on iPhone)
+// full screen (phones: hides the browser bars; not on iPhone). In the editor only the editor
+// (tool bar, graph, steps) fills the screen; in the overview the whole page.
 const fsEl = document.documentElement;
 if (!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen)) $('fsBtn').style.display = 'none';
+function fsLeave() { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
 $('fsBtn').onclick = () => {
-  const on = document.fullscreenElement || document.webkitFullscreenElement;
-  if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else { const r = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl); if (r && r.catch) r.catch(() => {}); }
+  if (fsOn()) return fsLeave();
+  const el = $('editorView').hidden ? fsEl : $('editMain');
+  const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {});
 };
+$('fsExit').onclick = fsLeave;
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
 </script>

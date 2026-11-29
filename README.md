@@ -36,6 +36,8 @@ every time.
 - **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Write to TD-3 immediately** above the graph.
 - **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
+- **⛶** in the editor: only the editor (tool bar, graph, steps) fills the screen – handy on a
+  phone held sideways. **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
 ## Pattern overview
 
