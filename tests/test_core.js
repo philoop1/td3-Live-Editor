@@ -403,7 +403,7 @@ function slotRun(song, opts) {
   const mem = { pat: song[0] };                 // slot memory (Arm wrote step 0)
   const events = [], written = [];
   const f = new TD3.SongFollower({
-    songLen: song.length, loop: !!opts.loop, patternOf: k => song[k], msPerStep: opts.fms, running: opts.running,
+    songLen: song.length, loop: !!opts.loop, patternOf: k => song[k], msPerStep: opts.fms, running: opts.running, triplets: opts.triplets,
     onFill: k => { written.push(k); mem.pat = k < 0 ? TD3.emptyPattern(16) : song[k]; }, onEvent: e => events.push(e),
   });
   const useClock = opts.mode !== 'notes', dms = opts.dms || 120;
@@ -415,7 +415,8 @@ function slotRun(song, opts) {
     if (pos === 0) heard.push(sigP(ram));
     const st = ram.steps[pos], note = st.mode === 'note' ? st.note + (opts.transpose || 0) : null;
     const jit = opts.jit ? ((i * 37) % 7) - 3 : 0;
-    const w = TD3.stepTicks(ram), sms = dms * w / TD3.TICKS_PER_STEP;   // triplet: 4 clocks per step
+    // MIDI clock: a triplet step is 4 clocks; trigger (opts.trigger): one pulse per step, flag or not
+    const w = opts.trigger ? TD3.TICKS_PER_STEP : TD3.stepTicks(ram), sms = dms * w / TD3.TICKS_PER_STEP;
     if (useClock) {
       f.feed([0xF8], t);
       if (note != null) f.feed([0x90, note, 100], t);
@@ -501,16 +502,23 @@ test('song (one slot): straight and triplet patterns mixed, clock', () => {
   cleanSong(r, song);
 });
 
-test('song (one slot): straight and triplet mixed, notes only (tempo from the notes)', () => {
+test('song (one slot): trigger: triplet-flagged patterns play straight, the song follows', () => {
   const song = [songPats[0], tripPats[0], songPats[1], tripPats[1], songPats[2]];
-  const r = slotRun(song, { mode: 'notes', steps: 16 * 12, dms: 120, fms: 150, reload: true, loop: true, running: false, jit: true });
+  const r = slotRun(song, { mode: 'notes', trigger: true, triplets: false, steps: 16 * 12, dms: 120, fms: 150, reload: true, loop: true, running: false, jit: true });
   cleanSong(r, song);
 });
 
-test('song (one slot): song starts with a triplet pattern, notes only', () => {
+test('song (one slot): trigger, song starts with a triplet-flagged pattern', () => {
   const song = [tripPats[0], songPats[0], tripPats[1], songPats[3]];
-  const r = slotRun(song, { mode: 'notes', steps: 16 * 12, dms: 120, fms: 120, reload: true, loop: true, running: false, jit: true });
+  const r = slotRun(song, { mode: 'notes', trigger: true, triplets: false, steps: 16 * 12, dms: 120, fms: 120, reload: true, loop: true, running: false, jit: true });
   cleanSong(r, song);
+});
+
+test('song (one slot): trigger with triplet timing assumed would lose sync (the old mistake)', () => {
+  const song = [songPats[0], tripPats[0], songPats[1], tripPats[1], songPats[2]];
+  const r = slotRun(song, { mode: 'notes', trigger: true, triplets: true, steps: 16 * 12, dms: 120, fms: 150, reload: true, loop: true, running: false });
+  const bad = r.events.filter(e => e.type === 'lost' || (e.type === 'checked' && e.ratio < 0.9));
+  assert.ok(bad.length > 0, 'expected trouble when the flag is wrongly used on trigger');
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

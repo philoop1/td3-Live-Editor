@@ -91,8 +91,9 @@ and moves don't derail the playing step).
 A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song
 step is checked against what the TD-3 played; the log says when it played the old content of the
 slot (= it did not reload) or when sync was lost. Straight and triplet patterns (the
-small 3 on a tile) can be mixed in a song: the app counts MIDI clocks, 6 per straight step and 4
-per triplet step. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
+small 3 on a tile) can be mixed in a song. With **TD-3 clock** and **App clock** the TD-3 divides the MIDI clock
+itself: 6 clocks per straight step, 4 per triplet step, and the app counts the same way. With
+**Trigger** every pulse is one step, so the triplet flag changes nothing there and the app ignores it. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
 
 ## Display
 

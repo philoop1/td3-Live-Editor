@@ -674,6 +674,9 @@
       this.onStep = opts.onStep || null;               // (k, stepInLoop, length) while following
       this.clockSeen = false; this.noClockNotes = 0;
       this.lastClockT = null; this.expectStart = opts.running === false;
+      // triplet flag: 4 clocks per step when the TD-3 divides a MIDI clock; on trigger every pulse
+      // is one step, so the flag changes nothing (opts.triplets false)
+      this.triplets = opts.triplets !== false;
       this.mspt = opts.msPerStep ? opts.msPerStep / TICKS_PER_STEP : null;   // ms per clock (clock-free mode: from BPM, refined from notes)
       this.reset();
     }
@@ -681,7 +684,7 @@
       this.ticks = 0; this.step = -1; this.heard = new Map();
       this.locked = false; this.cur = null; this.misses = 0; this.since = 0; this.started = false; this.failNote = '';
       this.t0 = null; this.fit = []; this.raw = []; this.warnedTempo = false;   // clock-free grid: t0 = wall time of tick 0
-      this.g = { s0: 0, T0: 0, w: stepTicks(this.pat(this.slotStep)) };
+      this.g = { s0: 0, T0: 0, w: this._w(this.pat(this.slotStep)) };
     }
     // ms per step (straight) from the app's BPM
     setTempo(ms) {
@@ -692,12 +695,13 @@
     }
     get msps() { return this.mspt == null ? null : this.mspt * TICKS_PER_STEP; }
     pat(k) { return k < 0 ? emptyPattern(16) : this.patternOf(k); }
+    _w(p) { return this.triplets ? stepTicks(p) : TICKS_PER_STEP; }
     // first tick of global step s
     _tickOf(s) {
       const c = this.locked && this.cur;
       if (!c) return this.g.T0 + (s - this.g.s0) * this.g.w;
       if (s < c.start + c.len) return c.T + (s - c.start) * c.w;
-      return c.T + c.len * c.w + (s - c.start - c.len) * stepTicks(this.pat(this.slotStep));
+      return c.T + c.len * c.w + (s - c.start - c.len) * this._w(this.pat(this.slotStep));
     }
     // global step at tick x; f = how early (in steps) a note still counts for the next step
     _stepAt(x, f) {
@@ -705,7 +709,7 @@
       if (!c) return this.g.s0 + Math.floor((x - this.g.T0) / this.g.w + f + 1e-9);
       const Te = c.T + c.len * c.w;
       if (x < Te) return c.start + Math.floor((x - c.T) / c.w + f + 1e-9);
-      return c.start + c.len + Math.floor((x - Te) / stepTicks(this.pat(this.slotStep)) + f + 1e-9);
+      return c.start + c.len + Math.floor((x - Te) / this._w(this.pat(this.slotStep)) + f + 1e-9);
     }
     _runToTick(x) { while (this.step < this._stepAt(x, 0)) this._crossStep(this.step + 1); }
     feed(data, t) {
@@ -753,7 +757,7 @@
       }
       // not locked: estimate the tempo from the notes (BPM is only the fallback), place every
       // note on that grid and try to lock.
-      const w = stepTicks(this.pat(this.slotStep));   // the slot's pattern: its step length
+      const w = this._w(this.pat(this.slotStep));   // the slot's pattern: its step length
       const est = this._estTempo();
       if (est) this.mspt = est / w;
       if (this.mspt == null) { if (this.raw.length >= 6 && !this.warnedTempo) { this.warnedTempo = true; this.onEvent({ type: 'notempo' }); } return; }
@@ -826,7 +830,7 @@
       } else {
         if (this.slotStep >= this.songLen) this.slotStep = 0;
         const s = Math.max(0, this.step + 1);
-        this.g = { s0: s, T0: this._tickOf(s), w: stepTicks(this.pat(this.slotStep)) };
+        this.g = { s0: s, T0: this._tickOf(s), w: this._w(this.pat(this.slotStep)) };
       }
     }
     requeue() {
@@ -868,7 +872,7 @@
     }
     _piece(k, start, T, t, partial, oldK) {
       const p = this.pat(k);
-      return { k, start, T, w: stepTicks(p), len: p.length, t, on: onsetsOf(p), old: oldK == null ? null : onsetsOf(this.pat(oldK)), n: 0, hits: 0, oldHits: 0, partial: !!partial };
+      return { k, start, T, w: this._w(p), len: p.length, t, on: onsetsOf(p), old: oldK == null ? null : onsetsOf(this.pat(oldK)), n: 0, hits: 0, oldHits: 0, partial: !!partial };
     }
     // write the step that should play next loop into the slot (a full loop of margin)
     _writeAhead() {
@@ -899,7 +903,7 @@
     _unlock(s) {
       const T = this._tickOf(s);
       this.locked = false; this.cur = null;
-      this.g = { s0: s, T0: T, w: stepTicks(this.pat(this.slotStep)) };
+      this.g = { s0: s, T0: T, w: this._w(this.pat(this.slotStep)) };
     }
   }
 

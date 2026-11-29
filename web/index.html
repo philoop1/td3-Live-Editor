@@ -1721,6 +1721,7 @@ async function sgArm() {
   SG.follower = new TD3.SongFollower({
     songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k],
     onFill: sgWrite, onEvent: sgEvent, onStep: sgStep, msPerStep: sgMsps(),
+    triplets: mode !== 'notes',   // trigger: one pulse = one step, the triplet flag changes nothing
     running: mode === 'clock' ? (S.lastClockT != null && performance.now() - S.lastClockT < 250) : false,
   });
   SG.mode = mode;
