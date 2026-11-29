@@ -399,8 +399,8 @@ function draw() {
     el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
       // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
-      const bx = x1 + 3, bh = 9;
-      el('path', { d: `M${bx - 5} ${yy - bh} H${bx} V${yy + bh} H${bx - 5}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 2.2, 'stroke-linejoin': 'round', opacity: .9 }, svg);
+      const bx = x1 + 2.5, bh = 5;
+      el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
     }
     if (j > i) {
       // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
