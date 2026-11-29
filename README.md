@@ -85,7 +85,8 @@ and moves don't derail the playing step).
 A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song
 step is checked against what the TD-3 played; the log says when it played the old content of the
 slot (= it did not reload) or when sync was lost. Triplet patterns are not followed yet: a song
-pattern whose dump has the triplet flag set is outlined red, and Arm names it and asks first.
+pattern whose dump has the triplet flag set is outlined red and named under the song, and Arm
+names it and asks first. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
 
 ## Display
 
