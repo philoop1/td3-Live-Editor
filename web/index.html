@@ -71,6 +71,16 @@
   #editMain:fullscreen #rotateHint { display: none !important; }
   #editMain:-webkit-full-screen #rotateHint { display: none !important; }
   #editMain:fullscreen #fsExit { display: inline-block; }
+  #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
+  #editMain:fullscreen > .row:first-child { overflow-x: auto; }
+  #editMain:fullscreen > .row:first-child label { white-space: nowrap; }
+  #editMain:fullscreen > .row:first-child button, #editMain:fullscreen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
+  #editMain:fullscreen #undoSlot, #editMain:fullscreen #info { display: none; }
+  #editMain:-webkit-full-screen > .row:first-child, #editMain:-webkit-full-screen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
+  #editMain:-webkit-full-screen > .row:first-child { overflow-x: auto; }
+  #editMain:-webkit-full-screen > .row:first-child label { white-space: nowrap; }
+  #editMain:-webkit-full-screen > .row:first-child button, #editMain:-webkit-full-screen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
+  #editMain:-webkit-full-screen #undoSlot, #editMain:-webkit-full-screen #info { display: none; }
   #editMain:-webkit-full-screen #fsExit { display: inline-block; }
   /* song view */
   .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
@@ -155,12 +165,12 @@
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
-        <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Write to TD-3 immediately</label>
+        <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write to TD-3</label>
       </div>
       <div class="row">
         <span id="info" class="muted"></span>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
-        <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take running pattern</button>
+        <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
       </div>
     </div>
@@ -198,7 +208,7 @@
       <label title="Before the first write to a slot (per session), the slot is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup .syx before first write</label>
       <span id="targetInfo" class="muted"></span>
     </div>
-    <p class="muted">“Take running pattern” finds the slot by itself. Fetch/Write here are for manual use only.</p>
+    <p class="muted">“↓ Take” finds the slot by itself. Fetch/Write here are for manual use only.</p>
 
     <div class="row" style="margin-top:14px">
       <button id="saveBtn">Save pattern (.json)</button>

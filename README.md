@@ -10,12 +10,12 @@ MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 
 ## How it works
 
-1. Press Play on the TD-3 and click **↓ Take running pattern** (or switch **Auto** on).
+1. Press Play on the TD-3 and click **↓ Take** (or switch **Auto** on).
 2. The tool reads the TD-3's MIDI OUT for two loops (notes + clock) and rebuilds the pattern.
    The TD-3 does not have to be started by MIDI: the capture may start anywhere in the
    pattern, the slot search finds the rotation.
 3. It asks the TD-3 for its slots by SysEx and compares them with what it heard. At 100 %
-   the slot is known and **Write to TD-3 immediately** switches on.
+   the slot is known and **Auto-write to TD-3** switches on.
 4. Every edit is now written to that slot. Before the first write a `.syx` backup of the
    slot is downloaded (switchable).
 
@@ -33,10 +33,10 @@ every time.
   click on a bar = rest · right-drag = mark notes.
 - **Finger:** the same, long press = tie, drag sideways from a free spot = mark notes.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
-- **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Write to TD-3 immediately** above the graph.
+- **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Auto-write to TD-3** above the graph.
 - **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
-- **⛶** in the editor: only the editor (tool bar, graph, steps) fills the screen – handy on a
+- **⛶** in the editor: only the editor (tool bar, graph, steps) fills the screen – all on one line, handy on a
   phone held sideways. **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
 ## Pattern overview
