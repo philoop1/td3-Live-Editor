@@ -415,15 +415,16 @@ function slotRun(song, opts) {
     if (pos === 0) heard.push(sigP(ram));
     const st = ram.steps[pos], note = st.mode === 'note' ? st.note + (opts.transpose || 0) : null;
     const jit = opts.jit ? ((i * 37) % 7) - 3 : 0;
+    const w = TD3.stepTicks(ram), sms = dms * w / TD3.TICKS_PER_STEP;   // triplet: 4 clocks per step
     if (useClock) {
       f.feed([0xF8], t);
       if (note != null) f.feed([0x90, note, 100], t);
-      for (let c = 1; c < TD3.TICKS_PER_STEP; c++) f.feed([0xF8], t + c * dms / TD3.TICKS_PER_STEP);
+      for (let c = 1; c < w; c++) f.feed([0xF8], t + c * dms / TD3.TICKS_PER_STEP);
     } else {
       if (note != null) f.feed([0x90, note, 100], t + jit);
-      f.tick(t + dms * 0.5);
+      f.tick(t + sms * 0.5);
     }
-    t += dms; pos++;
+    t += sms; pos++;
   }
   return { events, written, heard, f };
 }
@@ -478,6 +479,38 @@ test('song (one slot): loop wraps; transposed on the device still follows', () =
   const ks = r.events.filter(e => e.type === 'playing').map(e => e.k);
   assert.ok(ks.join(',').includes('1,2,0,1,2,0'), ks.join(','));
   assert.ok(!r.events.some(e => e.type === 'lost'));
+});
+
+const trip = (len, spec) => Object.assign(pat(len, spec), { triplet: true });
+const tripPats = [
+  trip(12, ['C2', '.', 'G2', 'C3', '.', 'C2', 'D#2', '.', 'G2', '.', 'A#2', 'C2']),
+  trip(6, ['F2', 'F3', '.', 'G#2', 'C3', '.']),
+];
+function cleanSong(r, song) {
+  assert.ok(r.events.find(e => e.type === 'locked'), JSON.stringify(r.events.slice(0, 6)));
+  assert.ok(!r.events.some(e => e.type === 'lost'), JSON.stringify(r.events.filter(e => e.type === 'lost' || e.type === 'checked')));
+  const bad = r.events.filter(e => e.type === 'checked' && e.k >= 0 && e.ratio < 0.9);
+  assert.strictEqual(bad.length, 0, JSON.stringify(bad));
+  const played = r.events.filter(e => e.type === 'playing').map(e => e.k);
+  for (let k = 0; k < song.length; k++) assert.ok(played.includes(k) || k === 0, 'step ' + k + ' never played: ' + played.join(','));
+}
+
+test('song (one slot): straight and triplet patterns mixed, clock', () => {
+  const song = [songPats[0], tripPats[0], songPats[2], tripPats[1], songPats[1]];
+  const r = slotRun(song, { steps: 16 * 12, reload: true, loop: true, running: false });
+  cleanSong(r, song);
+});
+
+test('song (one slot): straight and triplet mixed, notes only (tempo from the notes)', () => {
+  const song = [songPats[0], tripPats[0], songPats[1], tripPats[1], songPats[2]];
+  const r = slotRun(song, { mode: 'notes', steps: 16 * 12, dms: 120, fms: 150, reload: true, loop: true, running: false, jit: true });
+  cleanSong(r, song);
+});
+
+test('song (one slot): song starts with a triplet pattern, notes only', () => {
+  const song = [tripPats[0], songPats[0], tripPats[1], songPats[3]];
+  const r = slotRun(song, { mode: 'notes', steps: 16 * 12, dms: 120, fms: 120, reload: true, loop: true, running: false, jit: true });
+  cleanSong(r, song);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

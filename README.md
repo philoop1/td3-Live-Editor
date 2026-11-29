@@ -84,9 +84,9 @@ and moves don't derail the playing step).
 
 A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song
 step is checked against what the TD-3 played; the log says when it played the old content of the
-slot (= it did not reload) or when sync was lost. Triplet patterns are not followed yet: a song
-pattern whose dump has the triplet flag set is outlined red and named under the song, and Arm
-names it and asks first. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
+slot (= it did not reload) or when sync was lost. Straight and triplet patterns (the
+small 3 on a tile) can be mixed in a song: the app counts MIDI clocks, 6 per straight step and 4
+per triplet step. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
 
 ## Display
 

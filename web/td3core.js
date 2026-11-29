@@ -653,6 +653,14 @@
     for (let i = 0; i < p.length; i++) { const s = p.steps[i]; out.push(s.mode === 'note' ? s.note : null); }
     return out;
   }
+  // MIDI clocks per step: straight 16ths = 6, triplet = 4 (the TD-3's triplet mode)
+  function stepTicks(p) { return p && p.triplet ? 4 : TICKS_PER_STEP; }
+  // Positions are counted in MIDI clocks ("ticks"), so straight and triplet patterns can follow
+  // each other: every song step (piece) has its own step length. Clock mode: tick = clocks seen;
+  // clock-free mode: tick = (t - t0) / mspt. Steps are still numbered globally (this.step);
+  // the grid maps ticks <-> steps: while locked through the current piece (cur.T = its first
+  // tick, cur.w = ticks per step) and the next one (the slot's pattern), before that uniformly
+  // with the width of the slot's pattern (this.g).
   class SongFollower {
     constructor(opts) {
       this.songLen = opts.songLen;
@@ -666,20 +674,40 @@
       this.onStep = opts.onStep || null;               // (k, stepInLoop, length) while following
       this.clockSeen = false; this.noClockNotes = 0;
       this.lastClockT = null; this.expectStart = opts.running === false;
-      this.msps = opts.msPerStep || null;              // ms per step (clock-free mode: from BPM, refined from notes)
+      this.mspt = opts.msPerStep ? opts.msPerStep / TICKS_PER_STEP : null;   // ms per clock (clock-free mode: from BPM, refined from notes)
       this.reset();
     }
     reset() {
       this.ticks = 0; this.step = -1; this.heard = new Map();
       this.locked = false; this.cur = null; this.misses = 0; this.since = 0; this.started = false; this.failNote = '';
-      this.t0 = null; this.fit = []; this.raw = []; this.warnedTempo = false;   // clock-free grid: t0 = wall time of abs step 0
+      this.t0 = null; this.fit = []; this.raw = []; this.warnedTempo = false;   // clock-free grid: t0 = wall time of tick 0
+      this.g = { s0: 0, T0: 0, w: stepTicks(this.pat(this.slotStep)) };
     }
+    // ms per step (straight) from the app's BPM
     setTempo(ms) {
       if (!(ms > 0)) return;
-      if (this.t0 != null) { const sp = Math.max(0, this.step), Ts = this.t0 + sp * this.msps; this.t0 = Ts - sp * ms; }
-      this.msps = ms;
+      const mspt = ms / TICKS_PER_STEP;
+      if (this.t0 != null && this.mspt) { const x = this._tickOf(Math.max(0, this.step)), Ts = this.t0 + x * this.mspt; this.t0 = Ts - x * mspt; }
+      this.mspt = mspt;
     }
+    get msps() { return this.mspt == null ? null : this.mspt * TICKS_PER_STEP; }
     pat(k) { return k < 0 ? emptyPattern(16) : this.patternOf(k); }
+    // first tick of global step s
+    _tickOf(s) {
+      const c = this.locked && this.cur;
+      if (!c) return this.g.T0 + (s - this.g.s0) * this.g.w;
+      if (s < c.start + c.len) return c.T + (s - c.start) * c.w;
+      return c.T + c.len * c.w + (s - c.start - c.len) * stepTicks(this.pat(this.slotStep));
+    }
+    // global step at tick x; f = how early (in steps) a note still counts for the next step
+    _stepAt(x, f) {
+      const c = this.locked && this.cur;
+      if (!c) return this.g.s0 + Math.floor((x - this.g.T0) / this.g.w + f + 1e-9);
+      const Te = c.T + c.len * c.w;
+      if (x < Te) return c.start + Math.floor((x - c.T) / c.w + f + 1e-9);
+      return c.start + c.len + Math.floor((x - Te) / stepTicks(this.pat(this.slotStep)) + f + 1e-9);
+    }
+    _runToTick(x) { while (this.step < this._stepAt(x, 0)) this._crossStep(this.step + 1); }
     feed(data, t) {
       const st = data[0];
       if (st === 0xF8) {
@@ -702,14 +730,14 @@
     _clock() {
       this.clockSeen = true;
       this.ticks++;
-      this._runTo(Math.floor((this.ticks - 1) / TICKS_PER_STEP));
+      this._runToTick(this.ticks - 1);
     }
     // ---- clock-free: position from note timestamps and a tempo (ms per step) ----
     // A note on the grid: its absolute step = round((t - t0) / msps); t0 is anchored to the
     // first note. The app also calls tick(now) on a timer so the position moves on over rests.
     _note(note, t) {
       if (this.clockSeen) {   // clock drives the grid; the note belongs to the current clock step
-        const s = Math.floor(Math.max(0, this.ticks - 1) / TICKS_PER_STEP + 2 / TICKS_PER_STEP + 1e-9);
+        const s = this._stepAt(Math.max(0, this.ticks - 1), 1 / 3);   // a note up to a third of a step early belongs to the next one
         if (!this.heard.has(s)) this.heard.set(s, note);
         return;
       }
@@ -717,21 +745,23 @@
       if (this.expectStart) { this.expectStart = false; this.reset(); this.started = true; }   // fresh start: step 1, buffer 0
       this.raw.push({ t, note }); if (this.raw.length > 64) this.raw.shift();
       if (this.locked) {   // on the locked grid: place the note, feed the tempo fit
-        const s = Math.max(0, Math.round((t - this.t0) / this.msps));
+        const s = Math.max(0, this._stepAt((t - this.t0) / this.mspt, 0.5));
         if (!this.heard.has(s)) this.heard.set(s, note);
-        this.fit.push({ s, t }); if (this.fit.length > 24) this.fit.shift();
+        this.fit.push({ x: this._tickOf(s), t }); if (this.fit.length > 24) this.fit.shift();
         if (s > this.step) this._runTo(s);
         return;
       }
       // not locked: estimate the tempo from the notes (BPM is only the fallback), place every
       // note on that grid and try to lock.
+      const w = stepTicks(this.pat(this.slotStep));   // the slot's pattern: its step length
       const est = this._estTempo();
-      if (est) this.msps = est;
-      if (this.msps == null) { if (this.raw.length >= 6 && !this.warnedTempo) { this.warnedTempo = true; this.onEvent({ type: 'notempo' }); } return; }
+      if (est) this.mspt = est / w;
+      if (this.mspt == null) { if (this.raw.length >= 6 && !this.warnedTempo) { this.warnedTempo = true; this.onEvent({ type: 'notempo' }); } return; }
       if (this.t0 == null) this.onEvent({ type: 'timemode' });
       this.t0 = this.raw[0].t;
+      this.g = { s0: 0, T0: 0, w };
       this.heard = new Map(); let maxS = 0;
-      for (const r of this.raw) { const s = Math.max(0, Math.round((r.t - this.t0) / this.msps)); if (!this.heard.has(s)) this.heard.set(s, r.note); if (s > maxS) maxS = s; }
+      for (const r of this.raw) { const s = Math.max(0, this._stepAt((r.t - this.t0) / this.mspt, 0.5)); if (!this.heard.has(s)) this.heard.set(s, r.note); if (s > maxS) maxS = s; }
       this.step = maxS;
       this._tryLock(maxS);
     }
@@ -746,23 +776,22 @@
       return est >= 30 && est <= 500 ? est : null;
     }
     tick(now) {
-      if (this.clockSeen || this.t0 == null || this.msps == null) return;
+      if (this.clockSeen || this.t0 == null || this.mspt == null) return;
       this._refit();
-      const s = Math.floor((now - this.t0) / this.msps);
-      if (s > this.step) this._runTo(s);
+      this._runToTick((now - this.t0) / this.mspt);
     }
-    // least-squares fit t = t0 + msps*s over recent matched onsets: correct the rate (and a gentle
-    // phase trim), pivoting on the current step so the live position does not jump.
+    // least-squares fit t = t0 + mspt*x over recent matched onsets (x = their tick): correct the
+    // rate (and a gentle phase trim), pivoting on the current step so the live position does not jump.
     _refit() {
       const f = this.fit;
-      if (f.length < 5 || f[f.length - 1].s - f[0].s < 6) return;
+      if (f.length < 5 || f[f.length - 1].x - f[0].x < 6 * TICKS_PER_STEP) return;
       let n = f.length, Ss = 0, St = 0, Sss = 0, Sst = 0;
-      for (const p of f) { Ss += p.s; St += p.t; Sss += p.s * p.s; Sst += p.s * p.t; }
+      for (const p of f) { Ss += p.x; St += p.t; Sss += p.x * p.x; Sst += p.x * p.t; }
       const d = n * Sss - Ss * Ss; if (!d) return;
       const b = (n * Sst - Ss * St) / d;
-      if (b >= 30 && b <= 500) { const sp = Math.max(0, this.step), Ts = this.t0 + sp * this.msps; this.msps = b; this.t0 = Ts - sp * b; }
-      const last = f[f.length - 1], resid = last.t - (this.t0 + last.s * this.msps);
-      this.t0 += Math.max(-this.msps * 0.2, Math.min(this.msps * 0.2, resid)) * 0.25;   // small, never renumbers
+      if (b >= 5 && b <= 125) { const xp = this._tickOf(Math.max(0, this.step)), Ts = this.t0 + xp * this.mspt; this.mspt = b; this.t0 = Ts - xp * b; }
+      const last = f[f.length - 1], resid = last.t - (this.t0 + last.x * this.mspt), lim = this.mspt * 4 * 0.2;
+      this.t0 += Math.max(-lim, Math.min(lim, resid)) * 0.25;   // small, never renumbers
     }
     _runTo(s) { while (this.step < s) this._crossStep(this.step + 1); }
     _crossStep(s) {
@@ -794,7 +823,11 @@
       if (this.cur) {
         this.cur.k = curK >= 0 ? curK : Math.max(0, Math.min(this.cur.k, this.songLen - 1));
         this.requeue();
-      } else if (this.slotStep >= this.songLen) this.slotStep = 0;
+      } else {
+        if (this.slotStep >= this.songLen) this.slotStep = 0;
+        const s = Math.max(0, this.step + 1);
+        this.g = { s0: s, T0: this._tickOf(s), w: stepTicks(this.pat(this.slotStep)) };
+      }
     }
     requeue() {
       if (!this.cur) return;
@@ -827,15 +860,15 @@
         return;
       }
       const pick = cands.length === 1 ? cands[0] : (this.started && cands.find(c => c.r === 0)) || cands[0];
-      const s = done + 1, inPiece = (s + pick.r) % C;
+      const s = done + 1, inPiece = (s + pick.r) % C, T = this._tickOf(s - inPiece);
       this.locked = true; this.misses = 0; this.failNote = '';
-      this.cur = this._piece(this.slotStep, s - inPiece, pick.t, true, null);
+      this.cur = this._piece(this.slotStep, s - inPiece, T, pick.t, true, null);
       this.onEvent({ type: 'locked', k: this.cur.k, step: inPiece, transpose: pick.t });
       this._writeAhead();                        // put the next step into the slot for the next loop
     }
-    _piece(k, start, t, partial, oldK) {
+    _piece(k, start, T, t, partial, oldK) {
       const p = this.pat(k);
-      return { k, start, len: p.length, t, on: onsetsOf(p), old: oldK == null ? null : onsetsOf(this.pat(oldK)), n: 0, hits: 0, oldHits: 0, partial: !!partial };
+      return { k, start, T, w: stepTicks(p), len: p.length, t, on: onsetsOf(p), old: oldK == null ? null : onsetsOf(this.pat(oldK)), n: 0, hits: 0, oldHits: 0, partial: !!partial };
     }
     // write the step that should play next loop into the slot (a full loop of margin)
     _writeAhead() {
@@ -852,20 +885,26 @@
         const ratio = c.hits / c.n, oldRatio = c.old ? c.oldHits / c.n : null;
         this.onEvent({ type: 'checked', k: c.k, ratio, oldRatio });
         if (ratio < 0.75) {
-          if (++this.misses >= 2) { this.locked = false; this.since = s; this.cur = null; this.onEvent({ type: 'lost' }); return; }
+          if (++this.misses >= 2) { this._unlock(s); this.since = s; this.onEvent({ type: 'lost' }); return; }
         } else this.misses = 0;
       }
       // at the loop boundary the TD-3 reloads the slot = the step we wrote last loop
       const newK = this.slotStep;
-      this.cur = this._piece(newK, c.start + c.len, c.t, false, c.k);
+      this.cur = this._piece(newK, c.start + c.len, c.T + c.len * c.w, c.t, false, c.k);
       this.onEvent({ type: 'playing', k: newK });
-      if (newK < 0) { this.locked = false; this.cur = null; return; }   // empty end: song finished
+      if (newK < 0) { this._unlock(this.cur.start); return; }   // empty end: song finished
       this._writeAhead();
+    }
+    // drop the lock; the grid goes on uniformly from step s with the slot's step length
+    _unlock(s) {
+      const T = this._tickOf(s);
+      this.locked = false; this.cur = null;
+      this.g = { s0: s, T0: T, w: stepTicks(this.pat(this.slotStep)) };
     }
   }
 
   const api = {
-    SongFollower,
+    SongFollower, stepTicks,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,

@@ -74,9 +74,6 @@
   .sgList .tile.insL { box-shadow: -5px 0 0 -1px var(--slide); }
   .sgList .tile.insR { box-shadow: 5px 0 0 -1px var(--slide); }
   .sgList .tile.repl { box-shadow: inset 0 0 0 2px var(--slide); }
-  .sgList .tile.trip { outline: 2px solid var(--bad); outline-offset: -2px; }
-  .sgList .tile .tw { font-size: 9px; font-weight: 700; letter-spacing: .5px; color: var(--bad); }
-  #sgWarn { color: var(--bad); font-size: 13px; margin: 6px 0 0; }
   #sgAsk { border: 1px solid var(--slide); background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0 0; }
   #sgAsk .q { white-space: pre-wrap; font-size: 13px; }
   #sgAsk .b { display: flex; gap: 8px; margin-top: 8px; }
@@ -242,7 +239,6 @@
     <input id="sgFile" type="file" accept=".syx,.sqs" hidden>
   </div>
   <div id="sgList" class="sgList"></div>
-  <p id="sgWarn" hidden></p>
   <div id="sgSrcBox" hidden>
     <div class="sgH">From <span id="sgSrcName"></span> – click to add <button id="sgSrcClose">✕</button></div>
     <div id="sgSrc" class="sgGrid"></div>
@@ -1436,18 +1432,13 @@ function renderSongList() {
   const total = SG.song.reduce((a, e) => a + TD3.decodeDump(unhex(e.d), S.codec).pattern.length, 0);
   $('sgCount').textContent = SG.song.length ? `${SG.song.length} patterns · ${total} steps` : 'empty – drag patterns from the overview into the box';
   $('sgList').innerHTML = SG.song.map((e, k) => {
-    const trip = TD3.decodeDump(unhex(e.d), S.codec).pattern.triplet;
-    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '') + (trip ? ' trip' : '');
+    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '');
     const where = SG.playK === k ? 'playing' : SG.slotK === k ? 'in slot' : '';
     const btns = armed
       ? `<button class="xa" data-a="x" data-k="${k}" title="Remove from the song">✕</button><div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>`
       : `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
-    const label = `${k + 1}. ${e.name}`;
-    return sgTile(unhex(e.d), label, { cls, html: (trip ? '<div class="tw">TRIPLET</div>' : '') + btns, attrs: `data-k="${k}"`, title: trip ? label + ' – stored as TRIPLET on the TD-3' : '' });
+    return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
   }).join('');
-  const trip = sgTripSteps();
-  $('sgWarn').hidden = !trip.length;
-  $('sgWarn').textContent = trip.length ? `⚠ Triplet flag set on the TD-3: ${trip.join(', ')} – the app follows straight timing only; if the TD-3 plays it as triplets, sync is lost there.` : '';
   $('sgClear').disabled = armed || !SG.song.length;
 }
 function renderSongSrc() {
@@ -1594,8 +1585,6 @@ function sgWrite(k) {
   S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
   SG.slotK = k;
 }
-// song steps whose dump has the triplet flag set
-function sgTripSteps() { return SG.song.map((e, k) => sgPattern(k).triplet ? `step ${k + 1} (${e.name})` : null).filter(Boolean); }
 // a question in the page instead of confirm()/alert(): a browser dialog throws a phone out of full screen.
 // okLabel null = a notice with one OK button. Resolves true for OK.
 let sgAskDone = null;
@@ -1615,12 +1604,9 @@ async function sgArm() {
   if (!S.output || !S.input) { await sgAsk('Select MIDI In and Out first.', null); return; }
   if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
-  const trip = sgTripSteps();
   let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (↶ Restore slot).`;
-  if (trip.length) q += `\n\n⚠ Triplet flag set on the TD-3: ${trip.join(', ')} (marked red). If the TD-3 plays them as triplets, the app loses sync there; if they play straight, the song runs normally.`;
   if (!S.codec.calibrated) q += '\n\n⚠ The pattern format is not confirmed yet (no slot fetched and matched): the app may not recognise what the TD-3 plays.';
   if (!await sgAsk(q, '● Arm')) return;
-  if (trip.length) sgLog(`triplet flag set: ${trip.join(', ')}`, 'bad');
   sgStop(true);
   try {
     if (!SG.backup || SG.backup.key !== key) {
