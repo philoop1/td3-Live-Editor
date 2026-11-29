@@ -521,6 +521,11 @@ document.addEventListener('keydown', ev => {
   if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); transpose((ev.key === 'ArrowUp' ? 1 : -1) * (ev.shiftKey ? 12 : 1)); return; }
     if (ev.key === 'Escape' && S.sel.size) { S.sel.clear(); draw(); return; }
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel.size && S.mode === 'edit') {
+      ev.preventDefault();
+      for (const i of S.sel) if (S.edit.steps[i] && S.edit.steps[i].mode === 'note') S.edit.steps[i].mode = 'rest';
+      S.sel.clear(); changed(); return;
+    }
   }
   if (!(ev.ctrlKey || ev.metaKey) || S.mode !== 'edit') return;
   const t = ev.target;
@@ -600,8 +605,9 @@ function applyLen(d, h) {
   for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
   let k = a + 1; while (k < L && snap[k].mode !== 'note') k++;   // the next note (L: none)
   const e = Math.max(a, Math.min(L - 1, h.i));
+  const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
-  if (k < L && e >= k) {
+  if (k < L && reach >= k - 0.25) {                              // the end touches the next note: slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
     st[k - 1].slide = true;
     d.lenTo = { e: k - 1, slide: true };
@@ -663,9 +669,10 @@ $('view').addEventListener('pointerdown', ev => {
   // "on the note" = on its bar (about a semitone either way), not anywhere in its column
   const g = S.geo, onBar = s.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - s.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
   if (onBar) {
-    if (!S.sel.has(h.i)) { S.sel.clear(); }
+    const wasSel = S.sel.has(h.i);
+    if (!wasSel) { S.sel.clear(); }
     const group = S.sel.size > 1 ? [...S.sel].filter(k => S.edit.steps[k].mode === 'note').map(k => ({ k, n: S.edit.steps[k].note })) : null;
-    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, orig, group };
+    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, wasSel, orig, group };
   } else {
     drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
   }
@@ -748,7 +755,10 @@ function endDrag() {
     const keep = d.orig.mode === 'note';
     s.mode = 'note'; s.note = d.n; s.accent = keep && d.orig.accent; s.slide = keep && d.orig.slide;
     S.sel.clear();
-  } else if (d.wasNote && !d.moved) { s.mode = 'rest'; S.sel.delete(d.i); }
+  } else if (d.wasNote && !d.moved) {
+    if (!d.wasSel) { S.sel.clear(); S.sel.add(d.i); draw(); return; }   // first click: mark the note
+    s.mode = 'rest'; S.sel.delete(d.i);                                  // click on a marked note: delete it
+  }
   changed();
 }
 $('view').addEventListener('pointerup', ev => { if (ev.isPrimary) endDrag(); });

@@ -30,10 +30,11 @@ every time.
 ## Editing
 
 - **Mouse:** drag a note's bar = pitch · click beside a bar = the step's note at that pitch ·
-  click on a bar = rest · right-drag = mark notes.
+  click on a note = mark it, click on a marked note = delete it (Delete key: all marked) ·
+  right-drag = mark notes.
 - **Hold a note** (mouse or finger, without moving) = accent on; hold again = off.
 - **Note end:** the mouse shows a bracket **]** there. Drag the end to the right = tie (the note
-  is held longer), back to the left = shorter, onto the next note = slide into it.
+  is held longer), back to the left = shorter, up to the next note = slide into it.
 - **Finger:** the same; drag sideways from a free spot = mark notes.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
 - **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Auto-write** above the graph.
