@@ -1,50 +1,52 @@
 // TD-3 Probe – Max for Live feasibility test (Max js, ES5).
-// Asks the TD-3 for one pattern by SysEx and shows the reply, to find out what works inside Live:
-//   "send"    = request through [sxformat] -> [midiout]   (Ableton's SysEx-enabled path)
-//   "sendraw" = request as raw bytes -> a second [midiout] (does Live pass these?)
-// Replies come in through [sysexin], byte by byte.
+// Talks to the TD-3 straight through its MIDI port with the imp.midi externals
+// (imp.midiout / imp.sysexin, by David Butler / The Impersonal Stereo), past Live:
+// on Windows the TD-3 port must be switched off in Live's MIDI preferences.
+// Asks for one pattern by SysEx and shows the reply.
 autowatch = 1;
 inlets = 1;
-outlets = 4;   // 0: group -> sxformat $i1 (hot) · 1: raw bytes -> midiout · 2: status text · 3: pattern -> sxformat $i2
+outlets = 3;   // 0: -> imp.midiout (port name, raw bytes) · 1: -> imp.sysexin (port name) · 2: status text
 
 var group = 0, pattern = 0;
-var buf = null, pending = null, t0 = 0, got = 0;
+var outPort = '', inPort = '', outOk = -1, inOk = -1;
+var buf = null, pending = null, t0 = 0, got = 0, last = '';
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 var timer = new Task(function () {
-  if (pending) { status('NO REPLY after 1.5 s for ' + name(pending[0], pending[1]) + ' (' + pending[2] + ')'); pending = null; }
+  if (pending) { last = 'NO REPLY after 1.5 s for ' + name(pending[0], pending[1]); pending = null; show(); }
 }, this);
+// after loading: try the port called "TD-3" (the menus can pick another one)
+var autoPort = new Task(function () { useOut('TD-3'); useIn('TD-3'); }, this);
 
-function loadbang() { status('ready – set group/pattern, press send or sendraw'); }
+function loadbang() { last = 'ready'; show(); autoPort.schedule(400); }
 
 function name(g, p) { return ['I', 'II', 'III', 'IV'][g] + '/' + ((p % 8) + 1) + (p < 8 ? 'A' : 'B'); }
-function status(s) { outlet(2, s); }
+function okText(v) { return v === 1 ? 'open' : v === 0 ? 'NOT open (in use by Live? switch it off in Live\'s MIDI prefs)' : '…'; }
+function show() {
+  outlet(2, 'out: ' + (outPort || '–') + ' ' + okText(outOk) + '  ·  in: ' + (inPort || '–') + ' ' + okText(inOk) + '\n' + last);
+}
+function useOut(n) { outPort = n; outOk = -1; outlet(0, n); show(); }
+function useIn(n) { inPort = n; inOk = -1; outlet(1, n); show(); }
 
-function group_(v) { group = Math.max(0, Math.min(3, v | 0)); }
-function pattern_(v) { pattern = Math.max(0, Math.min(15, v | 0)); }
-// message names from the patch: "group n", "pattern n"
+// messages from the patch
 function anything() {
-  var a = arrayfromargs(arguments);
-  if (messagename === 'group') group_(a[0]);
-  else if (messagename === 'pattern') pattern_(a[0]);
+  var a = arrayfromargs(arguments), v = a.join(' ');
+  if (messagename === 'group') group = Math.max(0, Math.min(3, a[0] | 0));
+  else if (messagename === 'pattern') pattern = Math.max(0, Math.min(15, a[0] | 0));
+  else if (messagename === 'outport') useOut(v);
+  else if (messagename === 'inport') useIn(v);
+  else if (messagename === 'outok') { outOk = a[0] | 0; show(); }
+  else if (messagename === 'inok') { inOk = a[0] | 0; show(); }
 }
 
-function arm(how) {
-  pending = [group, pattern, how]; t0 = new Date().getTime();
-  timer.cancel(); timer.schedule(1500);
-  status('asking ' + name(group, pattern) + ' (' + how + ') …');
-}
 function send() {
-  arm('sxformat');
-  outlet(3, pattern);   // cold inlet first
-  outlet(0, group);     // hot inlet: sxformat sends the message
-}
-function sendraw() {
-  arm('raw');
+  pending = [group, pattern]; t0 = new Date().getTime();
+  timer.cancel(); timer.schedule(1500);
+  last = 'asking ' + name(group, pattern) + ' …'; show();
   var m = [240, 0, 32, 50, 0, 1, 10, 119, group, pattern, 247];
-  for (var i = 0; i < m.length; i++) outlet(1, m[i]);
+  for (var i = 0; i < m.length; i++) outlet(0, m[i]);
 }
 
-// bytes from [sysexin]
+// bytes from imp.sysexin
 function msg_int(b) {
   if (b === 240) { buf = [240]; return; }
   if (!buf) return;
@@ -62,9 +64,8 @@ function reply(d) {
   var ms = pending ? (new Date().getTime() - t0) : -1;
   post('td3probe reply #' + got + ' (' + d.length + ' bytes): ' + hex(d) + '\n');
   var isTd3 = d.length > 10 && d[1] === 0 && d[2] === 32 && d[3] === 50 && d[6] === 10;
-  if (!isTd3) { status('SysEx in (' + d.length + ' bytes), not from a TD-3: ' + hex(d.slice(0, 12))); return; }
-  if (d[7] !== 120 || d.length < 122) { status('TD-3 SysEx cmd ' + d[7] + ', ' + d.length + ' bytes: ' + hex(d.slice(0, 12))); return; }
-  var how = pending ? pending[2] : 'unasked';
+  if (!isTd3) { last = 'SysEx in (' + d.length + ' bytes), not from a TD-3: ' + hex(d.slice(0, 12)); show(); return; }
+  if (d[7] !== 120 || d.length < 122) { last = 'TD-3 SysEx cmd ' + d[7] + ', ' + d.length + ' bytes: ' + hex(d.slice(0, 12)); show(); return; }
   pending = null; timer.cancel();
   var o = 12, L = nib2(d, o + 98) || 16, trip = nib2(d, o + 96), tie = bits16(d, o + 102), rest = bits16(d, o + 106);
   var out = [], k = 0;
@@ -74,5 +75,6 @@ function reply(d) {
     var n = (nib2(d, o + k * 2) & 127) + 12; k++;
     out.push(NOTE[n % 12] + (Math.floor(n / 12) - 1));
   }
-  status('OK ' + name(d[8], d[9]) + ' via ' + how + (ms >= 0 ? ' in ' + ms + ' ms' : '') + ' · ' + L + ' steps' + (trip ? ' (triplet)' : '') + ' · ' + out.join(' '));
+  last = 'OK ' + name(d[8], d[9]) + (ms >= 0 ? ' in ' + ms + ' ms' : '') + ' · ' + L + ' steps' + (trip ? ' (triplet)' : '') + ' · ' + out.join(' ');
+  show();
 }

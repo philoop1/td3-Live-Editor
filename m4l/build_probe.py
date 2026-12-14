@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 TEMPLATE = Path(r"C:\ProgramData\Ableton\Live 12 Suite\Resources\Misc\Max Devices\Max MIDI Effect.amxd")
 DEST = Path(r"E:\2014 Ableton\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\TD-3 Live Pattern")
 NAME = "TD-3 Probe"
+IMP = Path(r"E:\2014 Ableton\Max\impmidi")
 
 
 def read_amxd(p):
@@ -48,37 +49,51 @@ def wire(a, ao, b, bi):
 
 
 # ---- visible part (the device shows y < 169) ----
-box("title", "comment", [8, 4, 260, 18], show=True, text="TD-3 Probe – SysEx through Live", numinlets=1, numoutlets=0)
-box("cg", "comment", [8, 28, 60, 18], show=True, text="group 0-3", numinlets=1, numoutlets=0)
-box("ng", "number", [62, 28, 40, 20], show=True, minimum=0, maximum=3, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
-box("cp", "comment", [110, 28, 70, 18], show=True, text="pattern 0-15", numinlets=1, numoutlets=0)
-box("np", "number", [178, 28, 40, 20], show=True, minimum=0, maximum=15, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
-box("bs", "message", [230, 28, 40, 20], show=True, text="send", numinlets=2, numoutlets=1, outlettype=[""])
-box("br", "message", [276, 28, 56, 20], show=True, text="sendraw", numinlets=2, numoutlets=1, outlettype=[""])
-box("st", "textedit", [8, 54, 560, 108], show=True, text="loading …", readonly=1, lines=0, wordwrap=1,
+box("title", "comment", [8, 4, 360, 18], show=True, text="TD-3 Probe – SysEx straight to the port (imp.midi)", numinlets=1, numoutlets=0)
+box("co", "comment", [8, 26, 30, 18], show=True, text="out", numinlets=1, numoutlets=0)
+box("om", "umenu", [36, 26, 200, 20], show=True, numinlets=1, numoutlets=3, outlettype=["int", "", ""], items=[], parameter_enable=0)
+box("ci", "comment", [248, 26, 20, 18], show=True, text="in", numinlets=1, numoutlets=0)
+box("im", "umenu", [268, 26, 200, 20], show=True, numinlets=1, numoutlets=3, outlettype=["int", "", ""], items=[], parameter_enable=0)
+box("cg", "comment", [8, 52, 60, 18], show=True, text="group 0-3", numinlets=1, numoutlets=0)
+box("ng", "number", [62, 52, 40, 20], show=True, minimum=0, maximum=3, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
+box("cp", "comment", [110, 52, 70, 18], show=True, text="pattern 0-15", numinlets=1, numoutlets=0)
+box("np", "number", [178, 52, 40, 20], show=True, minimum=0, maximum=15, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
+box("bs", "message", [230, 52, 40, 20], show=True, text="send", numinlets=2, numoutlets=1, outlettype=[""])
+box("st", "textedit", [8, 78, 560, 86], show=True, text="loading …", readonly=1, lines=0, wordwrap=1,
     numinlets=1, numoutlets=4, outlettype=["", "int", "", ""], fontsize=11.0)
 box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 
 # ---- plumbing (below the device's visible area) ----
 obj("min", "midiin", [8, 210, 40, 20], 1, 1, ["int"])
-obj("mout", "midiout", [8, 250, 47, 20], 1, 0)                      # notes pass straight through
+obj("mout", "midiout", [8, 250, 47, 20], 1, 0)                      # Live's own MIDI passes straight through
+obj("lb", "loadbang", [400, 200, 60, 20], 1, 1, ["bang"])
+obj("tb", "t b b", [400, 225, 40, 20], 1, 2, ["bang", "bang"])
+box("mc", "message", [450, 250, 70, 20], text="controllers", numinlets=2, numoutlets=1, outlettype=[""])
+obj("infoO", "imp.midiinfo", [400, 280, 80, 20], 1, 2)
+obj("infoI", "imp.midiinfo", [490, 280, 80, 20], 1, 2)
+obj("po", "prepend outport", [300, 210, 90, 20], 1, 1)
+obj("pi", "prepend inport", [300, 235, 85, 20], 1, 1)
 obj("pg", "prepend group", [62, 210, 80, 20], 1, 1)
 obj("pp", "prepend pattern", [150, 210, 90, 20], 1, 1)
-obj("sx", "sysexin", [250, 210, 47, 20], 1, 1, ["int"])
-obj("js", "js td3probe.js", [62, 250, 240, 20], 1, 4)
-obj("fmt", "sxformat 240 0 32 50 0 1 10 119 / is $i1 / is $i2 / 247", [62, 300, 300, 20], 2, 1, ["int"])
-obj("out1", "midiout", [62, 330, 47, 20], 1, 0)                     # SysEx via sxformat
-obj("out2", "midiout", [180, 330, 47, 20], 1, 0)                    # raw bytes
-obj("set", "prepend set", [300, 300, 70, 20], 1, 1)
+obj("js", "js td3probe.js", [62, 270, 240, 20], 1, 3)
+obj("io", "imp.midiout", [62, 310, 70, 20], 1, 1, ["int"])
+obj("ii", "imp.sysexin", [180, 310, 70, 20], 1, 2, ["int", "int"])
+obj("ook", "prepend outok", [62, 340, 80, 20], 1, 1)
+obj("iok", "prepend inok", [180, 340, 75, 20], 1, 1)
+obj("set", "prepend set", [300, 310, 70, 20], 1, 1)
 
 wire("min", 0, "mout", 0)
+wire("lb", 0, "tb", 0); wire("tb", 1, "infoO", 0); wire("tb", 0, "mc", 0); wire("mc", 0, "infoI", 0)
+wire("infoO", 0, "om", 0); wire("infoI", 0, "im", 0)
+wire("om", 1, "po", 0); wire("im", 1, "pi", 0)
+wire("po", 0, "js", 0); wire("pi", 0, "js", 0)
 wire("ng", 0, "pg", 0); wire("np", 0, "pp", 0)
 wire("pg", 0, "js", 0); wire("pp", 0, "js", 0)
-wire("bs", 0, "js", 0); wire("br", 0, "js", 0)
-wire("sx", 0, "js", 0)
-wire("js", 0, "fmt", 0); wire("js", 3, "fmt", 1)
-wire("fmt", 0, "out1", 0)
-wire("js", 1, "out2", 0)
+wire("bs", 0, "js", 0)
+wire("js", 0, "io", 0); wire("js", 1, "ii", 0)
+wire("ii", 0, "js", 0)
+wire("io", 0, "ook", 0); wire("ii", 1, "iok", 0)
+wire("ook", 0, "js", 0); wire("iok", 0, "js", 0)
 wire("js", 2, "set", 0); wire("set", 0, "st", 0)
 
 head, patch = read_amxd(TEMPLATE)
@@ -101,4 +116,7 @@ if "--no-copy" not in sys.argv:
     DEST.mkdir(parents=True, exist_ok=True)
     shutil.copy2(out, DEST / out.name)
     shutil.copy2(HERE / "td3probe.js", DEST / "td3probe.js")
+    # imp.midi externals (CC BY-SA 4.0, David Butler / The Impersonal Stereo) next to the device
+    for x in ("imp.midiout", "imp.sysexin", "imp.midiinfo"):
+        shutil.copy2(IMP / f"{x}.mxe64", DEST / f"{x}.mxe64")
     print("copied to", DEST)
