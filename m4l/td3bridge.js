@@ -8,12 +8,14 @@
 autowatch = 1;
 var self = this;
 inlets = 1;
-outlets = 3;   // 0: bytes -> midiout · 1: -> jweb (url, rx ...) · 2: status text
+outlets = 4;   // 0: bytes -> midiout · 1: -> jweb (url, rx, setlen) · 2: status text · 3: CC number box
 
 var nOut = 0, nIn = 0, ready = false, sx = null, mi = null, miLen = 0;
 // optional: MIDI clock for the page from Live's transport ([metro 20 ticks] = 24 per quarter),
 // for when Live clocks the TD-3. Off: the page makes its clock from the TD-3's notes.
 var liveClock = 0, running = false, lastTick = 0;
+// length 12 / 16 by a CC on this track's input (the Groove Master: CC 85, 127 = triplet, 0 = 16ths)
+var lenCC = 85, learning = false, tripFlag = 0, tin = null, lastLen = 0;
 var stopCheck = new Task(function () {
   if (running && new Date().getTime() - lastTick > 250) { running = false; outlet(1, ['rx', 252]); show(); }
 }, this);
@@ -23,6 +25,7 @@ function status(s) { outlet(2, String(s).split(' ')); }
 function show() {
   status((ready ? 'editor ready' : 'editor not open') + ' · sent ' + nOut + ' · received ' + nIn +
     ' · clock: ' + (liveClock ? 'Live (' + (running ? 'running' : 'stopped') + ')' : 'from the TD-3 notes') +
+    ' · CC ' + lenCC + (lastLen ? ' -> ' + lastLen + ' steps' : '') +
     (nIn ? '' : ' (no reply yet? put "TD-3 Live Pattern In" on a track with MIDI From TD-3)'));
 }
 
@@ -42,6 +45,10 @@ function anything() {
   else if (messagename === 'midi') out(a);
   else if (messagename === 'liveclock') { liveClock = a[0] ? 1 : 0; if (!liveClock && running) { running = false; outlet(1, ['rx', 252]); } show(); }
   else if (messagename === 'tick') tick();
+  else if (messagename === 'tin') { for (var k = 0; k < a.length; k++) trackByte(a[k] | 0); }
+  else if (messagename === 'learn') { learning = true; status('learn: move the control that should switch 12 / 16 …'); }
+  else if (messagename === 'ccnum') { lenCC = Math.max(0, Math.min(127, a[0] | 0)); }
+  else if (messagename === 'tripflag') { tripFlag = a[0] ? 1 : 0; }
   else if (messagename === 'mi') { for (var i = 0; i < a.length; i++) midiByte(a[i] | 0); }
   else if (messagename === 'sx') { for (var j = 0; j < a.length; j++) sysexByte(a[j] | 0); }
 }
@@ -50,6 +57,22 @@ function tick() {
   lastTick = new Date().getTime();
   if (!running) { running = true; outlet(1, ['rx', 250]); show(); }
   outlet(1, ['rx', 248]);
+}
+// CCs on the track input: [status, number, value]
+function trackByte(v) {
+  if (v >= 248) return;
+  if (v >= 128) { tin = (v & 0xF0) === 0xB0 ? [v] : null; return; }
+  if (!tin) return;
+  tin.push(v);
+  if (tin.length === 3) { cc(tin[1], tin[2]); tin = [tin[0]]; }
+}
+function cc(num, val) {
+  if (learning) { learning = false; lenCC = num; outlet(3, 'set', num); show(); }
+  if (num !== lenCC) return;
+  var len = val >= 64 ? 12 : 16;
+  lastLen = len;
+  outlet(1, ['setlen', len, tripFlag]);
+  show();
 }
 function reload() { ready = false; load(); show(); }
 

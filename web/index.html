@@ -1052,6 +1052,33 @@ async function writeTarget(ask) {
   $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
 }
 $('writeBtn').onclick = () => writeTarget(true);
+// Length 12 / 16 from outside (Max for Live: a CC from the Groove Master, see m4l/).
+// Rewrites only the length bytes (110–111) of the running slot – fetched fresh, everything
+// else stays, so steps 13–16 come back with 16. trip: also set the triplet flag (108–109).
+// The TD-3 takes it on its next pass through the slot.
+let lenJob = Promise.resolve();
+window.td3SetLength = (len, trip) => { lenJob = lenJob.then(() => setLength(len, trip)).catch(() => {}); };
+async function setLength(len, trip) {
+  const tag = `length ${len}${trip ? ' + triplet flag' : ''}: `;
+  if (SG.follower) { $('sysState').textContent = tag + 'not while a song runs'; return; }
+  for (let i = 0; i < 10 && S.scanning; i++) await new Promise(r => setTimeout(r, 500));
+  const t = S.target;
+  if (!t) { $('sysState').textContent = tag + 'the running slot is not known yet (↓ Take)'; return; }
+  let d;
+  try { d = Array.from(await fetchSlot(t.g, t.p)); }
+  catch (e) { $('sysState').textContent = tag + e.message; return; }
+  const was = ((d[110] & 15) << 4) | (d[111] & 15);
+  const tripWas = ((d[108] & 15) << 4) | (d[109] & 15);
+  d[110] = len >> 4; d[111] = len & 15;
+  if (trip) { d[108] = 0; d[109] = len === 12 ? 1 : 0; }
+  const tripNow = ((d[108] & 15) << 4) | (d[109] & 15);
+  if (was === len && tripWas === tripNow) { $('sysState').textContent = tag + slotName(t.g, t.p) + ' has it already'; return; }
+  S.output.send(Uint8Array.from(d)); cachePut(d);
+  t.backup = d.slice();
+  if (!S.chain) { S.edit.length = len; $('editLen').value = len; setRef(S.edit); }
+  S.writeGraceUntil = Date.now() + 6000;   // Auto: the TD-3 plays the new length from its next loop
+  $('sysState').textContent = tag + slotName(t.g, t.p) + ' written ' + new Date().toLocaleTimeString();
+}
 $('backupSw').checked = load('td3.backup') !== false;
 $('backupSw').onchange = () => save('td3.backup', $('backupSw').checked);
 let autoTimer = null;

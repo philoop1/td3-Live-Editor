@@ -18,6 +18,13 @@ gap between note-ons is one step), which fits a TD-3 run by its Trigger In. Tick
 Live" when Live clocks the TD-3 (Sync on for its output): the device then sends the page Start,
 24 clocks per quarter and Stop from Live's transport.
 
+Length 12 / 16 by CC: a CC on the main device's track input (default CC 85, any channel;
+"learn" takes the next CC) switches the running slot (the one found by Take / Auto): value >= 64
+-> 12 steps, < 64 -> 16 steps. Only the length bytes are rewritten (fresh fetch, steps 13-16
+stay); "+ triplet flag" also sets/clears the triplet flag (for a TD-3 on MIDI clock). Not while a
+song runs. The Groove Lines device sends CC 85 on channel 1 (127 = triplet, 0 = sixteenths):
+set the TD-3 Live Pattern track to MIDI From = the Groove Lines track, Post FX.
+
 Not there yet: song changes on Live's bars.
 
 `build_probe.py` / `td3probe.js`: the feasibility probe (one SysEx request through Live).

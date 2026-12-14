@@ -22,6 +22,8 @@
     window.max.bindInlet('rx', function () {   // one MIDI message: rx b0 b1 ...
       if (input.onmidimessage) input.onmidimessage({ data: Uint8Array.from(arguments), timeStamp: performance.now() });
     });
+    // length 12 / 16 from the device (CC from the Groove Master): setlen <12|16> <triplet flag 0|1>
+    window.max.bindInlet('setlen', function (len, trip) { if (window.td3SetLength) window.td3SetLength(len | 0, !!trip); });
     flush();
     window.max.outlet('ready');
   }

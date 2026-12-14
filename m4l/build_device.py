@@ -79,14 +79,23 @@ m.msg("bopen", "open editor", [8, 28, 80, 22], show=True)
 m.msg("breload", "reload", [96, 28, 50, 22], show=True)
 m.box("tg", "toggle", [160, 30, 18, 18], show=True, numinlets=1, numoutlets=1, outlettype=["int"], parameter_enable=0)
 m.box("ctg", "comment", [180, 30, 230, 18], show=True, text="clock from Live (Live clocks the TD-3)", numinlets=1, numoutlets=0)
-m.box("st", "textedit", [8, 56, 400, 106], show=True, text="loading …", readonly=1, lines=0, wordwrap=1,
+m.box("clen", "comment", [8, 56, 58, 18], show=True, text="length CC", numinlets=1, numoutlets=0)
+m.box("ncc", "number", [64, 56, 40, 20], show=True, minimum=0, maximum=127, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
+m.msg("blearn", "learn", [110, 56, 44, 22], show=True)
+m.box("ttr", "toggle", [160, 58, 18, 18], show=True, numinlets=1, numoutlets=1, outlettype=["int"], parameter_enable=0)
+m.box("cttr", "comment", [180, 58, 230, 18], show=True, text="+ triplet flag (when MIDI clock drives the TD-3)", numinlets=1, numoutlets=0)
+m.box("st", "textedit", [8, 84, 400, 78], show=True, text="loading …", readonly=1, lines=0, wordwrap=1,
       numinlets=1, numoutlets=4, outlettype=["", "int", "", ""], fontsize=11.0)
 m.box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 
 m.obj("min", "midiin", [8, 210, 40, 20], 1, 1, ["int"])
 m.obj("mpass", "midiout", [8, 240, 47, 20], 1, 0)                    # the track's own MIDI passes on
 m.obj("ltd", "live.thisdevice", [200, 200, 90, 20], 1, 3, ["bang", "int", "int"])
-m.obj("js", "js td3bridge.js", [100, 280, 200, 20], 1, 3, varname="td3b")
+m.obj("js", "js td3bridge.js", [100, 280, 200, 20], 1, 4, varname="td3b")
+m.obj("ptin", "prepend tin", [60, 210, 70, 20], 1, 1)
+m.obj("pcc", "prepend ccnum", [480, 380, 90, 20], 1, 1)
+m.obj("ptf", "prepend tripflag", [480, 410, 95, 20], 1, 1)
+m.obj("lm", "loadmess 85", [480, 350, 75, 20], 1, 1)
 m.obj("mo", "midiout", [100, 330, 47, 20], 1, 0, varname="mo")      # also gets the [sxformat]s
 m.obj("pc", "pcontrol", [8, 280, 60, 20], 1, 1)
 # the editor window: [p editor] holds the [jweb]
@@ -116,6 +125,11 @@ m.wire("rmi", 0, "pmi", 0); m.wire("pmi", 0, "js", 0)
 m.wire("rsx", 0, "psx", 0); m.wire("psx", 0, "js", 0)
 m.wire("js", 2, "set", 0); m.wire("set", 0, "st", 0)
 m.wire("tg", 0, "plc", 0); m.wire("plc", 0, "js", 0)
+m.wire("min", 0, "ptin", 0); m.wire("ptin", 0, "js", 0)        # the track input: CC for 12 / 16
+m.wire("blearn", 0, "js", 0)
+m.wire("lm", 0, "ncc", 0); m.wire("ncc", 0, "pcc", 0); m.wire("pcc", 0, "js", 0)
+m.wire("js", 3, "ncc", 0)                                       # learned number, shown without output
+m.wire("ttr", 0, "ptf", 0); m.wire("ptf", 0, "js", 0)
 m.wire("met", 0, "mtick", 0); m.wire("mtick", 0, "js", 0)
 
 # ---------------- in device ----------------
