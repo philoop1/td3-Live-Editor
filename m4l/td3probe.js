@@ -31,6 +31,7 @@ function useOut(n) {
   outObj = self.patcher.newdefault(62, 310, 'imp.midiout', n);
   self.patcher.connect(self.box, 0, outObj, 0);
   self.patcher.connect(outObj, 0, self.patcher.getnamed('ook'), 0);
+  outObj.message('port', n);   // select by message (as in imp's help); its status outlet says if it opened
   show();
 }
 function useIn(n) {
@@ -40,6 +41,7 @@ function useIn(n) {
   inObj = self.patcher.newdefault(180, 310, 'imp.sysexin', n);
   self.patcher.connect(inObj, 0, self.box, 0);
   self.patcher.connect(inObj, 1, self.patcher.getnamed('iok'), 0);
+  inObj.message('port', n);
   show();
 }
 function notifydeleted() {   // device removed: close the ports
@@ -60,6 +62,8 @@ function anything() {
 
 function send() {
   if (!outObj) { last = 'pick the out port first'; show(); return; }
+  // never send to a port that did not open: imp (RtMidi) can take the host down then
+  if (outOk !== 1) { last = 'not sent: out port "' + outPort + '" is not open'; show(); return; }
   pending = [group, pattern]; t0 = new Date().getTime();
   timer.cancel(); timer.schedule(1500);
   last = 'asking ' + name(group, pattern) + ' …'; show();
