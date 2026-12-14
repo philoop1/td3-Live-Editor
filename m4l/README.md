@@ -12,8 +12,13 @@ Live passes SysEx in only on another track than it goes out, hence two devices.
 `web/maxmidi.js` gives the page a Web MIDI stand-in (port "TD-3 (Live)") when it is opened with
 `?max`, so the web app runs unchanged. Chrome must not have the TD-3 open at the same time.
 
-Not there yet: clock from Live / MIDI clock to the page (Live keeps clock away from devices; use
-Trigger (notes) for the Song, or let Live send clock to the TD-3), song changes on Live's bars.
+Clock: Live keeps MIDI clock away from devices, so the TD-3's clock never reaches the page.
+By default the page makes its clock from the TD-3's notes (NoteClock in td3core.js: the shortest
+gap between note-ons is one step), which fits a TD-3 run by its Trigger In. Tick "clock from
+Live" when Live clocks the TD-3 (Sync on for its output): the device then sends the page Start,
+24 clocks per quarter and Stop from Live's transport.
+
+Not there yet: song changes on Live's bars.
 
 `build_probe.py` / `td3probe.js`: the feasibility probe (one SysEx request through Live).
 Do not use the imp.midi externals: sending SysEx through imp.midiout took Live down.

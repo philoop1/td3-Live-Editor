@@ -907,8 +907,53 @@
     }
   }
 
+  // A clock made from the notes, for when the TD-3's MIDI clock does not arrive (in Live,
+  // which keeps clock away from devices). The TD-3 plays each note-on on a step start, so the
+  // step time is the shortest gap between note-ons; ties and rests are whole multiples of it.
+  // Feeds a Capture: Continue, then 6 clocks per step and the notes in between. Re-anchored
+  // at every note-on, so tempo drift does not add up.
+  class NoteClock {
+    constructor(feed) { this.feedFn = feed; this.reset(); }
+    reset() { this.P = 0; this.buf = []; this.anchor = null; this.fed = 0; this.started = false; this.lastT = -Infinity; }
+    note(data, t) {
+      const type = data[0] & 0xF0;
+      if (type !== 0x90 && type !== 0x80) return;
+      this.lastT = t;
+      if (this.started) { this._ev(data, t); return; }
+      this.buf.push([data, t]);
+      const ons = [];
+      for (const [d, tt] of this.buf) if (isOn(d) && (!ons.length || tt - ons[ons.length - 1] > 15)) ons.push(tt);
+      if (ons.length < 5) return;
+      let P = Infinity;
+      for (let i = 1; i < ons.length; i++) P = Math.min(P, ons[i] - ons[i - 1]);
+      this.P = P; this.started = true;
+      const buf = this.buf; this.buf = [];
+      let i0 = buf.findIndex(([d]) => isOn(d));
+      this.anchor = buf[i0][1]; this.fed = 0;
+      this.feedFn([0xFB]); this.feedFn([0xF8]);
+      for (let i = i0; i < buf.length; i++) this._ev(buf[i][0], buf[i][1]);
+    }
+    _tick(n) { while (this.fed < n) { this.feedFn([0xF8]); this.fed++; } }
+    _ev(d, t) {
+      const dt = t - this.anchor, tps = TICKS_PER_STEP;
+      if (isOn(d)) {
+        const k = Math.round(dt / this.P);
+        if (k >= 1) {
+          if (k <= 4) this.P += 0.25 * (dt / k - this.P);   // follow slow tempo changes
+          this._tick(k * tps);                            // the last one is the new step's first clock
+          this.anchor = t; this.fed = 0;
+        }
+        this.feedFn(d);
+      } else {
+        this._tick(Math.max(0, Math.floor(dt / this.P * tps)));
+        this.feedFn(d);
+      }
+    }
+  }
+  function isOn(d) { return (d[0] & 0xF0) === 0x90 && d[2] > 0; }
+
   const api = {
-    SongFollower, stepTicks,
+    SongFollower, stepTicks, NoteClock,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,

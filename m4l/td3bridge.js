@@ -11,10 +11,18 @@ inlets = 1;
 outlets = 3;   // 0: bytes -> midiout · 1: -> jweb (url, rx ...) · 2: status text
 
 var nOut = 0, nIn = 0, ready = false, sx = null, mi = null, miLen = 0;
+// optional: MIDI clock for the page from Live's transport ([metro 20 ticks] = 24 per quarter),
+// for when Live clocks the TD-3. Off: the page makes its clock from the TD-3's notes.
+var liveClock = 0, running = false, lastTick = 0;
+var stopCheck = new Task(function () {
+  if (running && new Date().getTime() - lastTick > 250) { running = false; outlet(1, ['rx', 252]); show(); }
+}, this);
+stopCheck.interval = 100; stopCheck.repeat();
 
 function status(s) { outlet(2, String(s).split(' ')); }
 function show() {
   status((ready ? 'editor ready' : 'editor not open') + ' · sent ' + nOut + ' · received ' + nIn +
+    ' · clock: ' + (liveClock ? 'Live (' + (running ? 'running' : 'stopped') + ')' : 'from the TD-3 notes') +
     (nIn ? '' : ' (no reply yet? put "TD-3 Live Pattern In" on a track with MIDI From TD-3)'));
 }
 
@@ -32,8 +40,16 @@ function anything() {
   var a = arrayfromargs(arguments);
   if (messagename === 'ready') { ready = true; show(); }
   else if (messagename === 'midi') out(a);
+  else if (messagename === 'liveclock') { liveClock = a[0] ? 1 : 0; if (!liveClock && running) { running = false; outlet(1, ['rx', 252]); } show(); }
+  else if (messagename === 'tick') tick();
   else if (messagename === 'mi') { for (var i = 0; i < a.length; i++) midiByte(a[i] | 0); }
   else if (messagename === 'sx') { for (var j = 0; j < a.length; j++) sysexByte(a[j] | 0); }
+}
+function tick() {
+  if (!liveClock) return;
+  lastTick = new Date().getTime();
+  if (!running) { running = true; outlet(1, ['rx', 250]); show(); }
+  outlet(1, ['rx', 248]);
 }
 function reload() { ready = false; load(); show(); }
 

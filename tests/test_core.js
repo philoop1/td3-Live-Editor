@@ -53,7 +53,43 @@ function capture(p, loops, opts) {
   return { got, info, c };
 }
 
+// Notes only (no clock), with times in ms and some jitter, through a NoteClock into a Capture.
+function captureNotesOnly(p, loops, msStep, opts) {
+  opts = opts || {};
+  let got = null, info = null, seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const c = new TD3.Capture({ onPattern: (x, i) => { got = x; info = i; } });
+  const nc = new TD3.NoteClock(m => c.feed(m));
+  const tick = msStep / TD3.TICKS_PER_STEP;
+  // walk the simulated stream, count its clocks for the time, pass on only the notes
+  let k = 0, skip = (opts.startStep || 0) * TD3.TICKS_PER_STEP;
+  for (const m of simulate(p, loops, { noStart: true })) {
+    if (m[0] === 0xF8) { k++; continue; }
+    if (k < skip) continue;
+    const drift = opts.tempoDrift ? 1 + opts.tempoDrift * k / 1000 : 1;
+    nc.note(m, k * tick * drift + rnd() * (opts.jitter || 0));
+  }
+  return { got, info };
+}
+
 function show(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
+
+test('notes only (Live, trigger): NoteClock rebuilds the pattern', () => {
+  const p = pat(16, ['C2', '.', 'C3A', '.', 'D#2', 'D#2', '.', 'G2A', 'C2', '-', 'A#2', '.', 'C2S', 'F2', '.', 'G2']);
+  for (const [ms, jit, start] of [[125, 3, 0], [100, 4, 5], [150, 2, 11]]) {
+    const { got, info } = captureNotesOnly(p, 4, ms, { jitter: jit, startStep: start });
+    assert.ok(info && info.confirmed, 'not confirmed at ' + ms + ' ms');
+    assert.strictEqual(info.length, 16);
+    assert.strictEqual(TD3.matchRotated(got, p).score, 1, ms + ' ms: ' + show(got));
+  }
+});
+
+test('notes only: leading rests and a slow tempo drift', () => {
+  const p = pat(16, ['.', '.', 'C2', 'C3', '-', '.', 'D#2A', '.', '.', '.', 'G2', 'G2', '.', '.', 'C2S', 'C3']);
+  const { got, info } = captureNotesOnly(p, 5, 120, { jitter: 3, tempoDrift: 0.05 });
+  assert.ok(info && info.confirmed);
+  assert.strictEqual(TD3.matchRotated(got, p).score, 1, show(got));
+});
 
 test('plain 16-step pattern with rests and accents', () => {
   const p = pat(16, ['C2', '.', 'C3A', '.', 'D#2', 'D#2', '.', 'G2A', 'C2', '.', 'A#2', '.', 'C2', 'F2', '.', 'G2']);

@@ -900,10 +900,17 @@ function onMidi(e) {
   if (d[0] === 0xF8) clockCount++;
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
-  if (d[0] === 0xF8) S.lastClockT = e.timeStamp;
+  if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
   if (SG.follower) SG.follower.feed(d, e.timeStamp);
-  cap.feed(d);
+  // no MIDI clock (Live keeps it from devices): the clock is made from the notes
+  if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) { if ((d[0] & 0xE0) === 0x80) noteClock.note(d, e.timeStamp); else cap.feed(d); }
+  else cap.feed(d);
 }
+const noteClock = new TD3.NoteClock(m => cap.feed(m));
+// notes stopped for 2 s: the TD-3 stopped
+setInterval(() => {
+  if (noteClock.started && performance.now() - noteClock.lastT > 2000) { noteClock.reset(); cap.feed([0xFC]); }
+}, 500);
 for (let c = 0; c < 16; c++) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $('chSel').appendChild(o); }
 $('chSel').onchange = () => { S.channel = Number($('chSel').value); };
 $('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
