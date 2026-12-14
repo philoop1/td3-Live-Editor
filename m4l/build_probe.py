@@ -40,8 +40,8 @@ def box(id, maxclass, rect, show=False, **kw):
     boxes.append({"box": b})
 
 
-def obj(id, text, rect, ins, outs, types=None):
-    box(id, "newobj", rect, text=text, numinlets=ins, numoutlets=outs, outlettype=types or [""] * outs)
+def obj(id, text, rect, ins, outs, types=None, **kw):
+    box(id, "newobj", rect, text=text, numinlets=ins, numoutlets=outs, outlettype=types or [""] * outs, **kw)
 
 
 def wire(a, ao, b, bi):
@@ -75,11 +75,11 @@ obj("po", "prepend outport", [300, 210, 90, 20], 1, 1)
 obj("pi", "prepend inport", [300, 235, 85, 20], 1, 1)
 obj("pg", "prepend group", [62, 210, 80, 20], 1, 1)
 obj("pp", "prepend pattern", [150, 210, 90, 20], 1, 1)
-obj("js", "js td3probe.js", [62, 270, 240, 20], 1, 3)
-obj("io", "imp.midiout", [62, 310, 70, 20], 1, 1, ["int"])
-obj("ii", "imp.sysexin", [180, 310, 70, 20], 1, 2, ["int", "int"])
-obj("ook", "prepend outok", [62, 340, 80, 20], 1, 1)
-obj("iok", "prepend inok", [180, 340, 75, 20], 1, 1)
+obj("js", "js td3probe.js", [62, 270, 240, 20], 1, 3, varname="td3js")
+# imp.midiout / imp.sysexin are NOT in the patch: the script creates them only once a
+# port is picked in the menus (an imp object without a port opens the first port it finds)
+obj("ook", "prepend outok", [62, 340, 80, 20], 1, 1, varname="ook")
+obj("iok", "prepend inok", [180, 340, 75, 20], 1, 1, varname="iok")
 obj("set", "prepend set", [300, 310, 70, 20], 1, 1)
 
 wire("min", 0, "mout", 0)
@@ -90,9 +90,6 @@ wire("po", 0, "js", 0); wire("pi", 0, "js", 0)
 wire("ng", 0, "pg", 0); wire("np", 0, "pp", 0)
 wire("pg", 0, "js", 0); wire("pp", 0, "js", 0)
 wire("bs", 0, "js", 0)
-wire("js", 0, "io", 0); wire("js", 1, "ii", 0)
-wire("ii", 0, "js", 0)
-wire("io", 0, "ook", 0); wire("ii", 1, "iok", 0)
 wire("ook", 0, "js", 0); wire("iok", 0, "js", 0)
 wire("js", 2, "set", 0); wire("set", 0, "st", 0)
 
@@ -118,5 +115,7 @@ if "--no-copy" not in sys.argv:
     shutil.copy2(HERE / "td3probe.js", DEST / "td3probe.js")
     # imp.midi externals (CC BY-SA 4.0, David Butler / The Impersonal Stereo) next to the device
     for x in ("imp.midiout", "imp.sysexin", "imp.midiinfo"):
-        shutil.copy2(IMP / f"{x}.mxe64", DEST / f"{x}.mxe64")
+        src, dst = IMP / f"{x}.mxe64", DEST / f"{x}.mxe64"
+        if not dst.exists() or dst.stat().st_size != src.stat().st_size:   # Live may hold it open
+            shutil.copy2(src, dst)
     print("copied to", DEST)

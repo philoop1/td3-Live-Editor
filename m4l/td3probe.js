@@ -3,29 +3,49 @@
 // (imp.midiout / imp.sysexin, by David Butler / The Impersonal Stereo), past Live:
 // on Windows the TD-3 port must be switched off in Live's MIDI preferences.
 // Asks for one pattern by SysEx and shows the reply.
+// The imp objects are created here, only when a port is picked: created without a port
+// they open the first port in the list (which Live may be using).
 autowatch = 1;
+var self = this;   // the js object (patcher, box)
 inlets = 1;
-outlets = 3;   // 0: -> imp.midiout (port name, raw bytes) · 1: -> imp.sysexin (port name) · 2: status text
+outlets = 3;   // 0: raw bytes -> imp.midiout (wired when created) · 1: unused · 2: status text
 
 var group = 0, pattern = 0;
-var outPort = '', inPort = '', outOk = -1, inOk = -1;
+var outPort = '', inPort = '', outOk = -1, inOk = -1, outObj = null, inObj = null;
 var buf = null, pending = null, t0 = 0, got = 0, last = '';
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 var timer = new Task(function () {
   if (pending) { last = 'NO REPLY after 1.5 s for ' + name(pending[0], pending[1]); pending = null; show(); }
 }, this);
-// after loading: try the port called "TD-3" (the menus can pick another one)
-var autoPort = new Task(function () { useOut('TD-3'); useIn('TD-3'); }, this);
-
-function loadbang() { last = 'ready'; show(); autoPort.schedule(400); }
+function loadbang() { last = 'pick the TD-3 in the out and in menus'; show(); }
 
 function name(g, p) { return ['I', 'II', 'III', 'IV'][g] + '/' + ((p % 8) + 1) + (p < 8 ? 'A' : 'B'); }
 function okText(v) { return v === 1 ? 'open' : v === 0 ? 'NOT open (in use by Live? switch it off in Live\'s MIDI prefs)' : '…'; }
 function show() {
   outlet(2, 'out: ' + (outPort || '–') + ' ' + okText(outOk) + '  ·  in: ' + (inPort || '–') + ' ' + okText(inOk) + '\n' + last);
 }
-function useOut(n) { outPort = n; outOk = -1; outlet(0, n); show(); }
-function useIn(n) { inPort = n; inOk = -1; outlet(1, n); show(); }
+function useOut(n) {
+  if (!n || n === outPort) return;
+  if (outObj) { self.patcher.remove(outObj); outObj = null; }
+  outPort = n; outOk = -1;
+  outObj = self.patcher.newdefault(62, 310, 'imp.midiout', n);
+  self.patcher.connect(self.box, 0, outObj, 0);
+  self.patcher.connect(outObj, 0, self.patcher.getnamed('ook'), 0);
+  show();
+}
+function useIn(n) {
+  if (!n || n === inPort) return;
+  if (inObj) { self.patcher.remove(inObj); inObj = null; }
+  inPort = n; inOk = -1;
+  inObj = self.patcher.newdefault(180, 310, 'imp.sysexin', n);
+  self.patcher.connect(inObj, 0, self.box, 0);
+  self.patcher.connect(inObj, 1, self.patcher.getnamed('iok'), 0);
+  show();
+}
+function notifydeleted() {   // device removed: close the ports
+  if (outObj) { self.patcher.remove(outObj); outObj = null; }
+  if (inObj) { self.patcher.remove(inObj); inObj = null; }
+}
 
 // messages from the patch
 function anything() {
@@ -39,6 +59,7 @@ function anything() {
 }
 
 function send() {
+  if (!outObj) { last = 'pick the out port first'; show(); return; }
   pending = [group, pattern]; t0 = new Date().getTime();
   timer.cancel(); timer.schedule(1500);
   last = 'asking ' + name(group, pattern) + ' …'; show();
