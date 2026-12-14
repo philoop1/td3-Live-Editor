@@ -1,0 +1,104 @@
+"""Build the 'TD-3 Probe' Max MIDI Effect (.amxd) from Live 12's own Max MIDI Effect template.
+
+.amxd = b'ampf' u32(4) b'mmmm' b'meta' u32(4) u32(0) b'ptch' u32(len) + patcher JSON + b'\\0'
+(read off Live's template). Writes m4l/TD-3 Probe.amxd and copies it with td3probe.js into
+the User Library folder Presets/MIDI Effects/Max MIDI Effect/TD-3 Live Pattern.
+
+    python m4l/build_probe.py
+"""
+import json, shutil, struct, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TEMPLATE = Path(r"C:\ProgramData\Ableton\Live 12 Suite\Resources\Misc\Max Devices\Max MIDI Effect.amxd")
+DEST = Path(r"E:\2014 Ableton\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\TD-3 Live Pattern")
+NAME = "TD-3 Probe"
+
+
+def read_amxd(p):
+    d = p.read_bytes()
+    assert d[:4] == b"ampf" and d[24:28] == b"ptch", "unexpected .amxd layout"
+    n = struct.unpack("<I", d[28:32])[0]
+    return d[:24], json.loads(d[32:32 + n].rstrip(b"\0").decode("utf-8"))
+
+
+def write_amxd(p, head, patch):
+    body = json.dumps(patch, indent="\t").encode("utf-8") + b"\n\0"
+    p.write_bytes(head + b"ptch" + struct.pack("<I", len(body)) + body)
+
+
+boxes, lines = [], []
+
+
+def box(id, maxclass, rect, show=False, **kw):
+    b = {"id": id, "maxclass": maxclass, "patching_rect": rect, "fontname": "Arial Bold", "fontsize": 10.0}
+    if show:   # part of the device's face (presentation mode)
+        b["presentation"] = 1
+        b["presentation_rect"] = rect
+    b.update(kw)
+    boxes.append({"box": b})
+
+
+def obj(id, text, rect, ins, outs, types=None):
+    box(id, "newobj", rect, text=text, numinlets=ins, numoutlets=outs, outlettype=types or [""] * outs)
+
+
+def wire(a, ao, b, bi):
+    lines.append({"patchline": {"source": [a, ao], "destination": [b, bi]}})
+
+
+# ---- visible part (the device shows y < 169) ----
+box("title", "comment", [8, 4, 260, 18], show=True, text="TD-3 Probe – SysEx through Live", numinlets=1, numoutlets=0)
+box("cg", "comment", [8, 28, 60, 18], show=True, text="group 0-3", numinlets=1, numoutlets=0)
+box("ng", "number", [62, 28, 40, 20], show=True, minimum=0, maximum=3, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
+box("cp", "comment", [110, 28, 70, 18], show=True, text="pattern 0-15", numinlets=1, numoutlets=0)
+box("np", "number", [178, 28, 40, 20], show=True, minimum=0, maximum=15, numinlets=1, numoutlets=2, outlettype=["", "bang"], parameter_enable=0)
+box("bs", "message", [230, 28, 40, 20], show=True, text="send", numinlets=2, numoutlets=1, outlettype=[""])
+box("br", "message", [276, 28, 56, 20], show=True, text="sendraw", numinlets=2, numoutlets=1, outlettype=[""])
+box("st", "textedit", [8, 54, 560, 108], show=True, text="loading …", readonly=1, lines=0, wordwrap=1,
+    numinlets=1, numoutlets=4, outlettype=["", "int", "", ""], fontsize=11.0)
+box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
+
+# ---- plumbing (below the device's visible area) ----
+obj("min", "midiin", [8, 210, 40, 20], 1, 1, ["int"])
+obj("mout", "midiout", [8, 250, 47, 20], 1, 0)                      # notes pass straight through
+obj("pg", "prepend group", [62, 210, 80, 20], 1, 1)
+obj("pp", "prepend pattern", [150, 210, 90, 20], 1, 1)
+obj("sx", "sysexin", [250, 210, 47, 20], 1, 1, ["int"])
+obj("js", "js td3probe.js", [62, 250, 240, 20], 1, 4)
+obj("fmt", "sxformat 240 0 32 50 0 1 10 119 / is $i1 / is $i2 / 247", [62, 300, 300, 20], 2, 1, ["int"])
+obj("out1", "midiout", [62, 330, 47, 20], 1, 0)                     # SysEx via sxformat
+obj("out2", "midiout", [180, 330, 47, 20], 1, 0)                    # raw bytes
+obj("set", "prepend set", [300, 300, 70, 20], 1, 1)
+
+wire("min", 0, "mout", 0)
+wire("ng", 0, "pg", 0); wire("np", 0, "pp", 0)
+wire("pg", 0, "js", 0); wire("pp", 0, "js", 0)
+wire("bs", 0, "js", 0); wire("br", 0, "js", 0)
+wire("sx", 0, "js", 0)
+wire("js", 0, "fmt", 0); wire("js", 3, "fmt", 1)
+wire("fmt", 0, "out1", 0)
+wire("js", 1, "out2", 0)
+wire("js", 2, "set", 0); wire("set", 0, "st", 0)
+
+head, patch = read_amxd(TEMPLATE)
+assert head[8:12] == b"mmmm", "template is not a MIDI effect"
+pt = patch["patcher"]
+pt["boxes"], pt["lines"] = boxes, lines
+pt["title"] = NAME
+pt["devicewidth"] = 580.0
+pt["rect"] = [65.0, 120.0, 640.0, 420.0]
+pt["openinpresentation"] = 1
+
+out = HERE / f"{NAME}.amxd"
+write_amxd(out, head, patch)
+# check: it reads back
+h2, p2 = read_amxd(out)
+assert h2 == head and len(p2["patcher"]["boxes"]) == len(boxes)
+print("built", out, out.stat().st_size, "bytes")
+
+if "--no-copy" not in sys.argv:
+    DEST.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(out, DEST / out.name)
+    shutil.copy2(HERE / "td3probe.js", DEST / "td3probe.js")
+    print("copied to", DEST)
