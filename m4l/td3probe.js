@@ -8,7 +8,7 @@
 autowatch = 1;
 var self = this;   // the js object (patcher, box)
 inlets = 1;
-outlets = 3;   // 0: raw bytes -> imp.midiout (wired when created) · 1: unused · 2: status text
+outlets = 5;   // 0: raw bytes -> imp.midiout (wired when created) · 1: unused · 2: status text · 3: out menu · 4: in menu
 
 var group = 0, pattern = 0;
 var outPort = '', inPort = '', outOk = -1, inOk = -1, outObj = null, inObj = null;
@@ -17,7 +17,22 @@ var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 var timer = new Task(function () {
   if (pending) { last = 'NO REPLY after 1.5 s for ' + name(pending[0], pending[1]); pending = null; show(); }
 }, this);
-function loadbang() { last = 'pick the TD-3 in the out and in menus'; show(); }
+var outList = [], inList = [];   // port names as imp.midiinfo lists them
+// shortly after loading: if exactly one port has "TD-3" in its name, take it
+var autoPick = new Task(function () {
+  var o = tdPort(outList), i = tdPort(inList), miss = [];
+  last = 'TD-3 port found, opening …';
+  if (o) { outlet(3, 'setsymbol', o); useOut(o); } else miss.push('out');
+  if (i) { outlet(4, 'setsymbol', i); useIn(i); } else miss.push('in');
+  if (miss.length) { last = 'no single TD-3 port found for ' + miss.join(' + ') + ' – pick the port in the menu'; show(); }
+}, this);
+function tdPort(list) {
+  var hit = [];
+  for (var k = 0; k < list.length; k++) if (/td-?3/i.test(list[k])) hit.push(list[k]);
+  return hit.length === 1 ? hit[0] : null;
+}
+
+function loadbang() { last = 'looking for the TD-3 …'; show(); autoPick.schedule(600); }
 
 function name(g, p) { return ['I', 'II', 'III', 'IV'][g] + '/' + ((p % 8) + 1) + (p < 8 ? 'A' : 'B'); }
 function okText(v) { return v === 1 ? 'open' : v === 0 ? 'NOT open (in use by Live? switch it off in Live\'s MIDI prefs)' : '…'; }
@@ -56,6 +71,11 @@ function anything() {
   else if (messagename === 'pattern') pattern = Math.max(0, Math.min(15, a[0] | 0));
   else if (messagename === 'outport') useOut(v);
   else if (messagename === 'inport') useIn(v);
+  else if (messagename === 'outlist' || messagename === 'inlist') {   // clear / append <name>
+    var L = messagename === 'outlist' ? outList : inList;
+    if (a[0] === 'clear') L.length = 0;
+    else if (a[0] === 'append') L.push(a.slice(1).join(' '));
+  }
   else if (messagename === 'outok') { outOk = a[0] | 0; show(); }
   else if (messagename === 'inok') { inOk = a[0] | 0; show(); }
 }
