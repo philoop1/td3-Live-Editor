@@ -1,0 +1,36 @@
+# TD-3 Live Pattern – VST3 (in Arbeit)
+
+Ein Plugin auf einer Live-Spur: die Web-App in WebView2, das Plugin besitzt den TD-3-Port.
+Plan und Meilensteine: [PLAN.md](PLAN.md). Stand: **M0** – leeres Instrument (stumm), Editor mit
+WebView2 und einer Platzhalter-Seite, Einstellungen im Projekt. Noch kein MIDI.
+
+## Bauen
+
+Voraussetzungen: Visual Studio 2022, JUCE unter `C:/Users/Philoop/Desktop/JUCE`
+(anderer Ort: `-DJUCE_DIR=...`), NuGet-Paket `Microsoft.Web.WebView2` (1.0.3485.44) unter
+`%USERPROFILE%\AppData\Local\PackageManagement\NuGet\Packages\Microsoft.Web.WebView2.1.0.3485.44`.
+CMake: das aus Visual Studio (Developer PowerShell for VS 2022).
+
+```
+cmake -S vst3 -B vst3/build -G "Visual Studio 17 2022" -A x64
+cmake --build vst3/build --config Release --parallel --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke
+```
+
+Test (lädt die .vst3 wie ein Host, öffnet den Editor, wartet auf die Seite):
+
+```
+& "vst3\build\plugin_smoke_artefacts\Release\plugin_smoke.exe" "vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3"
+```
+
+Log aller Instanzen: `%APPDATA%\TD3LivePattern\log.txt`; WebView2-Daten (localStorage):
+`%APPDATA%\TD3LivePattern\WebView2`.
+
+## Installieren
+
+`C:\Program Files\Common Files\VST3` braucht Admin. In einer PowerShell **als Administrator**:
+
+```
+Copy-Item -Recurse -Force "I:\Github\td3-pattern-vst\vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3" "C:\Program Files\Common Files\VST3\"
+```
+
+Danach in Live die Plug-ins neu scannen.

@@ -1,0 +1,159 @@
+// plugin_smoke: loads the built VST3 the way a host does and exercises it.
+// usage: plugin_smoke "path/to/TD-3 Live Pattern.vst3"
+// Checks: registered as instrument, two instances, 44.1/48/96 kHz and odd block sizes stay
+// silent and finite, MIDI in does not crash, state save/restore, editor opens and the page in
+// WebView2 loads with the JUCE bridge (seen in %APPDATA%\TD3LivePattern\log.txt).
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_events/juce_events.h>
+#include <cstdio>
+
+static int failures = 0;
+static void check(bool ok, const char* what)
+{
+    std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok) ++failures;
+}
+
+static double runBlocks(juce::AudioPluginInstance& p, double rate, int block, int blocks, bool& finite)
+{
+    p.setPlayConfigDetails(0, 2, rate, block);
+    p.prepareToPlay(rate, block);
+    juce::AudioBuffer<float> buf(2, block);
+    double peak = 0;
+    for (int b = 0; b < blocks; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b % 40 == 0) midi.addEvent(juce::MidiMessage::noteOn(1, 36 + (b / 40) % 13, (juce::uint8)100), block / 3);
+        if (b % 40 == 20) midi.addEvent(juce::MidiMessage::controllerEvent(1, 85, b % 80 < 40 ? 127 : 0), 0);
+        buf.clear();
+        p.processBlock(buf, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < block; ++i)
+            {
+                const float s = buf.getSample(ch, i);
+                if (!std::isfinite(s)) finite = false;
+                peak = std::max(peak, (double)std::abs(s));
+            }
+    }
+    p.releaseResources();
+    return peak;
+}
+
+// The VST3 host wraps the plugin's own state: XML "VST3PluginState" with the component state
+// (base64) in "IComponent"; the plugin's XML (JUCE binary, magic "VC2!") lies inside it.
+static std::unique_ptr<juce::XmlElement> pluginXml(juce::AudioPluginInstance& p)
+{
+    juce::MemoryBlock st;
+    p.getStateInformation(st);
+    const auto head = juce::AudioProcessor::getXmlFromBinary(st.getData(), (int)st.getSize());
+    if (!head) return {};
+    juce::MemoryBlock comp;
+    if (auto* c = head->getChildByName("IComponent")) comp.fromBase64Encoding(c->getAllSubText());
+    const auto* d = static_cast<const char*>(comp.getData());
+    for (size_t i = 0; i + 8 <= comp.getSize(); ++i)
+        if (d[i] == 'V' && d[i + 1] == 'C' && d[i + 2] == '2' && d[i + 3] == '!')
+            return juce::AudioProcessor::getXmlFromBinary(d + i, (int)(comp.getSize() - i));
+    return {};
+}
+
+static void setComponentState(juce::AudioPluginInstance& p, const juce::MemoryBlock& comp)
+{
+    juce::XmlElement head("VST3PluginState");
+    head.createNewChildElement("IComponent")->addTextElement(comp.toBase64Encoding());
+    juce::MemoryBlock st;
+    juce::AudioProcessor::copyXmlToBinary(head, st);
+    p.setStateInformation(st.getData(), (int)st.getSize());
+}
+
+static int intAttr(juce::AudioPluginInstance& p, const char* name)
+{
+    const auto x = pluginXml(p);
+    return x ? x->getIntAttribute(name, -1) : -1;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc < 2) { std::printf("usage: plugin_smoke <plugin.vst3>\n"); return 2; }
+    juce::ScopedJuceInitialiser_GUI gui;
+
+    juce::VST3PluginFormat format;
+    juce::OwnedArray<juce::PluginDescription> found;
+    format.findAllTypesForFile(found, juce::String(argv[1]));
+    check(found.size() == 1, "plugin found in file");
+    if (found.isEmpty()) return 1;
+    const auto& desc = *found[0];
+    std::printf("      name '%s', instrument %d, manufacturer '%s'\n", desc.name.toRawUTF8(), (int)desc.isInstrument, desc.manufacturerName.toRawUTF8());
+    check(desc.isInstrument, "registered as instrument");
+
+    juce::String err;
+    auto a = format.createInstanceFromDescription(desc, 44100.0, 512, err);
+    auto b = format.createInstanceFromDescription(desc, 48000.0, 256, err);
+    check(a != nullptr && b != nullptr, "two instances created");
+    if (!a || !b) return 1;
+    check(a->acceptsMidi(), "accepts MIDI");
+
+    bool finite = true;
+    double peak = 0;
+    peak = std::max(peak, runBlocks(*a, 44100.0, 512, 200, finite));
+    peak = std::max(peak, runBlocks(*b, 48000.0, 333, 200, finite));
+    peak = std::max(peak, runBlocks(*a, 96000.0, 1024, 100, finite));
+    peak = std::max(peak, runBlocks(*b, 48000.0, 1, 5000, finite));
+    check(finite, "no NaN/Inf");
+    check(peak == 0.0, "silent at every rate and block size");
+
+    // state: defaults, then a changed value carried from one instance to the other
+    {
+        check(intAttr(*a, "lenCC") == 85, "default length CC is 85");
+        juce::XmlElement x("TD3LivePattern");
+        x.setAttribute("version", 1);
+        x.setAttribute("lenCC", 42);
+        x.setAttribute("tripFlag", true);
+        juce::MemoryBlock st;
+        juce::AudioProcessor::copyXmlToBinary(x, st);
+        setComponentState(*a, st);
+        check(intAttr(*a, "lenCC") == 42, "state set through the host");
+        juce::MemoryBlock st2;
+        a->getStateInformation(st2);   // whole host state from a to b, as Live does
+        b->setStateInformation(st2.getData(), (int)st2.getSize());
+        check(intAttr(*b, "lenCC") == 42 && intAttr(*b, "tripFlag") == 1, "state save/restore");
+        setComponentState(*b, juce::MemoryBlock("not a state", 11));
+        check(intAttr(*b, "lenCC") == 42, "junk state ignored");
+    }
+
+    // editor + page in WebView2: the plugin logs "page loaded" and "bridge ready"
+    {
+        const auto log = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                             .getChildFile("TD3LivePattern").getChildFile("log.txt");
+        const auto before = log.getSize();
+        std::unique_ptr<juce::AudioProcessorEditor> ed(a->createEditorIfNeeded());
+        check(ed != nullptr && ed->getWidth() >= 600, "editor opens");
+        bool loaded = false, bridge = false;
+        if (ed)
+        {
+            ed->addToDesktop(0);   // WebView2 needs a real window
+            ed->setVisible(true);
+            for (int i = 0; i < 100 && !(loaded && bridge); ++i)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+                juce::FileInputStream in(log);
+                if (in.openedOk() && in.setPosition(before))
+                {
+                    const auto text = in.readEntireStreamAsString();
+                    loaded = text.contains("page loaded: https://juce.backend/");
+                    bridge = text.contains("page: bridge ready");
+                }
+            }
+            ed->setSize(1200, 650);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        }
+        check(loaded, "page loaded in WebView2");
+        check(bridge, "JUCE bridge works (event from the page)");
+        a->editorBeingDeleted(ed.get());
+        ed.reset();
+        check(intAttr(*a, "editorW") == 1200, "editor size kept in state");
+    }
+
+    a.reset(); b.reset();
+    std::printf("%s\n", failures == 0 ? "ALL OK" : "FAILURES");
+    return failures == 0 ? 0 : 1;
+}

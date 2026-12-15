@@ -1,0 +1,64 @@
+# TD-3 Live Pattern - VST3 instrument: the web app (web/) in WebView2, the plugin owns the
+# TD-3 USB MIDI port. See PLAN.md. Configure + build (Developer PowerShell for VS 2022, or the
+# cmake.exe that comes with Visual Studio):
+#   cmake -S vst3 -B vst3/build -G "Visual Studio 17 2022" -A x64 -DJUCE_DIR=C:/Users/Philoop/Desktop/JUCE
+#   cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke
+# Needs the NuGet package Microsoft.Web.WebView2 in %USERPROFILE%\AppData\Local\PackageManagement\NuGet\Packages
+# (or -DJUCE_WEBVIEW2_PACKAGE_LOCATION=...).
+cmake_minimum_required(VERSION 3.22)
+project(TD3_LIVE_PATTERN VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # no VC runtime DLL needed
+
+set(JUCE_DIR "C:/Users/Philoop/Desktop/JUCE" CACHE PATH "JUCE source folder")
+add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/juce EXCLUDE_FROM_ALL)
+
+# --- pages served to the WebView (https://juce.backend/...) ------------------
+juce_add_binary_data(td3_ui
+    NAMESPACE TD3UI
+    SOURCES ui/placeholder.html)
+
+# --- plugin -----------------------------------------------------------------
+juce_add_plugin(TD3LivePattern
+    COMPANY_NAME "philoop"
+    PLUGIN_MANUFACTURER_CODE Phlp
+    PLUGIN_CODE Td3L
+    IS_SYNTH TRUE            # Live takes no VST3 MIDI effects: an instrument (silent) at the end of a MIDI track
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    NEEDS_WEBVIEW2 TRUE      # WebView2LoaderStatic.lib: no WebView2Loader.dll next to the plugin
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Instrument
+    FORMATS VST3 Standalone
+    PRODUCT_NAME "TD-3 Live Pattern")
+
+target_sources(TD3LivePattern PRIVATE
+    src/PluginProcessor.cpp
+    src/PluginEditor.cpp
+    src/Log.cpp)
+
+target_compile_definitions(TD3LivePattern PUBLIC
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
+target_link_libraries(TD3LivePattern
+    PRIVATE
+        td3_ui
+        juce::juce_audio_utils
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+# --- host-side smoke test of the built VST3 ---------------------------------
+juce_add_console_app(plugin_smoke PRODUCT_NAME "plugin_smoke")
+target_sources(plugin_smoke PRIVATE tools/plugin_smoke.cpp)
+target_compile_definitions(plugin_smoke PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(plugin_smoke PRIVATE juce::juce_audio_processors juce::juce_gui_basics
+    PUBLIC juce::juce_recommended_config_flags)
