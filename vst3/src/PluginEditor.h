@@ -19,6 +19,7 @@ public:
 
     void toPage(const std::vector<TD3Port::Msg>& batch);   // from the TD-3
     bool canReceive() const { return web != nullptr && bridgeReady && isShowing(); }
+    void setLength(int len, bool trip);   // 'setlen' -> window.td3SetLength in the page
     void showPortStatus();
 
 private:
@@ -41,6 +42,10 @@ private:
     juce::StringArray shownPorts;
     juce::String shownPreferred { "\x01" };
     void refreshPortBox();
+    juce::Label ccLabel, ccNum;           // length 12 / 16 by CC
+    juce::TextButton learnBtn;
+    juce::ToggleButton tripBtn;
+    void refreshSettings();
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
     int nIn = 0, nOut = 0;
 

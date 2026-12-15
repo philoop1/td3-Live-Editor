@@ -109,6 +109,33 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     addAndMakeVisible(portBox);
     refreshPortBox();
 
+    // length 12 / 16 by a CC on this track (Groove Master: CC 85, 127 = 12 steps, 0 = 16)
+    ccLabel.setText("12/16 per CC", juce::dontSendNotification);
+    ccLabel.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
+    ccLabel.setFont(juce::FontOptions(13.0f));
+    addAndMakeVisible(ccLabel);
+    ccNum.setEditable(true);
+    ccNum.setJustificationType(juce::Justification::centred);
+    ccNum.setColour(juce::Label::outlineColourId, juce::Colour(0xff3a4350));
+    ccNum.setTooltip("CC-Nummer (0-127), die den laufenden Slot umschaltet: Wert >= 64 -> 12 Schritte, < 64 -> 16");
+    ccNum.onTextChange = [this] {
+        proc.lenCC = juce::jlimit(0, 127, ccNum.getText().getIntValue());
+        refreshSettings();
+    };
+    addAndMakeVisible(ccNum);
+    learnBtn.setButtonText("Learn");
+    learnBtn.setClickingTogglesState(false);
+    learnBtn.setTooltip("die naechste CC auf dieser Spur wird die Laengen-CC");
+    learnBtn.onClick = [this] { proc.learning = !proc.learning.load(); refreshSettings(); };
+    addAndMakeVisible(learnBtn);
+    tripBtn.setButtonText("+ Triolen-Flag");
+    tripBtn.setTooltip("setzt / loescht beim Umschalten auch das Triolen-Flag (fuer einen TD-3 an MIDI-Clock)");
+    tripBtn.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffaab4c0));
+    tripBtn.onClick = [this] { proc.tripFlag = tripBtn.getToggleState(); };
+    addAndMakeVisible(tripBtn);
+    proc.onSettingsChanged = [this] { refreshSettings(); };
+    refreshSettings();
+
     const auto opts = browserOptions();
     if (juce::WebBrowserComponent::areOptionsSupported(opts))
     {
@@ -128,7 +155,25 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     startTimer(200);
 }
 
-TD3Editor::~TD3Editor() = default;
+TD3Editor::~TD3Editor() { proc.onSettingsChanged = nullptr; proc.learning = false; }
+
+void TD3Editor::refreshSettings()
+{
+    ccNum.setText(juce::String(proc.lenCC.load()), juce::dontSendNotification);
+    tripBtn.setToggleState(proc.tripFlag.load(), juce::dontSendNotification);
+    const bool l = proc.learning.load();
+    learnBtn.setButtonText(l ? "CC bewegen ..." : "Learn");
+    learnBtn.setColour(juce::TextButton::buttonColourId, l ? juce::Colour(0xff7a5a1a) : juce::Colour(0xff2a313b));
+}
+
+void TD3Editor::setLength(int len, bool trip)
+{
+    if (!canReceive()) return;
+    auto* o = new juce::DynamicObject();
+    o->setProperty("len", len);
+    o->setProperty("trip", trip ? 1 : 0);
+    web->emitEventIfBrowserIsVisible("setlen", juce::var(o));
+}
 
 void TD3Editor::paint(juce::Graphics& g) { g.fillAll(bg); }
 
@@ -137,6 +182,10 @@ void TD3Editor::resized()
     auto r = getLocalBounds();
     auto bar = r.removeFromBottom(24);
     portBox.setBounds(bar.removeFromLeft(200).reduced(2, 1));
+    ccLabel.setBounds(bar.removeFromLeft(84));
+    ccNum.setBounds(bar.removeFromLeft(40).reduced(2, 2));
+    learnBtn.setBounds(bar.removeFromLeft(92).reduced(2, 1));
+    tripBtn.setBounds(bar.removeFromLeft(120));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
@@ -193,7 +242,8 @@ void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
 
 void TD3Editor::timerCallback()
 {
-    if (canReceive()) proc.deliver();
+    if (canReceive()) { proc.deliver(); proc.applyLength(); }
+    if (proc.learning.load() != (learnBtn.getButtonText() != "Learn")) refreshSettings();
     refreshPortBox();
 }
 
@@ -220,14 +270,9 @@ void TD3Editor::fromPage(const juce::var& msg)
     for (auto& v : *arr) bytes.push_back((juce::uint8)juce::jlimit(0, 255, (int)v));
     if (bytes[0] < 0x80) return;
     ++nOut;
-    const int delay = (int)msg["delay"];
-    if (delay <= 1)
-        proc.port.send(bytes.data(), (int)bytes.size());
-    else
-    {
-        // M1: message-thread timer (~10 ms jitter); M2 moves this to a sender thread with a time queue
-        juce::WeakReference<TD3Port> port(&proc.port);
-        juce::Timer::callAfterDelay(delay, [port, bytes] { if (auto* p = port.get()) p->send(bytes.data(), (int)bytes.size()); });
-    }
-    if (bytes[0] != 0xF8) showPortStatus();
+    // at its time (send(data, timestamp) in the page), through the sender thread like Live's notes
+    const double delay = juce::jlimit(0.0, 10000.0, (double)msg["delay"]);
+    const bool clock = bytes[0] == 0xF8;
+    proc.sender.push(juce::Time::getMillisecondCounterHiRes() + delay, std::move(bytes));
+    if (!clock) showPortStatus();
 }

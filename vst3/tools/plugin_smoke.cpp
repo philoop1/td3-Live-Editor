@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <thread>
 #include <atomic>
+#include <mutex>
 
 static int failures = 0;
 static void check(bool ok, const char* what)
@@ -188,6 +189,86 @@ int main(int argc, char** argv)
         check(waitPorts(*a, loopPort, *b, ""), "a port chosen twice stays with the instance that has it");
         choosePort(*b, {});
         check(waitPorts(*a, loopPort, *b, second), "back on Auto: b takes the free port again");
+
+        // Live's notes / CCs -> the TD-3 (here: a's output, the third loopMIDI port), each at its
+        // time in the block; the length CC 85 is not passed on but switches 12 / 16
+        const juce::String third = argc > 4 ? juce::String(argv[4]) : juce::String("loopMIDI Port");
+        struct Rx : juce::MidiInputCallback
+        {
+            std::mutex m;
+            std::vector<std::pair<double, juce::MidiMessage>> got;
+            void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& msg) override
+            {
+                std::lock_guard<std::mutex> l(m);
+                got.emplace_back(msg.getTimeStamp() * 1000.0, msg);
+            }
+        } rx;
+        std::unique_ptr<juce::MidiInput> rin;
+        for (auto& d : juce::MidiInput::getAvailableDevices())
+            if (d.name == third) rin = juce::MidiInput::openDevice(d.identifier, &rx);
+        check(rin != nullptr, "listening on the plugin's output");
+        if (rin)
+        {
+            rin->start();
+            const auto log = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                 .getChildFile("TD3LivePattern").getChildFile("log.txt");
+            const auto logBefore = log.getSize();
+            const double rate = 48000.0; const int block = 480;   // 10 ms blocks, called in real time
+            a->setPlayConfigDetails(0, 2, rate, block);
+            a->prepareToPlay(rate, block);
+            juce::AudioBuffer<float> buf(2, block);
+            std::vector<double> due;   // when each note-on should go out
+            const double t0 = juce::Time::getMillisecondCounterHiRes() + 20.0;
+            for (int bl = 0; bl < 120; ++bl)
+            {
+                // like a host: the message thread keeps running between the audio blocks
+                while (juce::Time::getMillisecondCounterHiRes() < t0 + bl * 10.0 - 3.0) juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
+                while (juce::Time::getMillisecondCounterHiRes() < t0 + bl * 10.0) juce::Thread::yield();
+                const double callT = juce::Time::getMillisecondCounterHiRes();
+                juce::MidiBuffer mb;
+                if (bl % 3 == 0 && bl < 108)
+                {
+                    const int off = (bl * 97) % block;
+                    mb.addEvent(juce::MidiMessage::noteOn(1, 36 + (bl / 3) % 24, (juce::uint8)100), off);
+                    mb.addEvent(juce::MidiMessage::noteOff(1, 36 + (bl / 3) % 24), juce::jmin(block - 1, off + 200));
+                    due.push_back(callT + off * 1000.0 / rate);
+                }
+                if (bl == 10) mb.addEvent(juce::MidiMessage::controllerEvent(1, 7, 99), 5);
+                if (bl == 20) mb.addEvent(juce::MidiMessage::controllerEvent(1, 85, 127), 5);
+                if (bl == 21) mb.addEvent(juce::MidiMessage::controllerEvent(1, 85, 127), 5);   // repeat: no new switch
+                if (bl == 60) mb.addEvent(juce::MidiMessage::controllerEvent(1, 85, 0), 5);
+                buf.clear();
+                a->processBlock(buf, mb);
+            }
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
+            a->releaseResources();
+            rin->stop();
+
+            std::vector<double> ons; int cc7 = 0, cc85 = 0, offs = 0;
+            {
+                std::lock_guard<std::mutex> l(rx.m);
+                for (auto& [t, m] : rx.got)
+                {
+                    if (m.isNoteOn()) ons.push_back(t);
+                    else if (m.isNoteOff()) ++offs;
+                    else if (m.isControllerOfType(7)) ++cc7;
+                    else if (m.isControllerOfType(85)) ++cc85;
+                }
+            }
+            check(ons.size() == due.size() && offs == (int)due.size(), "every note-on / note-off arrives");
+            double lo = 1e9, hi = -1e9;
+            for (size_t i = 0; i < juce::jmin(ons.size(), due.size()); ++i) { lo = juce::jmin(lo, ons[i] - due[i]); hi = juce::jmax(hi, ons[i] - due[i]); }
+            std::printf("      note-on arrival - due: %.1f .. %.1f ms (spread %.1f ms)\n", lo, hi, hi - lo);
+            check(hi - lo < 4.0, "notes keep their timing within the block (jitter < 4 ms)");
+            check(cc7 == 1, "other CCs are passed on");
+            check(cc85 == 0, "the length CC is not passed on");
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+            juce::FileInputStream in(log);
+            juce::String text;
+            if (in.openedOk() && in.setPosition(logBefore)) text = in.readEntireStreamAsString();
+            const bool to12 = text.contains("length CC 85 -> 12 steps"), to16 = text.contains("length CC 85 -> 16 steps");
+            check(to12 && to16 && text.indexOf("-> 12 steps") == text.lastIndexOf("-> 12 steps"), "CC 85: 127 -> 12 steps, 0 -> 16 steps, a repeat does nothing");
+        }
     }
 
     // editor + page in WebView2: the plugin logs "page loaded" and "bridge ready"

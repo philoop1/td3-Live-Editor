@@ -46,7 +46,8 @@ target_sources(TD3LivePattern PRIVATE
     src/PluginEditor.cpp
     src/Log.cpp
     src/TD3Port.cpp
-    src/WinMidiIn.cpp)
+    src/WinMidiIn.cpp
+    src/MidiSender.cpp)
 
 target_compile_definitions(TD3LivePattern PUBLIC
     JUCE_WEB_BROWSER=1

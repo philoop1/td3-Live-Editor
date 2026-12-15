@@ -13,6 +13,52 @@ TD3Processor::TD3Processor()
     port.onStatus = [this] {
         if (auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor())) ed->showPortStatus();
     };
+    startTimer(20);
+}
+
+void TD3Processor::prepareToPlay(double sampleRate, int) { sr = sampleRate > 0 ? sampleRate : 44100.0; }
+
+void TD3Processor::releaseResources() { allNotesOff(juce::Time::getMillisecondCounterHiRes()); }
+
+// note-offs for every note this plugin turned on and did not turn off (transport stop, plugin off)
+void TD3Processor::allNotesOff(double dueMs)
+{
+    for (int ch = 0; ch < 16; ++ch)
+    {
+        if (held[(size_t)ch].none()) continue;
+        for (int n = 0; n < 128; ++n)
+            if (held[(size_t)ch][(size_t)n])
+            {
+                const juce::uint8 off[3] = { (juce::uint8)(0x80 | ch), (juce::uint8)n, 0 };
+                sender.pushFromAudio(dueMs, off, 3);
+            }
+        held[(size_t)ch].reset();
+    }
+}
+
+void TD3Processor::timerCallback()
+{
+    if (learned.exchange(false))
+    {
+        td3::log("length CC learned: CC " + juce::String(lenCC.load()));
+        if (onSettingsChanged) onSettingsChanged();
+    }
+    if (const int len = lenRequest.exchange(0))
+    {
+        waitingLen = len;
+        td3::log("length CC " + juce::String(lenCC.load()) + " -> " + juce::String(len) + " steps"
+                 + (tripFlag ? " + triplet flag" : ""));
+    }
+    if (waitingLen) applyLength();
+}
+
+void TD3Processor::applyLength()
+{
+    if (!waitingLen) return;
+    auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor());
+    if (ed == nullptr || !ed->canReceive()) return;   // done when the page is there
+    ed->setLength(waitingLen, tripFlag.load());
+    waitingLen = 0;
 }
 
 TD3Processor::~TD3Processor()
@@ -41,10 +87,46 @@ bool TD3Processor::isBusesLayoutSupported(const BusesLayout& layouts) const
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+// Live's notes / CCs on this track -> the TD-3, each at its time in the block (the sender thread
+// sends it then; Live's audio latency stays, it can be evened out with the track delay).
 void TD3Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     buffer.clear();   // no sound: the TD-3 makes it
-    midi.clear();     // M3: notes / CCs go to the TD-3 port instead
+    const double blockStart = juce::Time::getMillisecondCounterHiRes();
+    const double msPerSample = 1000.0 / sr;
+
+    for (const auto meta : midi)
+    {
+        const auto* d = meta.data;
+        const int n = meta.numBytes;
+        if (n < 1 || n > 3 || d[0] < 0x80 || d[0] >= 0xF0) continue;   // no SysEx / system messages from the track
+        const int hi = d[0] & 0xF0, ch = d[0] & 0x0F;
+        const double due = blockStart + meta.samplePosition * msPerSample;
+
+        if (hi == 0xB0 && n == 3)
+        {
+            if (learning.exchange(false)) { lenCC = d[1]; learned = true; }
+            if (d[1] == lenCC.load())
+            {
+                // the length CC: not to the TD-3; only a change counts (>= 64 -> 12 steps, < 64 -> 16)
+                const int st = d[2] >= 64 ? 1 : 0;
+                if (st != lastLenState) { lastLenState = st; lenRequest = st ? 12 : 16; }
+                continue;
+            }
+            if (d[1] == 123) held[(size_t)ch].reset();   // all notes off from Live
+        }
+        if (hi == 0x90 && n == 3 && d[2] > 0) held[(size_t)ch].set(d[1]);
+        else if ((hi == 0x80 || hi == 0x90) && n == 3) held[(size_t)ch].reset(d[1]);
+        sender.pushFromAudio(due, d, n);
+    }
+    midi.clear();
+
+    // transport stopped: no hanging notes on the TD-3
+    bool playing = false;
+    if (auto* ph = getPlayHead())
+        if (const auto pos = ph->getPosition()) playing = pos->getIsPlaying();
+    if (wasPlaying && !playing) allNotesOff(blockStart + buffer.getNumSamples() * msPerSample);
+    wasPlaying = playing;
 }
 
 juce::AudioProcessorEditor* TD3Processor::createEditor() { return new TD3Editor(*this); }

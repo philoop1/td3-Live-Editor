@@ -18,7 +18,16 @@ wählt man den Port („Auto“ = erster freier TD-3; die Wahl steht im Live-Pro
 immer nur einer Instanz; eine Instanz auf Auto gibt einen Port frei, den eine andere ausdrücklich
 gewählt hat. Öffnen/Schließen/Prüfen des Ports läuft auf einem eigenen Thread – ein hängender
 TD-3-Treiber friert Live nicht ein.
-Noch nicht: Live-Noten an den TD-3, 12/16 per CC, Clock aus Live (M3–M4).
+**Live → TD-3 (M3):** Noten, CCs, Pitchbend usw. auf der Plugin-Spur gehen an den TD-3, jede zu
+ihrer Zeit im Block (eigener Sende-Thread, Schwankung ~2 ms; Lives Audio-Latenz bleibt – mit der
+Spur-Verzögerung ausgleichen). Transport-Stopp: Note-offs für hängende Noten. Auch die zeitversetzten
+Sendungen der App (Wiedergabe mit Clock) laufen über diesen Thread.
+**12 / 16 per CC:** unten in der Leiste „12/16 per CC“ (Vorgabe 85, „Learn“ nimmt die nächste CC
+der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt; „+ Triolen-Flag“ setzt das
+Flag mit. Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (frischer Dump, nur die
+Längen-Bytes) – bei geschlossenem Fenster wartet der Wechsel und passiert beim Öffnen (M5: auch
+ohne Fenster). Groove Lines: Plugin-Spur auf MIDI From = Groove-Lines-Spur, Post FX.
+Noch nicht: Clock aus Live (M4).
 
 **In Live:** Einstellungen → Link/Tempo/MIDI: TD-3 bei Eingang und Ausgang ganz aus (Track,
 Sync, Remote), sonst meldet das Plugin „TD-3 belegt“. Chrome mit der Web-App schließen.
