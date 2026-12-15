@@ -1,11 +1,13 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
+#include "TD3Port.h"
 
 class TD3Processor;
 
-// The web page in WebView2 plus a native status line at the bottom (it works even when the
-// page does not load, e.g. without the WebView2 runtime).
+// The web app (web/index.html?vst) in WebView2 plus a native status line at the bottom (it
+// works even when the page does not load, e.g. without the WebView2 runtime).
+// Bridge: ui/vstmidi.js (injected) <-> events 'midi' / 'ready' in, 'rx' / 'port' / 'setlen' out.
 class TD3Editor : public juce::AudioProcessorEditor
 {
 public:
@@ -15,6 +17,9 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    void toPage(const std::vector<TD3Port::Bytes>& batch);   // from the TD-3
+    void showPortStatus();
+
 private:
     struct Browser : juce::WebBrowserComponent
     {
@@ -23,9 +28,16 @@ private:
         TD3Editor& owner;
     };
 
+    juce::WebBrowserComponent::Options browserOptions();
+    void fromPage(const juce::var& msg);   // 'midi' {d, delay}
+    void pageReady(const juce::var& info);
+
     TD3Processor& proc;
     std::unique_ptr<Browser> web;
     juce::Label status;
+    bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
+    int nIn = 0, nOut = 0;
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE(TD3Editor)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TD3Editor)
 };

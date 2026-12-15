@@ -18,12 +18,41 @@ const char* mimeFor(const juce::String& name)
     return "application/octet-stream";
 }
 
-// "/" or "/index.html?vst" -> the embedded file of that name ("/" = placeholder.html in M0)
+juce::String embeddedText(const char* filename)
+{
+    for (int i = 0; i < TD3UI::namedResourceListSize; ++i)
+        if (juce::String(TD3UI::originalFilenames[i]) == filename)
+        {
+            int size = 0;
+            const char* data = TD3UI::getNamedResource(TD3UI::namedResourceList[i], size);
+            return juce::String::fromUTF8(data, size);
+        }
+    return {};
+}
+
+// "/" or "/index.html?vst" -> the file of that name: from TD3VST_WEB_DIR when set (development:
+// reload without rebuilding), else the copy of web/ embedded at build time.
 std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& url)
 {
     auto path = url.upToFirstOccurrenceOf("?", false, false).upToFirstOccurrenceOf("#", false, false);
     path = path.fromLastOccurrenceOf("/", false, false);
-    if (path.isEmpty()) path = "placeholder.html";
+    if (path.isEmpty()) path = "index.html";
+
+    juce::WebBrowserComponent::Resource r;
+    r.mimeType = mimeFor(path);
+
+    const auto devDir = juce::SystemStats::getEnvironmentVariable("TD3VST_WEB_DIR", {});
+    if (devDir.isNotEmpty())
+    {
+        const auto f = juce::File(devDir).getChildFile(path);
+        juce::MemoryBlock mb;
+        if (f.existsAsFile() && f.loadFileAsData(mb))
+        {
+            r.data.resize(mb.getSize());
+            std::memcpy(r.data.data(), mb.getData(), mb.getSize());
+            return r;
+        }
+    }
 
     for (int i = 0; i < TD3UI::namedResourceListSize; ++i)
     {
@@ -31,22 +60,22 @@ std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& 
         int size = 0;
         const char* data = TD3UI::getNamedResource(TD3UI::namedResourceList[i], size);
         if (data == nullptr) break;
-        juce::WebBrowserComponent::Resource r;
         r.data.resize((size_t)size);
         std::memcpy(r.data.data(), data, (size_t)size);
-        r.mimeType = mimeFor(path);
         return r;
     }
     if (path != "favicon.ico") td3::log("page asked for unknown resource " + url);
     return std::nullopt;
 }
+}
 
-juce::WebBrowserComponent::Options browserOptions()
+juce::WebBrowserComponent::Options TD3Editor::browserOptions()
 {
     using O = juce::WebBrowserComponent::Options;
     // own data folder: WebView2 would else try to write next to the host's exe (Program Files)
     const auto userData = td3::dataFolder().getChildFile("WebView2");
     userData.createDirectory();
+    juce::Component::SafePointer<TD3Editor> safe(this);
     return O{}
         .withBackend(O::Backend::webview2)
         .withWinWebView2Options(O::WinWebView2{}
@@ -55,15 +84,15 @@ juce::WebBrowserComponent::Options browserOptions()
                                     .withBackgroundColour(bg))
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
-        .withEventListener("ready", [](juce::var) { td3::log("page: bridge ready"); })
+        .withUserScript(embeddedText("vstmidi.js"))
+        .withEventListener("ready", [safe](juce::var v) { if (safe) safe->pageReady(v); })
+        .withEventListener("midi", [safe](juce::var v) { if (safe) safe->fromPage(v); })
         .withResourceProvider(resource);
-}
 }
 
 void TD3Editor::Browser::pageFinishedLoading(const juce::String& url)
 {
     td3::log("page loaded: " + url);
-    owner.status.setText("Seite geladen. MIDI-Port: kommt in M1", juce::dontSendNotification);
 }
 
 TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
@@ -72,18 +101,18 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     status.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status);
 
-    if (juce::WebBrowserComponent::areOptionsSupported(browserOptions()))
+    const auto opts = browserOptions();
+    if (juce::WebBrowserComponent::areOptionsSupported(opts))
     {
-        web = std::make_unique<Browser>(browserOptions(), *this);
+        web = std::make_unique<Browser>(opts, *this);
         addAndMakeVisible(*web);
-        web->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
-        status.setText("Seite lädt ...", juce::dontSendNotification);
+        web->goToURL(juce::WebBrowserComponent::getResourceProviderRoot() + "index.html?vst");
     }
     else
     {
         td3::log("WebView2 not available");
-        status.setText("WebView2 nicht verfügbar - Microsoft Edge WebView2 Runtime installieren", juce::dontSendNotification);
     }
+    showPortStatus();
 
     setResizable(true, true);
     setResizeLimits(600, 400, 3000, 2000);
@@ -101,4 +130,64 @@ void TD3Editor::resized()
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
     proc.editorH = getHeight();
+}
+
+void TD3Editor::showPortStatus()
+{
+    const bool on = proc.port.getState() == TD3Port::State::connected;
+    juce::String text = web ? proc.port.getStatusText()
+                            : "WebView2 nicht verfuegbar - Microsoft Edge WebView2 Runtime installieren. " + proc.port.getStatusText();
+    status.setText(text + (on ? "   ·   gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) : juce::String()),
+                   juce::dontSendNotification);
+    status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
+    if (web && bridgeReady)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("state", on ? "connected" : "disconnected");
+        o->setProperty("text", proc.port.getStatusText());
+        web->emitEventIfBrowserIsVisible("port", juce::var(o));
+    }
+}
+
+void TD3Editor::pageReady(const juce::var& info)
+{
+    bridgeReady = true;
+    td3::log("page: bridge ready, Web MIDI stand-in used " + info["calls"].toString() + "x, app "
+             + (static_cast<bool>(info["app"]) ? "loaded" : "missing"));
+    showPortStatus();
+}
+
+void TD3Editor::toPage(const std::vector<TD3Port::Bytes>& batch)
+{
+    if (!web || !bridgeReady) return;
+    juce::Array<juce::var> msgs;
+    for (auto& m : batch)
+    {
+        juce::Array<juce::var> bytes;
+        for (auto b : m) bytes.add((int)b);
+        msgs.add(bytes);
+        if (m.empty() || m[0] != 0xF8) ++nIn;   // clock is not counted
+    }
+    web->emitEventIfBrowserIsVisible("rx", msgs);
+    showPortStatus();
+}
+
+void TD3Editor::fromPage(const juce::var& msg)
+{
+    const auto* arr = msg["d"].getArray();
+    if (arr == nullptr || arr->isEmpty()) return;
+    std::vector<juce::uint8> bytes;
+    for (auto& v : *arr) bytes.push_back((juce::uint8)juce::jlimit(0, 255, (int)v));
+    if (bytes[0] < 0x80) return;
+    ++nOut;
+    const int delay = (int)msg["delay"];
+    if (delay <= 1)
+        proc.port.send(bytes.data(), (int)bytes.size());
+    else
+    {
+        // M1: message-thread timer (~10 ms jitter); M2 moves this to a sender thread with a time queue
+        juce::WeakReference<TD3Port> port(&proc.port);
+        juce::Timer::callAfterDelay(delay, [port, bytes] { if (auto* p = port.get()) p->send(bytes.data(), (int)bytes.size()); });
+    }
+    if (bytes[0] != 0xF8) showPortStatus();
 }

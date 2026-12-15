@@ -16,9 +16,14 @@ set(JUCE_DIR "C:/Users/Philoop/Desktop/JUCE" CACHE PATH "JUCE source folder")
 add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/juce EXCLUDE_FROM_ALL)
 
 # --- pages served to the WebView (https://juce.backend/...) ------------------
+# the web app as it is (web/), plus the Web MIDI stand-in injected before its scripts
 juce_add_binary_data(td3_ui
     NAMESPACE TD3UI
-    SOURCES ui/placeholder.html)
+    SOURCES
+        ../web/index.html
+        ../web/td3core.js
+        ../web/maxmidi.js
+        ui/vstmidi.js)
 
 # --- plugin -----------------------------------------------------------------
 juce_add_plugin(TD3LivePattern
@@ -39,7 +44,8 @@ juce_add_plugin(TD3LivePattern
 target_sources(TD3LivePattern PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/Log.cpp)
+    src/Log.cpp
+    src/TD3Port.cpp)
 
 target_compile_definitions(TD3LivePattern PUBLIC
     JUCE_WEB_BROWSER=1
@@ -61,4 +67,11 @@ juce_add_console_app(plugin_smoke PRODUCT_NAME "plugin_smoke")
 target_sources(plugin_smoke PRIVATE tools/plugin_smoke.cpp)
 target_compile_definitions(plugin_smoke PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(plugin_smoke PRIVATE juce::juce_audio_processors juce::juce_gui_basics
+    PUBLIC juce::juce_recommended_config_flags)
+
+# --- reads one slot from the TD-3 without Live (only the dump request 0x77) --
+juce_add_console_app(td3_read PRODUCT_NAME "td3_read")
+target_sources(td3_read PRIVATE tools/td3_read.cpp)
+target_compile_definitions(td3_read PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(td3_read PRIVATE juce::juce_audio_devices
     PUBLIC juce::juce_recommended_config_flags)

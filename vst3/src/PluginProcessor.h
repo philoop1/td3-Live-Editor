@@ -1,9 +1,10 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
+#include "TD3Port.h"
 
-// M0: a silent instrument with a WebView2 editor and its settings in the project.
-// MIDI port, bridge and forwarding come in M1-M4 (PLAN.md).
+// A silent instrument: the web app in a WebView2 editor, the TD-3 port owned here (so it stays
+// open while the editor is closed). Forwarding of Live's MIDI and the clock come in M3/M4.
 class TD3Processor : public juce::AudioProcessor
 {
 public:
@@ -39,6 +40,8 @@ public:
     std::atomic<bool> clockToPage { false };  // clock from Live -> page
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
     std::atomic<int> editorW { 1100 }, editorH { 720 };
+
+    TD3Port port;   // message thread only
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TD3Processor)

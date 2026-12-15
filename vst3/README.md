@@ -1,8 +1,19 @@
 # TD-3 Live Pattern – VST3 (in Arbeit)
 
 Ein Plugin auf einer Live-Spur: die Web-App in WebView2, das Plugin besitzt den TD-3-Port.
-Plan und Meilensteine: [PLAN.md](PLAN.md). Stand: **M0** – leeres Instrument (stumm), Editor mit
-WebView2 und einer Platzhalter-Seite, Einstellungen im Projekt. Noch kein MIDI.
+Plan und Meilensteine: [PLAN.md](PLAN.md). Stand: **M1** – stummes Instrument; der Editor zeigt die
+Web-App (`web/`, beim Bauen eingebettet, aufgerufen mit `?vst`); das Plugin öffnet den TD-3-Port
+selbst (sucht „TD-3“ im Namen, neuer Versuch alle 2 s und beim An-/Abstecken) und reicht SysEx,
+Clock und Noten zur Seite und zurück. `ui/vstmidi.js` (Web-MIDI-Ersatz, wie `web/maxmidi.js`)
+wird vor den Skripten der Seite eingespielt – `web/` bleibt unverändert.
+Noch nicht: Live-Noten an den TD-3, 12/16 per CC, Clock aus Live, „übernehmen“-Knopf (M2–M4).
+
+**In Live:** Einstellungen → Link/Tempo/MIDI: TD-3 bei Eingang und Ausgang ganz aus (Track,
+Sync, Remote), sonst meldet das Plugin „TD-3 belegt“. Chrome mit der Web-App schließen.
+Die Statuszeile unten im Plugin und die Pille oben in der App zeigen den Port-Zustand.
+
+Entwicklung: Umgebungsvariable `TD3VST_WEB_DIR=I:\Github\td3-pattern-vst\web` (vor dem Start von
+Live gesetzt) → die Seite kommt von dort statt aus dem Plugin (F5 lädt neu, kein Neubau).
 
 ## Bauen
 
@@ -13,7 +24,13 @@ CMake: das aus Visual Studio (Developer PowerShell for VS 2022).
 
 ```
 cmake -S vst3 -B vst3/build -G "Visual Studio 17 2022" -A x64
-cmake --build vst3/build --config Release --parallel --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke
+cmake --build vst3/build --config Release --parallel --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke td3_read
+```
+
+Ohne Live einen Slot lesen (sendet nur die Dump-Anfrage 0x77, schreibt nichts):
+
+```
+& "vst3\build\td3_read_artefacts\Release\td3_read.exe" 0 0
 ```
 
 Test (lädt die .vst3 wie ein Host, öffnet den Editor, wartet auf die Seite):

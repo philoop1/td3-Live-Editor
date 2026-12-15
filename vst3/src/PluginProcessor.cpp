@@ -6,9 +6,20 @@ TD3Processor::TD3Processor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
 {
     td3::log(juce::String("instance created (") + juce::PluginHostType().getHostDescription() + ")");
+    port.onReceive = [this](std::vector<TD3Port::Bytes>& batch) {
+        if (auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor())) ed->toPage(batch);
+    };
+    port.onStatus = [this] {
+        if (auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor())) ed->showPortStatus();
+    };
 }
 
-TD3Processor::~TD3Processor() { td3::log("instance deleted"); }
+TD3Processor::~TD3Processor()
+{
+    port.onReceive = nullptr;
+    port.onStatus = nullptr;
+    td3::log("instance deleted");
+}
 
 bool TD3Processor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {

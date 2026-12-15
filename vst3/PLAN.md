@@ -92,7 +92,8 @@ die echte TD-3-Clock bleibt dabei genau genug, die Bündelung verschiebt um ≤ 
 
 ### 3.3 Laden
 Editor öffnet `https://juce.backend/index.html?vst`. Ob `withUserScript` den Ersatz früh genug
-einspielt (vor dem `requestMIDIAccess` der App), wird in M1 geprüft.
+einspielt (vor dem `requestMIDIAccess` der App), wird in M1 geprüft. **Ergebnis M1: ja** (WebView2
+`AddScriptToExecuteOnDocumentCreated`; die App ruft den Ersatz genau einmal) → `web/` bleibt unverändert.
 
 ### 3.4 Einzige Änderung an `web/`
 Falls `withUserScript` zu spät läuft: `web/vstmidi.js` + **eine** Zeile
@@ -171,7 +172,7 @@ Vor jedem Bauen frage ich. Commits nur lokal (du pushst mit GitHub Desktop).
 | # | Inhalt | Test |
 |---|---|---|
 | **M0** ✔ | WebView2-SDK per NuGet (dein OK), `vst3/CMakeLists.txt`, leeres Instrument mit Editor | Build läuft; `plugin_smoke` (aus LXR übernommen: lädt die .vst3 wie ein Host, 44,1/48 kHz, Blockgrößen, State, Editor) → ALL OK |
-| **M1** | Seite im Editor (Resource Provider, `?vst`, Ersatz), Port-Suche + Status, Seite → TD-3 und TD-3 → Seite für SysEx | **In Live 12**: TD-3 in Live aus, Plugin auf MIDI-Spur, Editor zeigt die Web-App, Status „TD-3 verbunden“, „Read“ auf einen Slot liefert den 123-Byte-Dump (cmd 0x78) und zeigt das Pattern. Zusätzlich ein Konsolen-Tool `td3_read gg pp` (nur Anfrage 0x77, liest einen Slot) zum Prüfen ohne Live. |
+| **M1** (gebaut, in Live noch ungetestet) | Seite im Editor (Resource Provider, `?vst`, Ersatz), Port-Suche + Status, Seite → TD-3 und TD-3 → Seite für SysEx | **In Live 12**: TD-3 in Live aus, Plugin auf MIDI-Spur, Editor zeigt die Web-App, Status „TD-3 verbunden“, „Read“ auf einen Slot liefert den 123-Byte-Dump (cmd 0x78) und zeigt das Pattern. Zusätzlich ein Konsolen-Tool `td3_read gg pp` (nur Anfrage 0x77, liest einen Slot) zum Prüfen ohne Live. |
 | **M2** | Schreiben, Zeitstempel beim Senden, Clock/Noten vom TD-3 in die Seite, Belegt/Nicht-da/An-Abstecken mit Retry, Einzelinstanz | Pattern ändern + schreiben, gegenlesen gleich; TD-3 läuft intern → App zeigt laufenden Schritt, Take/Auto findet den Slot; USB ab/an → Status wechselt, kommt allein zurück; Port in Live einschalten → „belegt“, kein Absturz; zweite Instanz → Hinweis, kein Portkampf |
 | **M3** | Live-Noten/CCs → TD-3 (Sende-Thread), CC 85 + Learn + Triolen-Flag, Plugin-Zustand | Clip auf der Spur spielt den TD-3 (Jitter am Ohr / Mitschnitt ≤ ein paar ms); Groove Lines CC 85 127/0 → Slot wird 12/16 (Gegenlesen Bytes 110–111, ggf. 108–109); Projekt speichern/laden behält CC + Schalter |
 | **M4** | Clock aus Live → Seite und/oder TD-3 (F8 24 ppq, FA/FC, SPP) | TD-3 auf MIDI-Sync folgt Lives Tempo; App zählt Schritte mit Live-Transport |

@@ -2,7 +2,7 @@
 // usage: plugin_smoke "path/to/TD-3 Live Pattern.vst3"
 // Checks: registered as instrument, two instances, 44.1/48/96 kHz and odd block sizes stay
 // silent and finite, MIDI in does not crash, state save/restore, editor opens and the page in
-// WebView2 loads with the JUCE bridge (seen in %APPDATA%\TD3LivePattern\log.txt).
+// WebView2 loads: the web app on the Web MIDI stand-in, with the JUCE bridge (seen in %APPDATA%\TD3LivePattern\log.txt).
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
 #include <cstdio>
@@ -127,7 +127,7 @@ int main(int argc, char** argv)
         const auto before = log.getSize();
         std::unique_ptr<juce::AudioProcessorEditor> ed(a->createEditorIfNeeded());
         check(ed != nullptr && ed->getWidth() >= 600, "editor opens");
-        bool loaded = false, bridge = false;
+        bool loaded = false, bridge = false, standIn = false, portLine = false;
         if (ed)
         {
             ed->addToDesktop(0);   // WebView2 needs a real window
@@ -139,8 +139,10 @@ int main(int argc, char** argv)
                 if (in.openedOk() && in.setPosition(before))
                 {
                     const auto text = in.readEntireStreamAsString();
-                    loaded = text.contains("page loaded: https://juce.backend/");
+                    loaded = text.contains("page loaded: https://juce.backend/index.html?vst");
                     bridge = text.contains("page: bridge ready");
+                    standIn = text.contains("stand-in used 1x, app loaded");
+                    portLine = log.loadFileAsString().contains("port: ");
                 }
             }
             ed->setSize(1200, 650);
@@ -148,6 +150,8 @@ int main(int argc, char** argv)
         }
         check(loaded, "page loaded in WebView2");
         check(bridge, "JUCE bridge works (event from the page)");
+        check(standIn, "web app runs on the VST Web MIDI stand-in");
+        check(portLine, "TD-3 port status logged");
         a->editorBeingDeleted(ed.get());
         ed.reset();
         check(intAttr(*a, "editorW") == 1200, "editor size kept in state");
