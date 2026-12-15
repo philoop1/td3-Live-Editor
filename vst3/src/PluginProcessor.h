@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
+#include <deque>
 #include "TD3Port.h"
 
 // A silent instrument: the web app in a WebView2 editor, the TD-3 port owned here (so it stays
@@ -43,6 +44,11 @@ public:
 
     TD3Port port;   // message thread only
 
+    // messages from the TD-3 not yet at the page (window closed or hidden, page loading);
+    // the last 10 s are kept and handed over when the page can take them. Message thread.
+    void deliver();
+
 private:
+    std::deque<TD3Port::Msg> pending;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TD3Processor)
 };

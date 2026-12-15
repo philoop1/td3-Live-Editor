@@ -1,11 +1,17 @@
 // plugin_smoke: loads the built VST3 the way a host does and exercises it.
-// usage: plugin_smoke "path/to/TD-3 Live Pattern.vst3"
+// usage: plugin_smoke "path/to/TD-3 Live Pattern.vst3" [loopback port, e.g. "loopMIDI Port 2"]
+// With a loopback port the plugin uses it instead of the TD-3 (TD3VST_PORT); the test sends
+// notes into it and checks in the plugin's log that they arrived with the driver's time stamps.
 // Checks: registered as instrument, two instances, 44.1/48/96 kHz and odd block sizes stay
 // silent and finite, MIDI in does not crash, state save/restore, editor opens and the page in
 // WebView2 loads: the web app on the Web MIDI stand-in, with the JUCE bridge (seen in %APPDATA%\TD3LivePattern\log.txt).
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
 #include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include <atomic>
 
 static int failures = 0;
 static void check(bool ok, const char* what)
@@ -73,7 +79,13 @@ static int intAttr(juce::AudioPluginInstance& p, const char* name)
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) { std::printf("usage: plugin_smoke <plugin.vst3>\n"); return 2; }
+    if (argc < 2) { std::printf("usage: plugin_smoke <plugin.vst3> [loopback port]\n"); return 2; }
+    const juce::String loopPort = argc > 2 ? juce::String(argv[2]) : juce::String();
+    if (loopPort.isNotEmpty())
+    {
+        _putenv_s("TD3VST_PORT", loopPort.toRawUTF8());              // the plugin listens there,
+        _putenv_s("TD3VST_PORT_OUT", "Microsoft GS Wavetable Synth");  // sends elsewhere: the test sends into loopPort
+    }
     juce::ScopedJuceInitialiser_GUI gui;
 
     juce::VST3PluginFormat format;
@@ -147,6 +159,57 @@ int main(int argc, char** argv)
             }
             ed->setSize(1200, 650);
             juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+
+            if (loopPort.isNotEmpty())
+            {
+                // 32 notes, 125 ms apart, into the loopback port the plugin listens on
+                std::unique_ptr<juce::MidiOutput> lo;
+                for (auto& d : juce::MidiOutput::getAvailableDevices())
+                    if (d.name == loopPort) lo = juce::MidiOutput::openDevice(d.identifier);
+                check(lo != nullptr, "loopback port opened");
+                bool counted = false, stamped = false;
+                if (lo)
+                {
+                    const auto before2 = log.getSize();
+                    std::atomic<bool> done { false };
+                    std::thread player([&] {
+                        for (int k = 0; k < 32; ++k)
+                        {
+                            lo->sendMessageNow(juce::MidiMessage::noteOn(1, 36 + k % 12, (juce::uint8)100));
+                            juce::Thread::sleep(60);
+                            lo->sendMessageNow(juce::MidiMessage::noteOff(1, 36 + k % 12));
+                            juce::Thread::sleep(65);
+                        }
+                        done = true;
+                    });
+                    for (int i = 0; i < 250 && !counted; ++i)   // the log line comes every 10 s
+                    {
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+                        juce::FileInputStream in(log);
+                        if (in.openedOk() && in.setPosition(before2))
+                        {
+                            juce::StringArray lines;
+                            lines.addLines(in.readEntireStreamAsString());
+                            int notes = 0; bool allStamped = true;
+                            for (auto& l : lines)
+                                if (l.contains("midi 10 s: in notes "))
+                                {
+                                    notes += l.fromFirstOccurrenceOf("in notes ", false, false).getIntValue();
+                                    allStamped = allStamped && l.contains("without driver time 0");
+                                }
+                            if (done && notes >= 64)
+                            {
+                                counted = true; stamped = allStamped;
+                                for (auto& l : lines)
+                                    if (l.contains("midi 10 s:")) std::printf("      log: %s\n", l.fromFirstOccurrenceOf("midi 10 s:", true, false).toRawUTF8());
+                            }
+                        }
+                    }
+                    player.join();
+                }
+                check(counted, "notes from the port reach the plugin (traffic log)");
+                check(stamped, "every message carries the MIDI driver's time stamp");
+            }
         }
         check(loaded, "page loaded in WebView2");
         check(bridge, "JUCE bridge works (event from the page)");

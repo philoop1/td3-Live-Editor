@@ -6,6 +6,10 @@ Web-App (`web/`, beim Bauen eingebettet, aufgerufen mit `?vst`); das Plugin öff
 selbst (sucht „TD-3“ im Namen, neuer Versuch alle 2 s und beim An-/Abstecken) und reicht SysEx,
 Clock und Noten zur Seite und zurück. `ui/vstmidi.js` (Web-MIDI-Ersatz, wie `web/maxmidi.js`)
 wird vor den Skripten der Seite eingespielt – `web/` bleibt unverändert.
+M2 Teil 1: jede Nachricht vom TD-3 trägt die Ankunftszeit des MIDI-Treibers, die Seite rechnet sie
+auf ihre Uhr um (`timeStamp` wie in Chrome – nötig für NoteClock / Take / Auto). Bei
+geschlossenem oder verstecktem Fenster bewahrt das Plugin die letzten 10 s auf und gibt sie beim
+Öffnen an die Seite. Alle 10 s steht im Log, was vom TD-3 kam (Noten, Clock, Start/Stop, SysEx).
 Noch nicht: Live-Noten an den TD-3, 12/16 per CC, Clock aus Live, „übernehmen“-Knopf (M2–M4).
 
 **In Live:** Einstellungen → Link/Tempo/MIDI: TD-3 bei Eingang und Ausgang ganz aus (Track,
@@ -39,7 +43,15 @@ Test (lädt die .vst3 wie ein Host, öffnet den Editor, wartet auf die Seite):
 & "vst3\build\plugin_smoke_artefacts\Release\plugin_smoke.exe" "vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3"
 ```
 
-Log aller Instanzen: `%APPDATA%\TD3LivePattern\log.txt`; WebView2-Daten (localStorage):
+Mit einem loopMIDI-Port als Ersatz für den TD-3 prüft der Test auch den Empfang samt
+Treiber-Zeitstempeln (`TD3VST_PORT` / `TD3VST_PORT_OUT` setzen Ports statt des TD-3):
+
+```
+& "vst3\build\plugin_smoke_artefacts\Release\plugin_smoke.exe" "vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3" "loopMIDI Port 2"
+```
+
+Log aller Instanzen: `%APPDATA%\TD3LivePattern\log.txt` (aus der Claude-App heraus:
+`\\localhost\C$\Users\<name>\AppData\Roaming\TD3LivePattern\log.txt`, weil sie %APPDATA% umleitet); WebView2-Daten (localStorage):
 `%APPDATA%\TD3LivePattern\WebView2`.
 
 ## Installieren

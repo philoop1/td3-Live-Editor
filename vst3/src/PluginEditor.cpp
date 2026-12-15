@@ -117,6 +117,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     setResizable(true, true);
     setResizeLimits(600, 400, 3000, 2000);
     setSize(proc.editorW.load(), proc.editorH.load());
+    startTimer(200);
 }
 
 TD3Editor::~TD3Editor() = default;
@@ -155,22 +156,31 @@ void TD3Editor::pageReady(const juce::var& info)
     td3::log("page: bridge ready, Web MIDI stand-in used " + info["calls"].toString() + "x, app "
              + (static_cast<bool>(info["app"]) ? "loaded" : "missing"));
     showPortStatus();
+    proc.deliver();
 }
 
-void TD3Editor::toPage(const std::vector<TD3Port::Bytes>& batch)
+// 'rx' {now, m: [[t, b0, b1, ...], ...]}: t = the driver's arrival time, now = when sent, both
+// in ms on the plugin's clock; the page turns t into its own performance.now() time.
+void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
 {
-    if (!web || !bridgeReady) return;
+    if (!canReceive()) return;
     juce::Array<juce::var> msgs;
     for (auto& m : batch)
     {
-        juce::Array<juce::var> bytes;
-        for (auto b : m) bytes.add((int)b);
-        msgs.add(bytes);
-        if (m.empty() || m[0] != 0xF8) ++nIn;   // clock is not counted
+        juce::Array<juce::var> a;
+        a.add(m.t);
+        for (auto b : m.b) a.add((int)b);
+        msgs.add(a);
+        if (m.b.empty() || m.b[0] != 0xF8) ++nIn;   // clock is not counted
     }
-    web->emitEventIfBrowserIsVisible("rx", msgs);
+    auto* o = new juce::DynamicObject();
+    o->setProperty("now", juce::Time::getMillisecondCounterHiRes());
+    o->setProperty("m", msgs);
+    web->emitEventIfBrowserIsVisible("rx", juce::var(o));
     showPortStatus();
 }
+
+void TD3Editor::timerCallback() { if (canReceive()) proc.deliver(); }
 
 void TD3Editor::fromPage(const juce::var& msg)
 {

@@ -66,7 +66,7 @@ target_link_libraries(TD3LivePattern
 juce_add_console_app(plugin_smoke PRODUCT_NAME "plugin_smoke")
 target_sources(plugin_smoke PRIVATE tools/plugin_smoke.cpp)
 target_compile_definitions(plugin_smoke PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
-target_link_libraries(plugin_smoke PRIVATE juce::juce_audio_processors juce::juce_gui_basics
+target_link_libraries(plugin_smoke PRIVATE juce::juce_audio_processors juce::juce_audio_devices juce::juce_gui_basics
     PUBLIC juce::juce_recommended_config_flags)
 
 # --- reads one slot from the TD-3 without Live (only the dump request 0x77) --

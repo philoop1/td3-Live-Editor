@@ -6,8 +6,9 @@ TD3Processor::TD3Processor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
 {
     td3::log(juce::String("instance created (") + juce::PluginHostType().getHostDescription() + ")");
-    port.onReceive = [this](std::vector<TD3Port::Bytes>& batch) {
-        if (auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor())) ed->toPage(batch);
+    port.onReceive = [this](std::vector<TD3Port::Msg>& batch) {
+        for (auto& m : batch) pending.push_back(std::move(m));
+        deliver();
     };
     port.onStatus = [this] {
         if (auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor())) ed->showPortStatus();
@@ -19,6 +20,19 @@ TD3Processor::~TD3Processor()
     port.onReceive = nullptr;
     port.onStatus = nullptr;
     td3::log("instance deleted");
+}
+
+void TD3Processor::deliver()
+{
+    if (pending.empty()) return;
+    auto* ed = dynamic_cast<TD3Editor*>(getActiveEditor());
+    // what is older than 10 s is no use to the page any more (its capture needs the last loops)
+    const double oldest = juce::Time::getMillisecondCounterHiRes() - 10000.0;
+    while (!pending.empty() && (pending.front().t < oldest || pending.size() > 20000)) pending.pop_front();
+    if (ed == nullptr || !ed->canReceive() || pending.empty()) return;   // window closed / hidden / page not ready: keep
+    std::vector<TD3Port::Msg> batch(std::make_move_iterator(pending.begin()), std::make_move_iterator(pending.end()));
+    pending.clear();
+    ed->toPage(batch);
 }
 
 bool TD3Processor::isBusesLayoutSupported(const BusesLayout& layouts) const

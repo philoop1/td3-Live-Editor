@@ -8,7 +8,7 @@ class TD3Processor;
 // The web app (web/index.html?vst) in WebView2 plus a native status line at the bottom (it
 // works even when the page does not load, e.g. without the WebView2 runtime).
 // Bridge: ui/vstmidi.js (injected) <-> events 'midi' / 'ready' in, 'rx' / 'port' / 'setlen' out.
-class TD3Editor : public juce::AudioProcessorEditor
+class TD3Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit TD3Editor(TD3Processor&);
@@ -17,7 +17,8 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    void toPage(const std::vector<TD3Port::Bytes>& batch);   // from the TD-3
+    void toPage(const std::vector<TD3Port::Msg>& batch);   // from the TD-3
+    bool canReceive() const { return web != nullptr && bridgeReady && isShowing(); }
     void showPortStatus();
 
 private:
@@ -28,6 +29,7 @@ private:
         TD3Editor& owner;
     };
 
+    void timerCallback() override;   // hands over what was kept while the page could not take it
     juce::WebBrowserComponent::Options browserOptions();
     void fromPage(const juce::var& msg);   // 'midi' {d, delay}
     void pageReady(const juce::var& info);

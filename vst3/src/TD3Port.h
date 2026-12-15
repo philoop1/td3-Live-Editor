@@ -15,6 +15,9 @@ class TD3Port : private juce::MidiInputCallback, private juce::AsyncUpdater, pri
 public:
     enum class State { searching, notFound, busy, otherInstance, connected };
     using Bytes = std::vector<juce::uint8>;
+    // one message from the TD-3 with its arrival time from the MIDI driver
+    // (ms, juce::Time::getMillisecondCounterHiRes() clock)
+    struct Msg { double t; Bytes b; };
 
     TD3Port();
     ~TD3Port() override;
@@ -26,15 +29,23 @@ public:
     juce::String getStatusText() const { return statusText; }
     juce::String getPortName() const { return portName; }
 
-    std::function<void(std::vector<Bytes>&)> onReceive;   // batch of messages from the TD-3
+    std::function<void(std::vector<Msg>&)> onReceive;     // batch of messages from the TD-3
     std::function<void()> onStatus;                        // state / text changed
 
-    static bool nameMatches(const juce::String& name) { return name.containsIgnoreCase("TD-3") || name.containsIgnoreCase("TD3"); }
+    // the TD-3's port; for tests other ports (e.g. loopMIDI) through TD3VST_PORT (input) and
+    // TD3VST_PORT_OUT (output; a loopback port cannot be opened twice for output)
+    static bool nameMatches(const juce::String& name, bool output = false)
+    {
+        auto test = juce::SystemStats::getEnvironmentVariable("TD3VST_PORT", {});
+        if (output) test = juce::SystemStats::getEnvironmentVariable("TD3VST_PORT_OUT", test);
+        if (test.isNotEmpty()) return name == test;
+        return name.containsIgnoreCase("TD-3") || name.containsIgnoreCase("TD3");
+    }
 
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
     void handleAsyncUpdate() override;
-    void timerCallback() override { check(); }
+    void timerCallback() override;
     void check();
     bool tryOpen();
     void close();
@@ -48,7 +59,15 @@ private:
     juce::MidiDeviceListConnection deviceWatch;
 
     std::mutex inboxLock;
-    std::vector<Bytes> inbox;
+    std::vector<Msg> inbox;
+
+    // traffic for the log (MIDI thread counts, the timer writes a line every 10 s)
+    struct Counts { std::atomic<int> notes { 0 }, cc { 0 }, clock { 0 }, start { 0 }, cont { 0 }, stop { 0 }, sysex { 0 }, other { 0 }, noStamp { 0 }; };
+    Counts rx;
+    std::atomic<int> txCount { 0 };
+    double lagSum = 0, lagMax = 0; int lagN = 0;   // driver time -> message thread (ms), message thread only
+    int ticks = 0;
+    void logTraffic();
 
     static std::atomic<TD3Port*> owner;   // the instance that holds the port
 

@@ -3,7 +3,10 @@
 // (WebView2 AddScriptToExecuteOnDocumentCreated) and only active with ?vst in the URL.
 // The app sees one input and one output "TD-3 (VST)"; bytes go through the JUCE bridge:
 //   page -> plugin : event 'midi' {d: [bytes], delay: ms}   (delay from send(data, timestamp))
-//   plugin -> page : event 'rx'   [[bytes], [bytes], ...]   (everything the TD-3 sends)
+//   plugin -> page : event 'rx'   {now, m: [[t, bytes...], ...]}   (everything the TD-3 sends;
+//                    t = the MIDI driver's arrival time, now = when the plugin sent the batch,
+//                    both ms on the plugin's clock -> timeStamp = performance.now() - (now - t),
+//                    so the app gets the real gaps between notes, as Web MIDI in Chrome gives them)
 //                    event 'port' {state: 'connected'|'disconnected', text}
 //                    event 'setlen' {len: 12|16, trip: 0|1}
 (function () {
@@ -30,10 +33,13 @@
   function bind() {
     var b = backend();
     if (!b || !document.body) { setTimeout(bind, 20); return; }
-    b.addEventListener('rx', function (msgs) {
-      if (!input.onmidimessage) return;
-      var now = performance.now();
-      for (var i = 0; i < msgs.length; i++) input.onmidimessage({ data: Uint8Array.from(msgs[i]), timeStamp: now });
+    b.addEventListener('rx', function (o) {
+      if (!input.onmidimessage || !o || !o.m) return;
+      var pageNow = performance.now(), now = o.now;
+      for (var i = 0; i < o.m.length; i++) {
+        var m = o.m[i];
+        input.onmidimessage({ data: Uint8Array.from(m.slice(1)), timeStamp: Math.min(pageNow, pageNow - (now - m[0])) });
+      }
     });
     b.addEventListener('port', function (p) {
       var st = p.state === 'connected' ? 'connected' : 'disconnected';
