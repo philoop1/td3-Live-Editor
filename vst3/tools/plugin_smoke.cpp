@@ -307,7 +307,7 @@ int main(int argc, char** argv)
             rx.td3 = fake.get();
             { std::lock_guard<std::mutex> l(rx.m); rx.got.clear(); }
             rin->start();
-            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("clockToTd3", true); x.setAttribute("clockToPage", false); });
+            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("timing", "ableton"); });
             TestPlayHead ph;
             ph.info.setBpm(120.0);
             a->setPlayHead(&ph);
@@ -367,7 +367,7 @@ int main(int argc, char** argv)
                 rx.got.clear();
             }
             check(sppVal == 5 && fb2 == 1 && fa2 == 0 && ticks2 == 6, "clock: start at ppq 1.1 -> Song Position 5 (16ths) + Continue, ticks from ppq 1.25");
-            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("clockToTd3", false); });
+            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("timing", "trigger"); });
             runTransport(0.0, 10, startT);
             {
                 std::lock_guard<std::mutex> l(rx.m);

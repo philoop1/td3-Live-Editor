@@ -43,8 +43,13 @@ public:
     // settings kept in the Live project (used from M3 on)
     std::atomic<int> lenCC { 85 };          // CC that switches the running slot to 12 / 16 steps
     std::atomic<bool> tripFlag { false };   // also set / clear the triplet flag
+    // timing ("Takt" menu): Trigger = the TD-3 runs from its triggers, the page follows its notes;
+    // Ableton = Live's transport as MIDI clock to the TD-3 (MIDI sync) and to the page
+    void setTimingAbleton(bool on) { clockToPage = on; clockToTd3 = on; }
+    bool isTimingAbleton() const { return clockToTd3.load(); }
     std::atomic<bool> clockToPage { false };  // clock from Live -> page
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
+    std::atomic<double> liveBpm { 0.0 };      // Live's tempo (start tempo for Trigger in the page)
     std::atomic<int> editorW { 1100 }, editorH { 720 };
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC
     std::atomic<int> slotG { -1 }, slotP { -1 };   // the running slot as the page last knew it (for 12 / 16)

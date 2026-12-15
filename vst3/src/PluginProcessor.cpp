@@ -222,6 +222,7 @@ void TD3Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuff
     juce::Optional<juce::AudioPlayHead::PositionInfo> pos;
     if (auto* ph = getPlayHead()) pos = ph->getPosition();
     if (pos) playing = pos->getIsPlaying();
+    if (pos && pos->getBpm().hasValue()) liveBpm = *pos->getBpm();
     if (wasPlaying && !playing) allNotesOff(blockStart + buffer.getNumSamples() * msPerSample);
     wasPlaying = playing;
 
@@ -310,8 +311,7 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("version", 1);
     x.setAttribute("lenCC", lenCC.load());
     x.setAttribute("tripFlag", tripFlag.load());
-    x.setAttribute("clockToPage", clockToPage.load());
-    x.setAttribute("clockToTd3", clockToTd3.load());
+    x.setAttribute("timing", isTimingAbleton() ? "ableton" : "trigger");
     x.setAttribute("editorW", editorW.load());
     x.setAttribute("editorH", editorH.load());
     x.setAttribute("port", port.getPreferred());        // "" = Auto (first free TD-3)
@@ -327,8 +327,8 @@ void TD3Processor::setStateInformation(const void* data, int size)
     if (x == nullptr || !x->hasTagName("TD3LivePattern")) return;
     lenCC = juce::jlimit(0, 127, x->getIntAttribute("lenCC", 85));
     tripFlag = x->getBoolAttribute("tripFlag", false);
-    clockToPage = x->getBoolAttribute("clockToPage", false);
-    clockToTd3 = x->getBoolAttribute("clockToTd3", false);
+    if (x->hasAttribute("timing")) setTimingAbleton(x->getStringAttribute("timing") == "ableton");
+    else setTimingAbleton(x->getBoolAttribute("clockToTd3", false));   // M4 test builds
     editorW = juce::jlimit(600, 3000, x->getIntAttribute("editorW", 1100));
     editorH = juce::jlimit(400, 2000, x->getIntAttribute("editorH", 720));
     if (x->hasAttribute("slotG")) { slotG = juce::jlimit(-1, 15, x->getIntAttribute("slotG", -1)); slotP = juce::jlimit(-1, 127, x->getIntAttribute("slotP", -1)); }

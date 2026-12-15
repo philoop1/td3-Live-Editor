@@ -134,18 +134,17 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     tripBtn.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffaab4c0));
     tripBtn.onClick = [this] { proc.tripFlag = tripBtn.getToggleState(); };
     addAndMakeVisible(tripBtn);
-    // MIDI clock from Live's transport
-    clockPageBtn.setButtonText("Clock -> App");
-    clockPageBtn.setTooltip("Lives Transport als MIDI-Clock an die App (statt der Clock des TD-3)");
-    clockPageBtn.onClick = [this] { proc.clockToPage = clockPageBtn.getToggleState(); };
-    clockTd3Btn.setButtonText("Clock -> TD-3");
-    clockTd3Btn.setTooltip("Lives Transport als MIDI-Clock an den TD-3 (TD-3 auf MIDI-Sync stellen): Start, Stop, Tempo");
-    clockTd3Btn.onClick = [this] { proc.clockToTd3 = clockTd3Btn.getToggleState(); };
-    for (auto* b : { &clockPageBtn, &clockTd3Btn })
-    {
-        b->setColour(juce::ToggleButton::textColourId, juce::Colour(0xffaab4c0));
-        addAndMakeVisible(*b);
-    }
+    // timing: Trigger (the TD-3's notes) or Live's clock (TD-3 on MIDI sync)
+    timingBox.addItem("Takt: Trigger", 1);
+    timingBox.addItem("Takt: Clock aus Ableton", 2);
+    timingBox.setTooltip("Trigger: der TD-3 laeuft ueber seine Trigger, die App folgt seinen Noten.\n"
+                         "Clock aus Ableton: Lives Transport als MIDI-Clock an den TD-3 (auf MIDI-Sync stellen) und an die App.");
+    timingBox.onChange = [this] {
+        proc.setTimingAbleton(timingBox.getSelectedId() == 2);
+        td3::log(juce::String("timing: ") + (proc.isTimingAbleton() ? "clock from Ableton" : "trigger"));
+        sendTiming();
+    };
+    addAndMakeVisible(timingBox);
     proc.onSettingsChanged = [this] { refreshSettings(); };
     refreshSettings();
 
@@ -174,8 +173,7 @@ void TD3Editor::refreshSettings()
 {
     ccNum.setText(juce::String(proc.lenCC.load()), juce::dontSendNotification);
     tripBtn.setToggleState(proc.tripFlag.load(), juce::dontSendNotification);
-    clockPageBtn.setToggleState(proc.clockToPage.load(), juce::dontSendNotification);
-    clockTd3Btn.setToggleState(proc.clockToTd3.load(), juce::dontSendNotification);
+    timingBox.setSelectedId(proc.isTimingAbleton() ? 2 : 1, juce::dontSendNotification);
     const bool l = proc.learning.load();
     learnBtn.setButtonText(l ? "CC bewegen ..." : "Learn");
     learnBtn.setColour(juce::TextButton::buttonColourId, l ? juce::Colour(0xff7a5a1a) : juce::Colour(0xff2a313b));
@@ -201,8 +199,7 @@ void TD3Editor::resized()
     ccNum.setBounds(bar.removeFromLeft(40).reduced(2, 2));
     learnBtn.setBounds(bar.removeFromLeft(92).reduced(2, 1));
     tripBtn.setBounds(bar.removeFromLeft(120));
-    clockPageBtn.setBounds(bar.removeFromLeft(110));
-    clockTd3Btn.setBounds(bar.removeFromLeft(110));
+    timingBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
@@ -233,7 +230,21 @@ void TD3Editor::pageReady(const juce::var& info)
     td3::log("page: bridge ready, Web MIDI stand-in used " + info["calls"].toString() + "x, app "
              + (static_cast<bool>(info["app"]) ? "loaded" : "missing"));
     showPortStatus();
+    sendTiming();
     proc.deliver();
+}
+
+// 'timing' {mode: 'notes'|'clock', bpm}: the app's Timing (song) follows the plugin's menu; in
+// Trigger mode Live's tempo is the start tempo
+void TD3Editor::sendTiming()
+{
+    if (!canReceive()) return;
+    auto* o = new juce::DynamicObject();
+    o->setProperty("mode", proc.isTimingAbleton() ? "clock" : "notes");
+    const double bpm = proc.liveBpm.load();
+    if (bpm > 1.0) o->setProperty("bpm", juce::roundToInt(bpm));
+    sentBpm = bpm;
+    web->emitEventIfBrowserIsVisible("timing", juce::var(o));
 }
 
 // 'rx' {now, m: [[t, b0, b1, ...], ...]}: t = the driver's arrival time, now = when sent, both
@@ -261,6 +272,7 @@ void TD3Editor::timerCallback()
 {
     if (canReceive()) { proc.deliver(); proc.applyLength(); }
     if (proc.learning.load() != (learnBtn.getButtonText() != "Learn")) refreshSettings();
+    if (canReceive() && std::abs(proc.liveBpm.load() - sentBpm) >= 0.5) sendTiming();   // Live's tempo changed
     refreshPortBox();
 }
 

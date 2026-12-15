@@ -9,6 +9,7 @@
 //                    so the app gets the real gaps between notes, as Web MIDI in Chrome gives them)
 //                    event 'port' {state: 'connected'|'disconnected', text}
 //                    event 'setlen' {len: 12|16, trip: 0|1}
+//                    event 'timing' {mode: 'notes'|'clock', bpm}  (the song's Timing / BPM)
 //   page -> plugin : event 'slot'  {g, p}   (the running slot, when it changes)
 (function () {
   if (!/[?&]vst\b/.test(location.search)) return;
@@ -51,6 +52,15 @@
         if (access.onstatechange) access.onstatechange({ port: input });
       }
     });
+    b.addEventListener('timing', function (o) {
+      var set = function (id, v) {
+        var el = document.getElementById(id);
+        if (!el || v == null || String(el.value) === String(v)) return;
+        el.value = v; el.dispatchEvent(new Event('change'));   // the app saves it and updates its help
+      };
+      set('sgMode', o.mode);
+      if (o.bpm) set('sgBpm', o.bpm);
+    });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
     bound = true;
     flush();
@@ -79,7 +89,9 @@
   // rotate in the same row stay.
   var css = '#editMain:fullscreen .cell .flags, #editMain:-webkit-full-screen .cell .flags { display: flex !important; }\n'
     + '#playBtn, label:has(> #bpm), label:has(> #sendClock), label:has(> #velN), label:has(> #velA),'
-    + ' #editPanel > .row:first-child + p.muted { display: none !important; }';
+    + ' #editPanel > .row:first-child + p.muted,'
+    // the song's Timing and BPM: the plugin's "Takt" menu sets them
+    + ' label:has(> #sgMode), label:has(> #sgBpm) { display: none !important; }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';

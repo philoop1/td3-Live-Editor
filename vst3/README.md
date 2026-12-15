@@ -28,11 +28,12 @@ Flag mit. Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (fris
 Längen-Bytes). Ist das Fenster zu, macht das Plugin dasselbe selbst – am Slot, den die App
 zuletzt als laufend kannte (steht auch im Projekt). Groove Lines: Plugin-Spur auf MIDI From =
 Groove-Lines-Spur, Post FX.
-**Clock aus Live (M4):** „Clock -> TD-3“ schickt Lives Transport als MIDI-Clock an den TD-3
-(TD-3 auf MIDI-Sync stellen): 24 Ticks pro Viertel, Start ab Takt 1, sonst Song Position (nächste
-16tel) + Continue, Stop. Loop-Sprünge: die Ticks laufen von der neuen Stelle weiter. „Clock -> App“
-gibt der App Lives Clock statt der des TD-3 (die des TD-3 wird dann nicht an die App gereicht);
-in der App „Timing: TD-3 clock“ wählen. Versatz zum Live-Audio: Spur-Verzögerung.
+**Takt (Menü unten):** „Trigger“ (Vorgabe) – der TD-3 läuft über seine Trigger, die App folgt
+seinen Noten, Lives Tempo ist ihr Starttempo. „Clock aus Ableton“ – Lives Transport als MIDI-Clock
+an den TD-3 (auf MIDI-Sync stellen) und an die App: 24 Ticks pro Viertel, Start ab Takt 1, sonst
+Song Position (nächste 16tel) + Continue, Stop; Loop-Sprünge laufen weiter; die Clock des TD-3
+geht dann nicht an die App. Das Menü stellt „Timing“ / „BPM“ des Song-Ablaufs in der App ein, beide
+sind im Plugin ausgeblendet. Versatz zum Live-Audio: Spur-Verzögerung.
 **Fenster zu:** Die App selbst läuft nur bei offenem Fenster (Take/Auto, Song-Ablauf). Das Plugin
 hält Port, Weiterleitung, Clock und 12/16 aber auch ohne Fenster; was der TD-3 in der Zeit
 schickt, bekommt die App beim Öffnen (letzte 10 s). Im Log steht beim Laden die Build-Zeit.
