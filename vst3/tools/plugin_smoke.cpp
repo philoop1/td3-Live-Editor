@@ -81,6 +81,9 @@ int main(int argc, char** argv)
 {
     if (argc < 2) { std::printf("usage: plugin_smoke <plugin.vst3> [loopback port]\n"); return 2; }
     const juce::String loopPort = argc > 2 ? juce::String(argv[2]) : juce::String();
+    // never touch the real TD-3 here (Live may be using it): without a loopback port the plugin
+    // looks for a port that does not exist
+    if (loopPort.isEmpty()) _putenv_s("TD3VST_PORT", "(no port - plugin_smoke)");
     if (loopPort.isNotEmpty())
     {
         _putenv_s("TD3VST_PORT", loopPort.toRawUTF8());              // the plugin listens there,
@@ -214,7 +217,7 @@ int main(int argc, char** argv)
         check(loaded, "page loaded in WebView2");
         check(bridge, "JUCE bridge works (event from the page)");
         check(standIn, "web app runs on the VST Web MIDI stand-in");
-        check(portLine, "TD-3 port status logged");
+        check(portLine, "port status logged");
         a->editorBeingDeleted(ed.get());
         ed.reset();
         check(intAttr(*a, "editorW") == 1200, "editor size kept in state");

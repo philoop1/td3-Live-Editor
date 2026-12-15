@@ -102,7 +102,7 @@ bool TD3Port::tryOpen()
     {
         if (changed)
             td3::log("port: open failed - input '" + name + "' (WinMM id " + juce::String(inIdx) + "): "
-                     + (r == 0 ? juce::String("ok") : juce::String(step) + " -> " + juce::String(WinMidiIn::errorText(r)))
+                     + (r == 0 ? juce::String("ok") : juce::String(step) + " -> " + juce::String::fromUTF8(WinMidiIn::errorText(r).c_str()))
                      + "; output '" + dout->name + "': " + (out ? "ok" : "failed"));
         close();
         setStatus(State::busy, "TD-3 belegt - in Live (Einstellungen > MIDI: TD-3 Ein- und Ausgang aus) "

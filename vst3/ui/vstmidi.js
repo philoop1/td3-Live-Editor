@@ -62,5 +62,15 @@
     return Promise.resolve(access);
   };
   window.TD3_IN_VST = true;
+  // the plugin runs on a PC screen, not a phone: keep the A / S buttons under the steps in full
+  // screen too (the web app hides them there to save room on phones; the gestures still work)
+  var css = '#editMain:fullscreen .cell .flags, #editMain:-webkit-full-screen .cell .flags { display: flex !important; }';
+  function addStyle() {
+    var st = document.createElement('style');
+    st.id = 'td3vst-style';
+    st.textContent = css;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  if (document.head) addStyle(); else document.addEventListener('DOMContentLoaded', addStyle);
   if (document.readyState === 'complete') bind(); else window.addEventListener('load', bind);
 })();
