@@ -64,7 +64,12 @@
   window.TD3_IN_VST = true;
   // the plugin runs on a PC screen, not a phone: keep the A / S buttons under the steps in full
   // screen too (the web app hides them there to save room on phones; the gestures still work)
-  var css = '#editMain:fullscreen .cell .flags, #editMain:-webkit-full-screen .cell .flags { display: flex !important; }';
+  // In Live the tempo comes from Live or from the TD-3 (trigger), so the app's own playback
+  // (Play, BPM, Send clock, velocities and its hint) is hidden in the plugin; Clear, transpose and
+  // rotate in the same row stay.
+  var css = '#editMain:fullscreen .cell .flags, #editMain:-webkit-full-screen .cell .flags { display: flex !important; }\n'
+    + '#playBtn, label:has(> #bpm), label:has(> #sendClock), label:has(> #velN), label:has(> #velA),'
+    + ' #editPanel > .row:first-child + p.muted { display: none !important; }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';
