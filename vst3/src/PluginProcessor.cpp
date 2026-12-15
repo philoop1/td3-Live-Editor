@@ -329,8 +329,10 @@ void TD3Processor::setStateInformation(const void* data, int size)
     tripFlag = x->getBoolAttribute("tripFlag", false);
     if (x->hasAttribute("timing")) setTimingAbleton(x->getStringAttribute("timing") == "ableton");
     else setTimingAbleton(x->getBoolAttribute("clockToTd3", false));   // M4 test builds
-    editorW = juce::jlimit(600, 3000, x->getIntAttribute("editorW", 1100));
-    editorH = juce::jlimit(400, 2000, x->getIntAttribute("editorH", 720));
+    editorW = x->getIntAttribute("editorW", 0);
+    editorH = x->getIntAttribute("editorH", 0);
+    if (editorW == 1100 && editorH == 720) editorW = editorH = 0;   // the old default size: take the new one
+    if (editorW > 0) { editorW = juce::jlimit(600, 3000, editorW.load()); editorH = juce::jlimit(400, 2000, editorH.load()); }
     if (x->hasAttribute("slotG")) { slotG = juce::jlimit(-1, 15, x->getIntAttribute("slotG", -1)); slotP = juce::jlimit(-1, 127, x->getIntAttribute("slotP", -1)); }
     port.setPreferred(x->getStringAttribute("port"));
 }

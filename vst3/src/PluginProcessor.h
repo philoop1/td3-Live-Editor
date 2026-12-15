@@ -50,7 +50,7 @@ public:
     std::atomic<bool> clockToPage { false };  // clock from Live -> page
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
     std::atomic<double> liveBpm { 0.0 };      // Live's tempo (start tempo for Trigger in the page)
-    std::atomic<int> editorW { 1100 }, editorH { 720 };
+    std::atomic<int> editorW { 0 }, editorH { 0 };   // 0 = not set yet: the editor picks a size from the screen
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC
     std::atomic<int> slotG { -1 }, slotP { -1 };   // the running slot as the page last knew it (for 12 / 16)
 

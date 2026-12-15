@@ -47,6 +47,9 @@ private:
     juce::ToggleButton tripBtn;
     juce::ComboBox timingBox;
     void sendTiming();
+    juce::TextButton folderBtn;
+    static juce::File filesFolder();
+    void saveFile(const juce::var& v);
     double sentBpm = 0.0;
     void refreshSettings();
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted

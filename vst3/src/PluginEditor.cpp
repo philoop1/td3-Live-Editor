@@ -87,6 +87,7 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
         .withUserScript(embeddedText("vstmidi.js"))
         .withEventListener("ready", [safe](juce::var v) { if (safe) safe->pageReady(v); })
         .withEventListener("midi", [safe](juce::var v) { if (safe) safe->fromPage(v); })
+        .withEventListener("save", [safe](juce::var v) { if (safe) safe->saveFile(v); })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
 }
@@ -145,6 +146,10 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
         sendTiming();
     };
     addAndMakeVisible(timingBox);
+    folderBtn.setButtonText("Ordner");
+    folderBtn.setTooltip("Dokumente\\TD-3 Live Pattern oeffnen (gespeicherte Patterns, Backups)");
+    folderBtn.onClick = [] { auto f = filesFolder(); f.createDirectory(); f.startAsProcess(); };
+    addAndMakeVisible(folderBtn);
     proc.onSettingsChanged = [this] { refreshSettings(); };
     refreshSettings();
 
@@ -163,7 +168,17 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
 
     setResizable(true, true);
     setResizeLimits(600, 400, 3000, 2000);
-    setSize(proc.editorW.load(), proc.editorH.load());
+    // first time: as big as fits well (1500 x 960 at most, 90 % of the screen's free area)
+    int w = proc.editorW.load(), h = proc.editorH.load();
+    if (w <= 0 || h <= 0)
+    {
+        auto area = juce::Rectangle<int>(1500, 960);
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            area = d->userBounds.toNearestInt();
+        w = juce::jlimit(600, 1500, (int)(area.getWidth() * 0.9));
+        h = juce::jlimit(400, 960, (int)(area.getHeight() * 0.9) - 40);
+    }
+    setSize(w, h);
     startTimer(200);
 }
 
@@ -200,6 +215,7 @@ void TD3Editor::resized()
     learnBtn.setBounds(bar.removeFromLeft(92).reduced(2, 1));
     tripBtn.setBounds(bar.removeFromLeft(120));
     timingBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
+    folderBtn.setBounds(bar.removeFromRight(80).reduced(2, 1));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
@@ -212,7 +228,8 @@ void TD3Editor::showPortStatus()
     refreshPortBox();
     juce::String text = web ? proc.port.getStatusText()
                             : "WebView2 nicht verfuegbar - Microsoft Edge WebView2 Runtime installieren. " + proc.port.getStatusText();
-    status.setText(text + (on ? "   ·   gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) : juce::String()),
+    // connected: the page shows it in its MIDI pill, here only the counters
+    status.setText(on ? "gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) : text,
                    juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
     if (web && bridgeReady)
@@ -232,6 +249,32 @@ void TD3Editor::pageReady(const juce::var& info)
     showPortStatus();
     sendTiming();
     proc.deliver();
+}
+
+// Files the app saves (pattern .json, backups .syx, diagnosis): instead of the browser's download
+// to Documents\TD-3 Live Pattern (backups in Backups\), never over an existing file.
+juce::File TD3Editor::filesFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("TD-3 Live Pattern");
+}
+
+void TD3Editor::saveFile(const juce::var& v)
+{
+    const auto name = juce::File::createLegalFileName(v["name"].toString().trim());
+    juce::MemoryBlock data;
+    if (name.isEmpty() || !data.fromBase64Encoding(v["b64"].toString())) return;
+    auto dir = filesFolder();
+    if (name.startsWith("td3-backup") || name.startsWith("td3-song-slot")) dir = dir.getChildFile("Backups");
+    dir.createDirectory();
+    auto f = dir.getChildFile(name);
+    if (f.exists()) f = f.getNonexistentSibling(true);
+    const bool ok = f.replaceWithData(data.getData(), data.getSize());
+    td3::log((ok ? "saved " : "could not save ") + f.getFullPathName() + " (" + juce::String((int)data.getSize()) + " bytes)");
+    if (!canReceive()) return;
+    auto* o = new juce::DynamicObject();
+    o->setProperty("ok", ok);
+    o->setProperty("path", f.getFullPathName());
+    web->emitEventIfBrowserIsVisible("saved", juce::var(o));
 }
 
 // 'timing' {mode: 'notes'|'clock', bpm}: the app's Timing (song) follows the plugin's menu; in

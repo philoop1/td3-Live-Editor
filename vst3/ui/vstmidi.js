@@ -11,6 +11,8 @@
 //                    event 'setlen' {len: 12|16, trip: 0|1}
 //                    event 'timing' {mode: 'notes'|'clock', bpm}  (the song's Timing / BPM)
 //   page -> plugin : event 'slot'  {g, p}   (the running slot, when it changes)
+//                    event 'save'  {name, b64}  (a download: saved to Documents\TD-3 Live Pattern)
+//   plugin -> page : event 'saved' {ok, path}
 (function () {
   if (!/[?&]vst\b/.test(location.search)) return;
   var backend = function () { return window.__JUCE__ && window.__JUCE__.backend; };
@@ -52,6 +54,10 @@
         if (access.onstatechange) access.onstatechange({ port: input });
       }
     });
+    b.addEventListener('saved', function (o) {
+      var el = document.getElementById('sysState');
+      if (el) el.textContent = (o.ok ? 'saved to ' : 'could not save ') + o.path;
+    });
     b.addEventListener('timing', function (o) {
       var set = function (id, v) {
         var el = document.getElementById(id);
@@ -75,6 +81,19 @@
       if (k && k !== lastSlot) { lastSlot = k; b.emitEvent('slot', { g: t.g, p: t.p }); }
     }, 500);
   }
+  // the app's downloads (a.download + blob URL) go to the plugin, which saves them to
+  // Documents\TD-3 Live Pattern instead of the browser's download folder
+  var origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    var b = backend();
+    if (!this.download || !/^blob:/.test(this.href) || !b) return origClick.call(this);
+    var name = this.download;
+    fetch(this.href).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+      var bytes = new Uint8Array(buf), s = '';
+      for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      b.emitEvent('save', { name: name, b64: btoa(s) });
+    });
+  };
   navigator.requestMIDIAccess = function () {
     calls++;
     // the app writes "MIDI + SysEx ok" into the pill when this resolves: show the port state again
