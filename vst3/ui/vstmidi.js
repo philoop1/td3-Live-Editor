@@ -9,6 +9,7 @@
 //                    so the app gets the real gaps between notes, as Web MIDI in Chrome gives them)
 //                    event 'port' {state: 'connected'|'disconnected', text}
 //                    event 'setlen' {len: 12|16, trip: 0|1}
+//   page -> plugin : event 'slot'  {g, p}   (the running slot, when it changes)
 (function () {
   if (!/[?&]vst\b/.test(location.search)) return;
   var backend = function () { return window.__JUCE__ && window.__JUCE__.backend; };
@@ -54,6 +55,15 @@
     bound = true;
     flush();
     b.emitEvent('ready', { calls: calls, app: !!window.TD3 });
+    // the running slot (S.target in the page), so the plugin can switch 12 / 16 itself while the
+    // window is closed; a chain sends its first slot. S is the page's global (script scope).
+    var lastSlot = '';
+    setInterval(function () {
+      var t = null;
+      try { t = (typeof S !== 'undefined' && S.target) ? S.target : null; } catch (e) {}
+      var k = t ? t.g + ' ' + t.p : '';
+      if (k && k !== lastSlot) { lastSlot = k; b.emitEvent('slot', { g: t.g, p: t.p }); }
+    }, 500);
   }
   navigator.requestMIDIAccess = function () {
     calls++;

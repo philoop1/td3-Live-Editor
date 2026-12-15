@@ -25,9 +25,17 @@ Sendungen der App (Wiedergabe mit Clock) laufen über diesen Thread.
 **12 / 16 per CC:** unten in der Leiste „12/16 per CC“ (Vorgabe 85, „Learn“ nimmt die nächste CC
 der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt; „+ Triolen-Flag“ setzt das
 Flag mit. Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (frischer Dump, nur die
-Längen-Bytes) – bei geschlossenem Fenster wartet der Wechsel und passiert beim Öffnen (M5: auch
-ohne Fenster). Groove Lines: Plugin-Spur auf MIDI From = Groove-Lines-Spur, Post FX.
-Noch nicht: Clock aus Live (M4).
+Längen-Bytes). Ist das Fenster zu, macht das Plugin dasselbe selbst – am Slot, den die App
+zuletzt als laufend kannte (steht auch im Projekt). Groove Lines: Plugin-Spur auf MIDI From =
+Groove-Lines-Spur, Post FX.
+**Clock aus Live (M4):** „Clock -> TD-3“ schickt Lives Transport als MIDI-Clock an den TD-3
+(TD-3 auf MIDI-Sync stellen): 24 Ticks pro Viertel, Start ab Takt 1, sonst Song Position (nächste
+16tel) + Continue, Stop. Loop-Sprünge: die Ticks laufen von der neuen Stelle weiter. „Clock -> App“
+gibt der App Lives Clock statt der des TD-3 (die des TD-3 wird dann nicht an die App gereicht);
+in der App „Timing: TD-3 clock“ wählen. Versatz zum Live-Audio: Spur-Verzögerung.
+**Fenster zu:** Die App selbst läuft nur bei offenem Fenster (Take/Auto, Song-Ablauf). Das Plugin
+hält Port, Weiterleitung, Clock und 12/16 aber auch ohne Fenster; was der TD-3 in der Zeit
+schickt, bekommt die App beim Öffnen (letzte 10 s). Im Log steht beim Laden die Build-Zeit.
 
 **In Live:** Einstellungen → Link/Tempo/MIDI: TD-3 bei Eingang und Ausgang ganz aus (Track,
 Sync, Remote), sonst meldet das Plugin „TD-3 belegt“. Chrome mit der Web-App schließen.

@@ -9,7 +9,8 @@
 
 // A silent instrument: the web app in a WebView2 editor, the TD-3 port owned here (so it stays
 // open while the editor is closed). Notes / CCs on the track go to the TD-3 at their time; the
-// length CC (85) switches the running slot to 12 / 16 steps. The clock from Live comes in M4.
+// length CC (85) switches the running slot to 12 / 16 steps. A MIDI clock made from Live's
+// transport can go to the page and / or the TD-3.
 class TD3Processor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -46,6 +47,7 @@ public:
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
     std::atomic<int> editorW { 1100 }, editorH { 720 };
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC
+    std::atomic<int> slotG { -1 }, slotP { -1 };   // the running slot as the page last knew it (for 12 / 16)
 
     TD3Port port;
     MidiSender sender { port };   // everything to the TD-3 goes through it
@@ -54,21 +56,43 @@ public:
     // the last 10 s are kept and handed over when the page can take them. Message thread.
     void deliver();
 
-    // 12 / 16 from the length CC: to the page (its setLength: fresh dump, only the length bytes);
-    // while the page is not there it waits and is done when the editor opens. Message thread.
+    // 12 / 16 from the length CC: the page does it when it is there (its setLength: fresh dump,
+    // only the length bytes); with the window closed the plugin does the same itself. Message thread.
     void applyLength();
+    void setSlot(int g, int p);   // from the page
     std::function<void()> onSettingsChanged;   // learn finished etc. (editor refreshes)
 
 private:
     void timerCallback() override;
     void allNotesOff(double dueMs);
+    void fromTd3(std::vector<TD3Port::Msg>& batch);
+
+    // clock from Live (audio thread)
+    void makeClock(const juce::AudioPlayHead::PositionInfo* pos, double blockStart, double msPerSample, int numSamples);
+    void emitClock(double dueMs, const juce::uint8* b, int n, bool toTd3, bool toPage);
+    bool clockRunning = false, clockTd3 = false, clockPage = false;
+    juce::int64 nextTick = 0;
+    double lastPpqEnd = 0.0;
+    std::atomic<int> ticksTd3 { 0 }, ticksPage { 0 };
+    std::atomic<int> clockEvent { 0 };   // 1 started, 2 stopped (for the log)
+    // clock for the page: audio thread -> timer, then into pending at its time
+    struct Short { double due; juce::uint8 b[3]; int n; };
+    juce::AbstractFifo pageFifo { 4096 };
+    std::vector<Short> pageData = std::vector<Short>(4096);
+    std::vector<TD3Port::Msg> pageHold;   // message thread: not due yet
+
+    // 12 / 16 by the plugin itself (message thread)
+    struct LenJob { int len = 0; bool trip = false; int g = -1, p = -1; double deadline = 0; bool waiting = false; } job;
+    void startNativeLength(int len, bool trip);
+    void finishNativeLength(TD3Port::Bytes d);
 
     std::deque<TD3Port::Msg> pending;
     double sr = 44100.0;
     std::atomic<int> lenRequest { 0 };     // audio -> message thread: 12 or 16 (0 = none)
     std::atomic<bool> learned { false };
     int lastLenState = -1;                 // audio thread: 1 = >= 64, 0 = < 64
-    int waitingLen = 0;                    // message thread: 12 / 16 not done yet (no page)
+    int waitingLen = 0;                    // message thread: 12 / 16 not done yet
+    bool waitingTrip = false;
     bool wasPlaying = false;               // audio thread
     std::array<std::bitset<128>, 16> held; // audio thread: notes on at the TD-3
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TD3Processor)

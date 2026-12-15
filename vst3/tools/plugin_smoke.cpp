@@ -13,6 +13,7 @@
 #include <thread>
 #include <atomic>
 #include <mutex>
+#include <functional>
 
 static int failures = 0;
 static void check(bool ok, const char* what)
@@ -87,6 +88,23 @@ static void choosePort(juce::AudioPluginInstance& p, const juce::String& port)
     juce::AudioProcessor::copyXmlToBinary(x, st);
     setComponentState(p, st);
 }
+
+// changes some attributes of the plugin's state, keeps the rest
+static void setAttrs(juce::AudioPluginInstance& p, std::function<void(juce::XmlElement&)> change)
+{
+    auto x = pluginXml(p);
+    if (!x) return;
+    change(*x);
+    juce::MemoryBlock st;
+    juce::AudioProcessor::copyXmlToBinary(*x, st);
+    setComponentState(p, st);
+}
+
+struct TestPlayHead : juce::AudioPlayHead
+{
+    PositionInfo info;
+    juce::Optional<PositionInfo> getPosition() const override { return info; }
+};
 
 // runs the message loop until both instances use the expected ports (the port thread checks every 2 s)
 static bool waitPorts(juce::AudioPluginInstance& a, const juce::String& pa, juce::AudioPluginInstance& b, const juce::String& pb)
@@ -197,10 +215,23 @@ int main(int argc, char** argv)
         {
             std::mutex m;
             std::vector<std::pair<double, juce::MidiMessage>> got;
+            juce::MidiOutput* td3 = nullptr;   // plays the TD-3: answers a dump request
+            juce::uint8 lenBytes[2] = { 0x01, 0x00 };
             void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& msg) override
             {
-                std::lock_guard<std::mutex> l(m);
-                got.emplace_back(msg.getTimeStamp() * 1000.0, msg);
+                {
+                    std::lock_guard<std::mutex> l(m);
+                    got.emplace_back(msg.getTimeStamp() * 1000.0, msg);
+                }
+                const auto* d = msg.getRawData();
+                if (td3 && msg.isSysEx() && msg.getRawDataSize() == 11 && d[7] == 0x77)
+                {
+                    juce::uint8 r[123] = { 0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A, 0x78, d[8], d[9] };
+                    for (int i = 10; i < 122; ++i) r[i] = (juce::uint8)(i % 16);
+                    r[108] = 0; r[109] = 0; r[110] = lenBytes[0]; r[111] = lenBytes[1];
+                    r[122] = 0xF7;
+                    td3->sendMessageNow(juce::MidiMessage(r, 123));
+                }
             }
         } rx;
         std::unique_ptr<juce::MidiInput> rin;
@@ -268,6 +299,119 @@ int main(int argc, char** argv)
             if (in.openedOk() && in.setPosition(logBefore)) text = in.readEntireStreamAsString();
             const bool to12 = text.contains("length CC 85 -> 12 steps"), to16 = text.contains("length CC 85 -> 16 steps");
             check(to12 && to16 && text.indexOf("-> 12 steps") == text.lastIndexOf("-> 12 steps"), "CC 85: 127 -> 12 steps, 0 -> 16 steps, a repeat does nothing");
+
+            // ---- M4: MIDI clock from Live's transport to the TD-3 ----
+            std::unique_ptr<juce::MidiOutput> fake;
+            for (auto& d : juce::MidiOutput::getAvailableDevices())
+                if (d.name == loopPort) fake = juce::MidiOutput::openDevice(d.identifier);
+            rx.td3 = fake.get();
+            { std::lock_guard<std::mutex> l(rx.m); rx.got.clear(); }
+            rin->start();
+            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("clockToTd3", true); x.setAttribute("clockToPage", false); });
+            TestPlayHead ph;
+            ph.info.setBpm(120.0);
+            a->setPlayHead(&ph);
+            a->prepareToPlay(rate, block);
+            auto runTransport = [&](double fromPpq, int playBlocks, double& startT) {
+                const double s0 = juce::Time::getMillisecondCounterHiRes() + 20.0;
+                for (int bl = 0; bl < playBlocks + 5; ++bl)
+                {
+                    while (juce::Time::getMillisecondCounterHiRes() < s0 + bl * 10.0 - 3.0) juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
+                    while (juce::Time::getMillisecondCounterHiRes() < s0 + bl * 10.0) juce::Thread::yield();
+                    if (bl == 0) startT = juce::Time::getMillisecondCounterHiRes();
+                    const bool play = bl < playBlocks;
+                    ph.info.setIsPlaying(play);
+                    ph.info.setPpqPosition(fromPpq + bl * 0.02);   // 120 bpm, 10 ms blocks
+                    juce::MidiBuffer mb;
+                    buf.clear();
+                    a->processBlock(buf, mb);
+                }
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+            };
+            double startT = 0;
+            runTransport(0.0, 120, startT);   // bar 1 .. ppq 2.4
+            std::vector<double> ticks; int fa = 0, fbN = 0, fcN = 0, firstAfterStart = -1;
+            {
+                std::lock_guard<std::mutex> l(rx.m);
+                for (auto& [t, m] : rx.got)
+                {
+                    const auto b = m.getRawData()[0];
+                    if (b == 0xF8) { ticks.push_back(t); if (fa && firstAfterStart < 0) firstAfterStart = 1; }
+                    else if (b == 0xFA) { fa++; if (!ticks.empty()) firstAfterStart = 0; }
+                    else if (b == 0xFB) fbN++;
+                    else if (b == 0xFC) fcN++;
+                }
+                rx.got.clear();
+            }
+            check(fa == 1 && firstAfterStart == 1 && fcN == 1 && fbN == 0, "clock: Start before the first tick, Stop at the end");
+            check(ticks.size() == 58, "clock: 24 ticks per quarter (58 in 2.4 quarters)");
+            if (ticks.size() > 2)
+            {
+                double lo = 1e9, hi = -1e9;
+                for (size_t k = 0; k < ticks.size(); ++k) { const double e = ticks[k] - (startT + k * 500.0 / 24.0); lo = juce::jmin(lo, e); hi = juce::jmax(hi, e); }
+                std::printf("      clock tick - due: %.1f .. %.1f ms (spread %.1f ms), %d ticks\n", lo, hi, hi - lo, (int)ticks.size());
+                check(hi - lo < 4.0, "clock: ticks at 120 bpm within 4 ms");
+            }
+            runTransport(1.1, 20, startT);   // from the middle: Song Position + Continue
+            int sppVal = -1, fb2 = 0, ticks2 = 0, fa2 = 0;
+            {
+                std::lock_guard<std::mutex> l(rx.m);
+                for (auto& [t, m] : rx.got)
+                {
+                    const auto* d = m.getRawData();
+                    if (d[0] == 0xF2) sppVal = d[1] | (d[2] << 7);
+                    else if (d[0] == 0xFB) fb2++;
+                    else if (d[0] == 0xFA) fa2++;
+                    else if (d[0] == 0xF8) ticks2++;
+                }
+                rx.got.clear();
+            }
+            check(sppVal == 5 && fb2 == 1 && fa2 == 0 && ticks2 == 6, "clock: start at ppq 1.1 -> Song Position 5 (16ths) + Continue, ticks from ppq 1.25");
+            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("clockToTd3", false); });
+            runTransport(0.0, 10, startT);
+            {
+                std::lock_guard<std::mutex> l(rx.m);
+                int any = 0;
+                for (auto& [t, m] : rx.got) if (m.getRawData()[0] >= 0xF8 || m.getRawData()[0] == 0xF2) ++any;
+                check(any == 0, "clock: off -> nothing");
+                rx.got.clear();
+            }
+
+            // ---- M5: 12 / 16 by the plugin itself (no page: the editor is closed) ----
+            setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("slotG", 2); x.setAttribute("slotP", 5); x.setAttribute("tripFlag", true); });
+            auto sendCC = [&](int v) {
+                juce::MidiBuffer mb;
+                mb.addEvent(juce::MidiMessage::controllerEvent(1, 85, v), 0);
+                buf.clear();
+                a->processBlock(buf, mb);
+                for (int i = 0; i < 150; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+            };
+            auto lastWrite = [&]() -> std::vector<juce::uint8> {
+                std::lock_guard<std::mutex> l(rx.m);
+                std::vector<juce::uint8> w; int req = 0;
+                for (auto& [t, m] : rx.got)
+                {
+                    const auto* d = m.getRawData();
+                    if (m.isSysEx() && m.getRawDataSize() == 11 && d[7] == 0x77 && d[8] == 2 && d[9] == 5) ++req;
+                    if (m.isSysEx() && m.getRawDataSize() == 123 && d[7] == 0x78) w.assign(d, d + 123);
+                }
+                rx.got.clear();
+                if (req != 1) w.clear();
+                return w;
+            };
+            rx.lenBytes[0] = 0x01; rx.lenBytes[1] = 0x00;   // the TD-3 has 16
+            sendCC(127);
+            auto w = lastWrite();
+            check(w.size() == 123 && w[8] == 2 && w[9] == 5 && w[110] == 0 && w[111] == 12 && w[108] == 0 && w[109] == 1 && w[50] == 50 % 16,
+                  "12 / 16 without window: dump fetched, written back with length 12 + triplet flag, rest unchanged");
+            rx.lenBytes[0] = 0x00; rx.lenBytes[1] = 0x0C;   // now it has 12
+            sendCC(0);
+            w = lastWrite();
+            check(w.size() == 123 && w[110] == 1 && w[111] == 0 && w[109] == 0, "12 / 16 without window: back to 16");
+            a->releaseResources();
+            a->setPlayHead(nullptr);
+            rin->stop();
+            rx.td3 = nullptr;
         }
     }
 

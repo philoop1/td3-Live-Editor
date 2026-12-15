@@ -44,7 +44,7 @@ private:
     void refreshPortBox();
     juce::Label ccLabel, ccNum;           // length 12 / 16 by CC
     juce::TextButton learnBtn;
-    juce::ToggleButton tripBtn;
+    juce::ToggleButton tripBtn, clockPageBtn, clockTd3Btn;
     void refreshSettings();
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
     int nIn = 0, nOut = 0;
