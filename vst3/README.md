@@ -13,7 +13,12 @@ M2 Teil 1: jede Nachricht vom TD-3 trägt die Ankunftszeit des MIDI-Treibers, di
 auf ihre Uhr um (`timeStamp` wie in Chrome – nötig für NoteClock / Take / Auto). Bei
 geschlossenem oder verstecktem Fenster bewahrt das Plugin die letzten 10 s auf und gibt sie beim
 Öffnen an die Seite. Alle 10 s steht im Log, was vom TD-3 kam (Noten, Clock, Start/Stop, SysEx).
-Noch nicht: Live-Noten an den TD-3, 12/16 per CC, Clock aus Live, „übernehmen“-Knopf (M2–M4).
+**Zwei (oder mehr) TD-3:** eine Instanz pro TD-3, jede auf ihrer Spur. Unten links im Plugin
+wählt man den Port („Auto“ = erster freier TD-3; die Wahl steht im Live-Projekt). Ein Port gehört
+immer nur einer Instanz; eine Instanz auf Auto gibt einen Port frei, den eine andere ausdrücklich
+gewählt hat. Öffnen/Schließen/Prüfen des Ports läuft auf einem eigenen Thread – ein hängender
+TD-3-Treiber friert Live nicht ein.
+Noch nicht: Live-Noten an den TD-3, 12/16 per CC, Clock aus Live (M3–M4).
 
 **In Live:** Einstellungen → Link/Tempo/MIDI: TD-3 bei Eingang und Ausgang ganz aus (Track,
 Sync, Remote), sonst meldet das Plugin „TD-3 belegt“. Chrome mit der Web-App schließen.
@@ -49,8 +54,11 @@ Test (lädt die .vst3 wie ein Host, öffnet den Editor, wartet auf die Seite):
 & "vst3\build\plugin_smoke_artefacts\Release\plugin_smoke.exe" "vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3"
 ```
 
-Mit einem loopMIDI-Port als Ersatz für den TD-3 prüft der Test auch den Empfang samt
-Treiber-Zeitstempeln (`TD3VST_PORT` / `TD3VST_PORT_OUT` setzen Ports statt des TD-3):
+Mit loopMIDI-Ports als Ersatz für zwei TD-3 prüft der Test auch die Port-Wahl zweier Instanzen
+und den Empfang samt Treiber-Zeitstempeln (`TD3VST_PORT` / `TD3VST_PORT_OUT`, je eine
+`;`-Liste, setzen Ports statt der TD-3). Gebraucht werden die loopMIDI-Ports „loopMIDI Port“,
+„loopMIDI Port 1“ und „loopMIDI Port 2“ (andere Namen: als 3. und 4. Argument). Ohne Argument
+fasst der Test keinen echten TD-3 an:
 
 ```
 & "vst3\build\plugin_smoke_artefacts\Release\plugin_smoke.exe" "vst3\build\TD3LivePattern_artefacts\Release\VST3\TD-3 Live Pattern.vst3" "loopMIDI Port 2"

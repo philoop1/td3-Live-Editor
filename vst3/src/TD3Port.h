@@ -6,12 +6,12 @@
 #include <vector>
 #include "WinMidiIn.h"
 
-// The TD-3 USB MIDI port, owned by the plugin (Live must have it off: Windows 10 MME is
-// single-client). Finds the first in/out whose name contains "TD-3", opens both, retries every
-// 2 s and on device changes. Only one TD3Port in the process holds the port at a time; the
-// others report "otherInstance" and take over when it is free.
+// One TD-3 USB MIDI port, owned by this plugin instance (Live must have it off: Windows 10 MME is
+// single-client). Several TD-3s: one instance per TD-3, each with its own port; a port is held by
+// at most one instance in the process (lock per port). "Auto" takes the first free TD-3.
+// Opening, closing and the device check run on an own thread (a hanging driver must not freeze
+// the host's UI); results come back to the message thread.
 // Input: straight WinMM (WinMidiIn); output: juce::MidiOutput.
-// Everything public is for the message thread, except that the MIDI thread fills the inbox.
 class TD3Port : private juce::AsyncUpdater, private juce::Timer
 {
 public:
@@ -24,47 +24,72 @@ public:
     TD3Port();
     ~TD3Port() override;
 
-    // to the TD-3 (complete messages: one short message or one SysEx F0 .. F7)
+    // to the TD-3 (complete messages: one short message or one SysEx F0 .. F7). Any thread.
     bool send(const juce::uint8* data, int size);
 
+    // message thread
     State getState() const { return state; }
     juce::String getStatusText() const { return statusText; }
-    juce::String getPortName() const { return portName; }
+    juce::String getPortName() const { return portName; }   // the input in use, "" if none
+    void setPreferred(const juce::String& inputName);       // "" = auto (first free TD-3)
+    juce::String getPreferred() const;
+    juce::StringArray getCandidates() const;                 // TD-3 ports seen at the last check
 
     std::function<void(std::vector<Msg>&)> onReceive;     // batch of messages from the TD-3
-    std::function<void()> onStatus;                        // state / text changed
+    std::function<void()> onStatus;                        // state / text / port changed
 
-    // the TD-3's port; for tests other ports (e.g. loopMIDI) through TD3VST_PORT (input) and
-    // TD3VST_PORT_OUT (output; a loopback port cannot be opened twice for output)
-    static bool nameMatches(const juce::String& name, bool output = false)
-    {
-        auto test = juce::SystemStats::getEnvironmentVariable("TD3VST_PORT", {});
-        if (output) test = juce::SystemStats::getEnvironmentVariable("TD3VST_PORT_OUT", test);
-        if (test.isNotEmpty()) return name == test;
-        return name.containsIgnoreCase("TD-3") || name.containsIgnoreCase("TD3");
-    }
+    // TD-3 ports by name; for tests other ports through TD3VST_PORT (input names, ';'-separated)
+    // and TD3VST_PORT_OUT (the outputs that go with them, same order)
+    static juce::StringArray testInputs();
+    static juce::StringArray testOutputs();
 
 private:
-    void init();
+    struct Candidate { juce::String in; int inId = -1; juce::String outName, outIdent; };
+    static std::vector<Candidate> findCandidates();   // io thread
+
+    class IoThread : public juce::Thread
+    {
+    public:
+        explicit IoThread(TD3Port& p) : Thread("TD-3 port"), owner(p) {}
+        void run() override;
+        TD3Port& owner;
+    };
+
+    void step();                                    // io thread: check / open / close
+    bool openCandidate(const Candidate& c, juce::String& why);   // io thread
+    void closeIo();                                 // io thread
+    void report(State s, const juce::String& text, const juce::String& port);   // io thread -> message thread
     void incoming(const juce::uint8* d, int n, double agoMs);   // driver / buffer thread
     void handleAsyncUpdate() override;
     void timerCallback() override;
-    void check();
-    bool tryOpen();
-    void close();
-    void setStatus(State s, const juce::String& text);
+    void logTraffic();
 
+    static bool tryLock(const juce::String& port, TD3Port* who);
+    static void unlock(const juce::String& port, TD3Port* who);
+
+    // io thread only
     WinMidiIn in;
+    juce::String curIn;
+    juce::String lastReport;
+
+    std::mutex outLock;                       // out: opened on the io thread, used by send()
     std::unique_ptr<juce::MidiOutput> out;
-    juce::String inName, outId, portName;
-    std::atomic<bool> firstIn { true };
-    double openedAt = 0;
+
+    mutable std::mutex shared;                // between the io thread and the message thread
+    juce::String preferred, candidatesNames;  // candidates as one '\n' string
+    bool hasResult = false;
+    State resState = State::searching;
+    juce::String resText, resPort;
+
+    // message thread
     State state = State::searching;
-    juce::String statusText;
+    juce::String statusText { "suche TD-3 ..." }, portName;
     juce::MidiDeviceListConnection deviceWatch;
 
     std::mutex inboxLock;
     std::vector<Msg> inbox;
+    std::atomic<bool> firstIn { true };
+    std::atomic<double> openedAt { 0.0 };
 
     // traffic for the log (MIDI thread counts, the timer writes a line every 10 s)
     struct Counts { std::atomic<int> notes { 0 }, cc { 0 }, clock { 0 }, start { 0 }, cont { 0 }, stop { 0 }, sysex { 0 }, other { 0 }, noStamp { 0 }; };
@@ -72,9 +97,8 @@ private:
     std::atomic<int> txCount { 0 };
     double lagSum = 0, lagMax = 0; int lagN = 0;   // driver time -> message thread (ms), message thread only
     int ticks = 0, quietRuns = 0;
-    void logTraffic();
 
-    static std::atomic<TD3Port*> owner;   // the instance that holds the port
+    IoThread io { *this };   // last member: started in the constructor, stopped first in the destructor
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(TD3Port)
 };

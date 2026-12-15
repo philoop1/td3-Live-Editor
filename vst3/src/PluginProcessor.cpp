@@ -59,6 +59,8 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("clockToTd3", clockToTd3.load());
     x.setAttribute("editorW", editorW.load());
     x.setAttribute("editorH", editorH.load());
+    x.setAttribute("port", port.getPreferred());        // "" = Auto (first free TD-3)
+    x.setAttribute("activePort", port.getPortName());   // only for information / tests
     copyXmlToBinary(x, dest);
 }
 
@@ -72,6 +74,7 @@ void TD3Processor::setStateInformation(const void* data, int size)
     clockToTd3 = x->getBoolAttribute("clockToTd3", false);
     editorW = juce::jlimit(600, 3000, x->getIntAttribute("editorW", 1100));
     editorH = juce::jlimit(400, 2000, x->getIntAttribute("editorH", 720));
+    port.setPreferred(x->getStringAttribute("port"));
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TD3Processor(); }

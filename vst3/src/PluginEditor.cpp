@@ -100,6 +100,14 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     status.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
     status.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status);
+    portBox.setTooltip("TD-3 dieser Instanz (fuer zwei TD-3: zwei Instanzen auf zwei Spuren)");
+    portBox.onChange = [this] {
+        const int id = portBox.getSelectedId();
+        if (id <= 0) return;
+        proc.port.setPreferred(id == 1 ? juce::String() : portBox.getItemText(portBox.getSelectedItemIndex()));
+    };
+    addAndMakeVisible(portBox);
+    refreshPortBox();
 
     const auto opts = browserOptions();
     if (juce::WebBrowserComponent::areOptionsSupported(opts))
@@ -127,7 +135,9 @@ void TD3Editor::paint(juce::Graphics& g) { g.fillAll(bg); }
 void TD3Editor::resized()
 {
     auto r = getLocalBounds();
-    status.setBounds(r.removeFromBottom(22).reduced(6, 0));
+    auto bar = r.removeFromBottom(24);
+    portBox.setBounds(bar.removeFromLeft(200).reduced(2, 1));
+    status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
     proc.editorH = getHeight();
@@ -136,6 +146,7 @@ void TD3Editor::resized()
 void TD3Editor::showPortStatus()
 {
     const bool on = proc.port.getState() == TD3Port::State::connected;
+    refreshPortBox();
     juce::String text = web ? proc.port.getStatusText()
                             : "WebView2 nicht verfuegbar - Microsoft Edge WebView2 Runtime installieren. " + proc.port.getStatusText();
     status.setText(text + (on ? "   ·   gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) : juce::String()),
@@ -180,7 +191,26 @@ void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
     showPortStatus();
 }
 
-void TD3Editor::timerCallback() { if (canReceive()) proc.deliver(); }
+void TD3Editor::timerCallback()
+{
+    if (canReceive()) proc.deliver();
+    refreshPortBox();
+}
+
+// "Auto (erster freier TD-3)" + every TD-3 port seen; a chosen port that is not there stays listed
+void TD3Editor::refreshPortBox()
+{
+    auto ports = proc.port.getCandidates();
+    const auto pref = proc.port.getPreferred();
+    if (pref.isNotEmpty() && !ports.contains(pref)) ports.add(pref);
+    if (ports == shownPorts && pref == shownPreferred) return;
+    shownPorts = ports;
+    shownPreferred = pref;
+    portBox.clear(juce::dontSendNotification);
+    portBox.addItem("Auto (erster freier TD-3)", 1);
+    for (int i = 0; i < ports.size(); ++i) portBox.addItem(ports[i], i + 2);
+    portBox.setSelectedId(pref.isEmpty() ? 1 : ports.indexOf(pref) + 2, juce::dontSendNotification);
+}
 
 void TD3Editor::fromPage(const juce::var& msg)
 {

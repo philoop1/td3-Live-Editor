@@ -37,6 +37,10 @@ private:
     TD3Processor& proc;
     std::unique_ptr<Browser> web;
     juce::Label status;
+    juce::ComboBox portBox;               // which TD-3 this instance uses (one instance per TD-3)
+    juce::StringArray shownPorts;
+    juce::String shownPreferred { "\x01" };
+    void refreshPortBox();
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
     int nIn = 0, nOut = 0;
 

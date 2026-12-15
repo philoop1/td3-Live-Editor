@@ -71,6 +71,34 @@ static void setComponentState(juce::AudioPluginInstance& p, const juce::MemoryBl
     p.setStateInformation(st.getData(), (int)st.getSize());
 }
 
+static juce::String strAttr(juce::AudioPluginInstance& p, const char* name)
+{
+    const auto x = pluginXml(p);
+    return x ? x->getStringAttribute(name) : juce::String("?");
+}
+
+static void choosePort(juce::AudioPluginInstance& p, const juce::String& port)
+{
+    juce::XmlElement x("TD3LivePattern");
+    x.setAttribute("version", 1);
+    x.setAttribute("port", port);
+    juce::MemoryBlock st;
+    juce::AudioProcessor::copyXmlToBinary(x, st);
+    setComponentState(p, st);
+}
+
+// runs the message loop until both instances use the expected ports (the port thread checks every 2 s)
+static bool waitPorts(juce::AudioPluginInstance& a, const juce::String& pa, juce::AudioPluginInstance& b, const juce::String& pb)
+{
+    for (int i = 0; i < 100; ++i)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        if (strAttr(a, "activePort") == pa && strAttr(b, "activePort") == pb) return true;
+    }
+    std::printf("      ports now: a '%s', b '%s'\n", strAttr(a, "activePort").toRawUTF8(), strAttr(b, "activePort").toRawUTF8());
+    return false;
+}
+
 static int intAttr(juce::AudioPluginInstance& p, const char* name)
 {
     const auto x = pluginXml(p);
@@ -86,8 +114,12 @@ int main(int argc, char** argv)
     if (loopPort.isEmpty()) _putenv_s("TD3VST_PORT", "(no port - plugin_smoke)");
     if (loopPort.isNotEmpty())
     {
-        _putenv_s("TD3VST_PORT", loopPort.toRawUTF8());              // the plugin listens there,
-        _putenv_s("TD3VST_PORT_OUT", "Microsoft GS Wavetable Synth");  // sends elsewhere: the test sends into loopPort
+        // two "TD-3s" for two instances: <secondPort> (in + out) and loopPort (in; its out goes to
+        // <thirdPort>, because the test itself sends into loopPort's output)
+        const juce::String second = argc > 3 ? juce::String(argv[3]) : juce::String("loopMIDI Port 1");
+        const juce::String third = argc > 4 ? juce::String(argv[4]) : juce::String("loopMIDI Port");
+        _putenv_s("TD3VST_PORT", (second + ";" + loopPort).toRawUTF8());
+        _putenv_s("TD3VST_PORT_OUT", (second + ";" + third).toRawUTF8());
     }
     juce::ScopedJuceInitialiser_GUI gui;
 
@@ -133,6 +165,29 @@ int main(int argc, char** argv)
         check(intAttr(*b, "lenCC") == 42 && intAttr(*b, "tripFlag") == 1, "state save/restore");
         setComponentState(*b, juce::MemoryBlock("not a state", 11));
         check(intAttr(*b, "lenCC") == 42, "junk state ignored");
+    }
+
+    // two TD-3s: one instance per port, never two on the same port
+    if (loopPort.isNotEmpty())
+    {
+        const juce::String second = argc > 3 ? juce::String(argv[3]) : juce::String("loopMIDI Port 1");
+        choosePort(*a, {});
+        choosePort(*b, {});
+        // both on Auto: each gets one of the two
+        bool twoAuto = false;
+        for (int i = 0; i < 60 && !twoAuto; ++i)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+            const auto pa = strAttr(*a, "activePort"), pb = strAttr(*b, "activePort");
+            twoAuto = pa.isNotEmpty() && pb.isNotEmpty() && pa != pb;
+        }
+        check(twoAuto, "two instances on Auto take two different ports");
+        choosePort(*a, loopPort);   // a chooses the port b may hold: b moves to the other one
+        check(waitPorts(*a, loopPort, *b, second), "chosen port: the Auto instance gives it up and takes the other");
+        choosePort(*b, loopPort);   // b chooses a's port: a keeps it, b gets none
+        check(waitPorts(*a, loopPort, *b, ""), "a port chosen twice stays with the instance that has it");
+        choosePort(*b, {});
+        check(waitPorts(*a, loopPort, *b, second), "back on Auto: b takes the free port again");
     }
 
     // editor + page in WebView2: the plugin logs "page loaded" and "bridge ready"
