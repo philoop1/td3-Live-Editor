@@ -5,6 +5,19 @@ std::atomic<TD3Port*> TD3Port::owner { nullptr };
 
 TD3Port::TD3Port()
 {
+    // the port is opened on the message thread, whatever thread the host creates the plugin on
+    const bool onMsg = juce::MessageManager::existsAndIsCurrentThread();
+    td3::log(juce::String("port: created on ") + (onMsg ? "the message thread" : "another thread (opening deferred to the message thread)"));
+    if (onMsg) init();
+    else
+    {
+        juce::WeakReference<TD3Port> self(this);
+        juce::MessageManager::callAsync([self] { if (auto* p = self.get()) p->init(); });
+    }
+}
+
+void TD3Port::init()
+{
     deviceWatch = juce::MidiDeviceListConnection::make([this] { check(); });
     check();
     startTimer(2000);
@@ -13,8 +26,8 @@ TD3Port::TD3Port()
 TD3Port::~TD3Port()
 {
     stopTimer();
-    cancelPendingUpdate();
     close();
+    cancelPendingUpdate();
 }
 
 void TD3Port::setStatus(State s, const juce::String& text)
@@ -35,12 +48,16 @@ static const juce::MidiDeviceInfo* findTd3(const juce::Array<juce::MidiDeviceInf
 
 void TD3Port::check()
 {
-    if (in != nullptr)
+    if (in.isOpen())
     {
         // still plugged in?
-        bool there = false;
-        for (auto& d : juce::MidiInput::getAvailableDevices())
-            if (d.identifier == inId) there = true;
+        bool there = !in.deviceClosed();
+        if (there)
+        {
+            there = false;
+            for (auto& n : WinMidiIn::listInputs())
+                if (juce::String::fromUTF8(n.c_str()) == inName) there = true;
+        }
         if (there) return;
         close();
         setStatus(State::notFound, "TD-3 getrennt (USB?) - suche weiter ...");
@@ -57,11 +74,13 @@ bool TD3Port::tryOpen()
         return false;
     }
 
-    const auto ins = juce::MidiInput::getAvailableDevices();
+    const auto ins = WinMidiIn::listInputs();
+    int inIdx = -1;
+    for (size_t i = 0; i < ins.size() && inIdx < 0; ++i)
+        if (nameMatches(juce::String::fromUTF8(ins[i].c_str()), false)) inIdx = (int)i;
     const auto outs = juce::MidiOutput::getAvailableDevices();
-    const auto* di = findTd3(ins, false);
     const auto* dout = findTd3(outs, true);
-    if (di == nullptr || dout == nullptr)
+    if (inIdx < 0 || dout == nullptr)
     {
         setStatus(State::notFound, "TD-3 nicht gefunden (USB eingesteckt? an?) - suche weiter ...");
         return false;
@@ -74,29 +93,38 @@ bool TD3Port::tryOpen()
         return false;
     }
 
-    in = juce::MidiInput::openDevice(di->identifier, this);
+    const auto name = juce::String::fromUTF8(ins[(size_t)inIdx].c_str());
+    std::string step;
+    const auto r = in.open(inIdx, [this](const unsigned char* d, int n, double ago) { incoming(d, n, ago); }, step);
     out = juce::MidiOutput::openDevice(dout->identifier);
-    if (in == nullptr || out == nullptr)
+    const bool changed = state != State::busy;   // log the details once per busy phase
+    if (r != 0 || out == nullptr)
     {
+        if (changed)
+            td3::log("port: open failed - input '" + name + "' (WinMM id " + juce::String(inIdx) + "): "
+                     + (r == 0 ? juce::String("ok") : juce::String(step) + " -> " + juce::String(WinMidiIn::errorText(r)))
+                     + "; output '" + dout->name + "': " + (out ? "ok" : "failed"));
         close();
         setStatus(State::busy, "TD-3 belegt - in Live (Einstellungen > MIDI: TD-3 Ein- und Ausgang aus) "
                                "oder Chrome/Web-App schliessen. Neuer Versuch alle 2 s ...");
         return false;
     }
-    inId = di->identifier;
+    inName = name;
     outId = dout->identifier;
-    portName = di->name;
-    in->start();
-    setStatus(State::connected, "TD-3 verbunden (" + di->name + " / " + dout->name + ")");
+    portName = name;
+    firstIn = true;
+    openedAt = juce::Time::getMillisecondCounterHiRes();
+    td3::log("port: input '" + name + "' (WinMM id " + juce::String(inIdx) + ", own WinMM input) and output '"
+             + dout->name + "' [" + dout->identifier + "] open");
+    setStatus(State::connected, "TD-3 verbunden (" + name + " / " + dout->name + ")");
     return true;
 }
 
 void TD3Port::close()
 {
-    if (in != nullptr) in->stop();
-    in.reset();
+    in.close();
     out.reset();
-    inId = outId = {};
+    inName = outId = {};
     TD3Port* expected = this;
     owner.compare_exchange_strong(expected, nullptr);
 }
@@ -110,16 +138,12 @@ bool TD3Port::send(const juce::uint8* data, int size)
     return true;
 }
 
-void TD3Port::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m)
+void TD3Port::incoming(const juce::uint8* d, int n, double agoMs)
 {
-    // the driver's time stamp (JUCE: seconds on the getMillisecondCounterHiRes clock); if it
-    // looks wrong, the time it reached us
-    const double now = juce::Time::getMillisecondCounterHiRes();
-    double t = m.getTimeStamp() * 1000.0;
-    if (!(t > now - 2000.0 && t <= now + 1.0)) { t = now; ++rx.noStamp; }
+    // arrival time from the driver, on the plugin's clock (getMillisecondCounterHiRes)
+    if (agoMs < 0.0) { ++rx.noStamp; agoMs = 0.0; }
+    const double t = juce::Time::getMillisecondCounterHiRes() - agoMs;
 
-    const auto* d = m.getRawData();
-    const int n = m.getRawDataSize();
     if (n > 0)
     {
         const int st = d[0], hi = st & 0xF0;
@@ -152,7 +176,13 @@ void TD3Port::logTraffic()
               start = rx.start.exchange(0), cont = rx.cont.exchange(0), stop = rx.stop.exchange(0),
               sysex = rx.sysex.exchange(0), other = rx.other.exchange(0), tx = txCount.exchange(0),
               noStamp = rx.noStamp.exchange(0);
-    if (notes + cc + clock + start + cont + stop + sysex + other + tx == 0) return;
+    if (notes + cc + clock + start + cont + stop + sysex + other + tx == 0)
+    {
+        // quiet: say so once a minute while the port is open (shows that the input is alive but empty)
+        if (state == State::connected && ++quietRuns % 6 == 0) td3::log("midi: nothing in or out for 60 s");
+        return;
+    }
+    quietRuns = 0;
     td3::log(juce::String::formatted("midi 10 s: in notes %d, cc %d, clock %d, start/cont/stop %d/%d/%d, sysex %d, other %d; out %d; "
                                      "delay driver->plugin avg %.1f ms, max %.1f ms, without driver time %d",
                                      notes, cc, clock, start, cont, stop, sysex, other, tx,
@@ -168,6 +198,9 @@ void TD3Port::handleAsyncUpdate()
         batch.swap(inbox);
     }
     const double now = juce::Time::getMillisecondCounterHiRes();
+    if (!batch.empty() && firstIn.exchange(false))
+        td3::log(juce::String::formatted("port: first message from the TD-3 %.1f s after opening (%02X ...)",
+                                         (batch.front().t - openedAt) / 1000.0, batch.front().b.empty() ? 0 : batch.front().b[0]));
     for (auto& m : batch)
     {
         const double lag = now - m.t;

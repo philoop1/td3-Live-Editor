@@ -6,6 +6,9 @@ Web-App (`web/`, beim Bauen eingebettet, aufgerufen mit `?vst`); das Plugin öff
 selbst (sucht „TD-3“ im Namen, neuer Versuch alle 2 s und beim An-/Abstecken) und reicht SysEx,
 Clock und Noten zur Seite und zurück. `ui/vstmidi.js` (Web-MIDI-Ersatz, wie `web/maxmidi.js`)
 wird vor den Skripten der Seite eingespielt – `web/` bleibt unverändert.
+Eingang: eigene WinMM-Anbindung (`src/WinMidiIn.cpp`, midiInOpen + SysEx-Puffer), nicht JUCEs
+MidiInput – mit dem lief in Live vom TD-3 nichts ein. Geöffnet wird immer auf dem Message-Thread;
+das Log nennt Thread, Gerät, WinMM-Fehler und die erste empfangene Nachricht.
 M2 Teil 1: jede Nachricht vom TD-3 trägt die Ankunftszeit des MIDI-Treibers, die Seite rechnet sie
 auf ihre Uhr um (`timeStamp` wie in Chrome – nötig für NoteClock / Take / Auto). Bei
 geschlossenem oder verstecktem Fenster bewahrt das Plugin die letzten 10 s auf und gibt sie beim
@@ -31,10 +34,13 @@ cmake -S vst3 -B vst3/build -G "Visual Studio 17 2022" -A x64
 cmake --build vst3/build --config Release --parallel --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke td3_read
 ```
 
-Ohne Live einen Slot lesen (sendet nur die Dump-Anfrage 0x77, schreibt nichts):
+Ohne Live einen Slot lesen (sendet nur die Dump-Anfrage 0x77, schreibt nichts) und danach ein
+paar Sekunden zählen, was der TD-3 schickt (Noten/Clock, wenn er spielt). Eingang wie im Plugin
+über WinMM direkt; `--juce` nimmt zum Vergleich JUCEs MidiInput. Bricht nach einer Zeitgrenze ab:
 
 ```
-& "vst3\build\td3_read_artefacts\Release\td3_read.exe" 0 0
+& "vst3\build\td3_read_artefacts\Release\td3_read.exe" 0 0 --listen 5
+& "vst3\build\td3_read_artefacts\Release\td3_read.exe" 0 0 --listen 5 --juce
 ```
 
 Test (lädt die .vst3 wie ein Host, öffnet den Editor, wartet auf die Seite):

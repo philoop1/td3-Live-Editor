@@ -4,13 +4,15 @@
 #include <functional>
 #include <mutex>
 #include <vector>
+#include "WinMidiIn.h"
 
 // The TD-3 USB MIDI port, owned by the plugin (Live must have it off: Windows 10 MME is
 // single-client). Finds the first in/out whose name contains "TD-3", opens both, retries every
 // 2 s and on device changes. Only one TD3Port in the process holds the port at a time; the
 // others report "otherInstance" and take over when it is free.
+// Input: straight WinMM (WinMidiIn); output: juce::MidiOutput.
 // Everything public is for the message thread, except that the MIDI thread fills the inbox.
-class TD3Port : private juce::MidiInputCallback, private juce::AsyncUpdater, private juce::Timer
+class TD3Port : private juce::AsyncUpdater, private juce::Timer
 {
 public:
     enum class State { searching, notFound, busy, otherInstance, connected };
@@ -43,7 +45,8 @@ public:
     }
 
 private:
-    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override;
+    void init();
+    void incoming(const juce::uint8* d, int n, double agoMs);   // driver / buffer thread
     void handleAsyncUpdate() override;
     void timerCallback() override;
     void check();
@@ -51,9 +54,11 @@ private:
     void close();
     void setStatus(State s, const juce::String& text);
 
-    std::unique_ptr<juce::MidiInput> in;
+    WinMidiIn in;
     std::unique_ptr<juce::MidiOutput> out;
-    juce::String inId, outId, portName;
+    juce::String inName, outId, portName;
+    std::atomic<bool> firstIn { true };
+    double openedAt = 0;
     State state = State::searching;
     juce::String statusText;
     juce::MidiDeviceListConnection deviceWatch;
@@ -66,7 +71,7 @@ private:
     Counts rx;
     std::atomic<int> txCount { 0 };
     double lagSum = 0, lagMax = 0; int lagN = 0;   // driver time -> message thread (ms), message thread only
-    int ticks = 0;
+    int ticks = 0, quietRuns = 0;
     void logTraffic();
 
     static std::atomic<TD3Port*> owner;   // the instance that holds the port
