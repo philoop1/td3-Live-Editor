@@ -34,6 +34,11 @@ an den TD-3 (auf MIDI-Sync stellen) und an die App: 24 Ticks pro Viertel, Start 
 Song Position (nächste 16tel) + Continue, Stop; Loop-Sprünge laufen weiter; die Clock des TD-3
 geht dann nicht an die App. Das Menü stellt „Timing“ / „BPM“ des Song-Ablaufs in der App ein, beide
 sind im Plugin ausgeblendet. Versatz zum Live-Audio: Spur-Verzögerung.
+**Versatz-Anzeige:** Läuft Live und hat die App den Slot gefunden (Take/Auto), zeigt die untere
+Zeile, wo Schritt 1 des TD-3 in Lives Takt liegt („TD-3 Schritt 1 = Live 1.1 (auf der Eins)“ oder
+„… Live 2.3 (versetzt um 6 16tel)“; Zählzeit.16tel). Im Trigger-Betrieb kann der TD-3 versetzt
+laufen – vor dem Kürzen auf 8 prüfen. **Schreib-Log:** Jeder Dump an den TD-3 steht mit Slot und
+Länge im Log („write 03 05 from the app: length 8 …“).
 **Dateien:** Was die App speichert (Pattern .json, Diagnose, Backups .syx) landet im Plugin in
 `Dokumente\TD-3 Live Pattern` (Backups in `Backups\`), nie über eine vorhandene Datei; „Ordner“
 unten rechts öffnet ihn. Die App-Daten (Slot-Kopien, Song, Einstellungen) liegen in

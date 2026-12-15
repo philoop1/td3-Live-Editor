@@ -3,6 +3,7 @@
 #include "Log.h"
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 TD3Processor::TD3Processor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
@@ -58,6 +59,38 @@ void TD3Processor::fromTd3(std::vector<TD3Port::Msg>& batch)
         pending.push_back(std::move(m));
     }
     deliver();
+}
+
+double TD3Processor::sixteenthAt(double ms) const
+{
+    const int top = stampIdx.load();
+    for (int i = 0; i < 256; ++i)
+    {
+        const auto& st = stamps[(size_t)((top - i) & 255)];
+        if (st.ms.load() > ms) continue;
+        if (!st.playing.load() || ms - st.ms.load() > 200.0) break;
+        return (st.ppq.load() + (ms - st.ms.load()) * st.bpm.load() / 60000.0) * 4.0;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+// The TD-3 plays step pos (0 = its step 1) at time t; Live is at 16th x then. Its step 1 then
+// falls on Live's 16th (x - pos) mod len of the bar: 0 = on the one. The note comes back from the
+// TD-3 a bit after Live played that 16th (audio + USB): rounded to the nearest 16th. Shown once it
+// is the same three times in a row.
+void TD3Processor::tdPosition(double t, int pos, int len, bool known)
+{
+    juce::String text;
+    const double x = sixteenthAt(t);
+    if (pos < 0 || len < 1 || !known || std::isnan(x)) { offsetLast = -999; offsetSame = 0; offsetText = {}; return; }
+    const int d = (int)((((juce::int64)std::llround(x) - pos) % len + len) % len);
+    if (d == offsetLast) ++offsetSame; else { offsetLast = d; offsetSame = 1; }
+    if (offsetSame < 3) return;
+    const auto where = juce::String(d / 4 + 1) + "." + juce::String(d % 4 + 1);   // beat.16th in the bar
+    text = d == 0 ? juce::String("TD-3 Schritt 1 = Live 1.1 (auf der Eins)")
+                  : "TD-3 Schritt 1 = Live " + where + " (versetzt um " + juce::String(d) + " 16tel)";
+    if (text != offsetText) td3::log("offset: " + text + juce::String::formatted(" [len %d]", len));
+    offsetText = text;
 }
 
 void TD3Processor::setSlot(int g, int p)
@@ -223,6 +256,15 @@ void TD3Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuff
     if (auto* ph = getPlayHead()) pos = ph->getPosition();
     if (pos) playing = pos->getIsPlaying();
     if (pos && pos->getBpm().hasValue()) liveBpm = *pos->getBpm();
+    {
+        const int k = (stampIdx.load() + 1) & 255;
+        auto& st = stamps[(size_t)k];
+        st.ms = blockStart;
+        st.ppq = pos && pos->getPpqPosition().hasValue() ? *pos->getPpqPosition() : 0.0;
+        st.bpm = pos && pos->getBpm().hasValue() ? *pos->getBpm() : 120.0;
+        st.playing = playing && pos->getPpqPosition().hasValue();
+        stampIdx = k;
+    }
     if (wasPlaying && !playing) allNotesOff(blockStart + buffer.getNumSamples() * msPerSample);
     wasPlaying = playing;
 

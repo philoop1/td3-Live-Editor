@@ -50,6 +50,13 @@ public:
     std::atomic<bool> clockToPage { false };  // clock from Live -> page
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
     std::atomic<double> liveBpm { 0.0 };      // Live's tempo (start tempo for Trigger in the page)
+
+    // Live's song position (in 16ths) at a time on the plugin clock, from the last blocks; NaN if
+    // Live was not playing then. Message thread.
+    double sixteenthAt(double ms) const;
+    // where the TD-3's step 1 falls in Live's bar, from the page's position of the TD-3 (message thread)
+    void tdPosition(double t, int pos, int len, bool known);
+    juce::String getOffsetText() const { return offsetText; }
     std::atomic<int> editorW { 0 }, editorH { 0 };   // 0 = not set yet: the editor picks a size from the screen
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC
     std::atomic<int> slotG { -1 }, slotP { -1 };   // the running slot as the page last knew it (for 12 / 16)
@@ -92,6 +99,11 @@ private:
     void finishNativeLength(TD3Port::Bytes d);
 
     std::deque<TD3Port::Msg> pending;
+    struct Stamp { std::atomic<double> ms { 0 }, ppq { 0 }, bpm { 120 }; std::atomic<bool> playing { false }; };
+    std::array<Stamp, 256> stamps;      // audio thread writes, message thread reads
+    std::atomic<int> stampIdx { 0 };
+    juce::String offsetText;
+    int offsetLast = -999, offsetSame = 0;
     double sr = 44100.0;
     std::atomic<int> lenRequest { 0 };     // audio -> message thread: 12 or 16 (0 = none)
     std::atomic<bool> learned { false };

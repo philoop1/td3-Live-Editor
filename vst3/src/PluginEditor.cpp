@@ -88,6 +88,11 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
         .withEventListener("ready", [safe](juce::var v) { if (safe) safe->pageReady(v); })
         .withEventListener("midi", [safe](juce::var v) { if (safe) safe->fromPage(v); })
         .withEventListener("save", [safe](juce::var v) { if (safe) safe->saveFile(v); })
+        .withEventListener("pos", [safe](juce::var v) {
+            if (!safe) return;
+            safe->proc.tdPosition((double)v["t"], (int)v["pos"], (int)v["len"], (bool)v["known"]);
+            safe->showPortStatus();
+        })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
 }
@@ -229,7 +234,8 @@ void TD3Editor::showPortStatus()
     juce::String text = web ? proc.port.getStatusText()
                             : "WebView2 nicht verfuegbar - Microsoft Edge WebView2 Runtime installieren. " + proc.port.getStatusText();
     // connected: the page shows it in its MIDI pill, here only the counters
-    status.setText(on ? "gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) : text,
+    const auto off = proc.getOffsetText();
+    status.setText(on ? "gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) + (off.isEmpty() ? juce::String() : "   ·   " + off) : text,
                    juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
     if (web && bridgeReady)
@@ -342,6 +348,10 @@ void TD3Editor::fromPage(const juce::var& msg)
     for (auto& v : *arr) bytes.push_back((juce::uint8)juce::jlimit(0, 255, (int)v));
     if (bytes[0] < 0x80) return;
     ++nOut;
+    // the write log: every pattern dump the app sends, with slot and length
+    if (bytes.size() == 123 && bytes[0] == 0xF0 && bytes[7] == 0x78)
+        td3::log(juce::String::formatted("write %02X %02X from the app: length %d, triplet flag %d",
+                                         bytes[8], bytes[9], ((bytes[110] & 15) << 4) | (bytes[111] & 15), ((bytes[108] & 15) << 4) | (bytes[109] & 15)));
     // at its time (send(data, timestamp) in the page), through the sender thread like Live's notes
     const double delay = juce::jlimit(0.0, 10000.0, (double)msg["delay"]);
     const bool clock = bytes[0] == 0xF8;

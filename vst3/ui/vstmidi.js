@@ -11,6 +11,7 @@
 //                    event 'setlen' {len: 12|16, trip: 0|1}
 //                    event 'timing' {mode: 'notes'|'clock', bpm}  (the song's Timing / BPM)
 //   page -> plugin : event 'slot'  {g, p}   (the running slot, when it changes)
+//                    event 'pos'   {t, pos, len, known}  (the TD-3's step in its slot at plugin time t)
 //                    event 'save'  {name, b64}  (a download: saved to Documents\TD-3 Live Pattern)
 //   plugin -> page : event 'saved' {ok, path}
 (function () {
@@ -34,6 +35,22 @@
     if (el) { el.textContent = text; el.className = 'pill ' + (good ? 'good' : 'bad'); el.title = text; }
   }
   var portText = '';
+  // where the TD-3 is in its slot (S.livePos: 0 = the slot's real step 1, known once the slot is
+  // found), with the plugin time of the message that moved it: the plugin puts it next to Live's
+  // position and shows where the TD-3's step 1 falls in Live's bar. At most 4 a second.
+  var lastPos = -2, lastSent = 0;
+  function stepSeen(t) {
+    var pos = -1, len = 16, known = false;
+    try {
+      if (typeof S !== 'undefined') { pos = S.livePos; len = S.live ? S.live.length : 16; known = !!S.ref && !S.chain; }
+    } catch (e) { return; }
+    if (pos === lastPos) return;
+    lastPos = pos;
+    var b = backend(), nowMs = performance.now();
+    if (!b || (pos >= 0 && nowMs - lastSent < 250)) return;
+    lastSent = nowMs;
+    b.emitEvent('pos', { t: t, pos: pos, len: len, known: known });
+  }
   function bind() {
     var b = backend();
     if (!b || !document.body) { setTimeout(bind, 20); return; }
@@ -43,6 +60,7 @@
       for (var i = 0; i < o.m.length; i++) {
         var m = o.m[i];
         input.onmidimessage({ data: Uint8Array.from(m.slice(1)), timeStamp: Math.min(pageNow, pageNow - (now - m[0])) });
+        stepSeen(m[0]);
       }
     });
     b.addEventListener('port', function (p) {
