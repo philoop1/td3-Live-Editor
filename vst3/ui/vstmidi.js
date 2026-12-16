@@ -327,6 +327,8 @@
       Array.from(bk.childNodes).forEach(function (c) { if (c.nodeType === 3) c.remove(); });
       bk.appendChild(document.createTextNode(' Backup'));
       aw.after(bk);
+      var rs = byId('restoreBtn');
+      if (rs) bk.after(rs);
       if (bkRow && !bkRow.querySelector('button, select, input')) bkRow.style.display = 'none';
     }
     // the .json save row and the Take hint

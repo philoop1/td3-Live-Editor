@@ -222,6 +222,7 @@
     </div>
     <div class="row" style="margin-top:6px">
       <label title="Before the first write to a slot (per session), the slot is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup .syx before first write</label>
+      <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
       <span id="targetInfo" class="muted"></span>
     </div>
     <p class="muted">“↓ Take” finds the slot by itself. Fetch/Write here are for manual use only.</p>
@@ -630,10 +631,15 @@ function applyLen(d, h) {
   const e = Math.max(a, Math.min(L - 1, h.i));
   const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
-  if (k < L && reach >= k - 0.25) {                              // the end touches the next note: slide into it
+  if (k < L && reach >= k - 0.25) {   // the end touches the next note: same pitch = one long note, else slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
-    st[k - 1].slide = true;
-    d.lenTo = { e: k - 1, slide: true };
+    if (snap[k].note === snap[a].note) {
+      st[k].mode = 'tie'; st[k].accent = false;   // its own slide (at its end) stays
+      d.lenTo = { e: k, slide: false };
+    } else {
+      st[k - 1].slide = true;
+      d.lenTo = { e: k - 1, slide: true };
+    }
   } else {
     for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
     d.lenTo = { e, slide: false };
@@ -1024,7 +1030,8 @@ function setTarget(d) {
   const same = prev && !S.chain && prev.g === d[8] && prev.p === d[9];
   S.chain = null;                               // one slot from now on
   if (!same) $('autoWrite').checked = false;   // never keep writing into a different slot
-  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false };
+  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false,
+    orig: same && prev.orig ? prev.orig : Array.from(d) };   // orig: the slot as first fetched (Restore)
   updateTarget();
 }
 function updateTarget() {
@@ -1032,6 +1039,7 @@ function updateTarget() {
   $('autoWrite').disabled = !ok;
   if (!ok) $('autoWrite').checked = false;
   $('writeBtn').disabled = !t;
+  $('restoreBtn').disabled = !t || !!S.chain || !t.orig;
   $('targetInfo').textContent = !t ? 'no slot fetched' :
     (S.chain ? `target: linked ${chainName()}` : `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})`) +
     (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
@@ -1080,6 +1088,19 @@ async function writeTarget(ask) {
   $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
 }
 $('writeBtn').onclick = () => writeTarget(true);
+// Restore: the slot as it was when first fetched / taken in this session, back into the editor and the TD-3
+$('restoreBtn').onclick = () => {
+  const t = S.target;
+  if (!t || !t.orig || S.chain || !S.output) return;
+  if (!confirm(`Write ${slotName(t.g, t.p)} back as it was when it was first fetched (your edits since then are undone)?`)) return;
+  const d = t.orig.slice();
+  S.edit = TD3.decodeDump(d, S.codec).pattern; S.sel.clear(); changed();
+  S.output.send(Uint8Array.from(d)); cachePut(d);
+  t.backup = d.slice(); S.aligned = true;
+  setRef(S.edit);
+  S.writeGraceUntil = Date.now() + 6000;
+  $('sysState').textContent = slotName(t.g, t.p) + ' restored ' + new Date().toLocaleTimeString();
+};
 // Length 12 / 16 from outside (Max for Live: a CC from the Groove Master, see m4l/).
 // Rewrites only the length bytes (110–111) of the running slot – fetched fresh, everything
 // else stays, so steps 13–16 come back with 16. trip: also set the triplet flag (108–109).
@@ -1946,12 +1967,13 @@ const HELP = {
   '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
+  '#restoreBtn': ['Restore', 'Writes the slot back as it was when it was first fetched or taken in this session – your edits since then are undone (Undo can bring them back).'],
   'label:has(> #backupSw)': ['Backup', 'Before the first write to a slot, its old content is saved as a .syx file (Backups).'],
   'label:has(> #tripSw)': ['tripl', 'Triplet flag of this pattern: the TD-3 plays its steps as triplets (12 steps per bar). Only on MIDI clock or internal; with trigger every pulse is one step.'],
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
-  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: tie / slide.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); onto the next note: same pitch = one long note, other pitch = slide.'],
   '#grid .flags button.a': ['A', 'Accent on this step.'],
   '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
   '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
