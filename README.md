@@ -8,6 +8,11 @@ your own risk.
 **Open it:** https://philoop1.github.io/td3-Live-Editor/ — connect the TD-3 by USB, allow
 MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 
+**VST3 plugin (Windows):** the same editor inside Ableton Live, with Live's tempo, clock, the
+12 / 16 switch by CC and projects per machine. Download it from
+[Releases](https://github.com/philoop1/td3-Live-Editor/releases) – see
+[vst3/USER_GUIDE.md](vst3/USER_GUIDE.md).
+
 ## How it works
 
 1. Press Play on the TD-3 and click **↓ Take** (or switch **Auto** on).
@@ -135,3 +140,10 @@ Simulated MIDI streams plus real dumps and captures from a TD-3.
 
 - Triplet mode during capture (4 instead of 6 clocks per step) is not handled.
 - The browser's own playback (▶ Play) still treats a same-pitch slide as one held note.
+
+## Licence
+
+GNU AGPL v3 (see [LICENSE](LICENSE)). The VST3 plugin is built with JUCE (AGPLv3), the Steinberg
+VST3 SDK (MIT) and the Microsoft WebView2 SDK. VST is a registered trademark of Steinberg Media
+Technologies GmbH. TD-3 is a trademark of Behringer / Music Tribe; this project is not affiliated
+with them.
