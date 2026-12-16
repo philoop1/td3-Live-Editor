@@ -45,20 +45,14 @@ private:
     TD3Processor& proc;
     std::unique_ptr<Browser> web;
     juce::Label status;
-    juce::ComboBox portBox;               // which TD-3 this instance uses (one instance per TD-3)
-    juce::StringArray shownPorts;
-    juce::String shownPreferred { "\x01" };
-    void refreshPortBox();
-    juce::Label ccLabel, ccNum;           // length 12 / 16 by CC
-    juce::TextButton learnBtn;
-    juce::ToggleButton tripBtn;
-    juce::ComboBox timingBox;
+    juce::String sentCfg;                 // the last 'cfg' sent to the page
+    void sendConfig(bool force = false);  // TD-3 port, timing, length CC -> Config in the page
+    void applyConfig(const juce::var& v); // a change from Config
     void sendTiming();
     juce::TextButton folderBtn;
     juce::File filesFolder() const;       // this project's folder (Documents\TD-3 Live Pattern\<project>)
     void saveFile(const juce::var& v);
     double sentBpm = 0.0;
-    void refreshSettings();
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
     int nIn = 0, nOut = 0;
 

@@ -100,6 +100,7 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
             if ((bool)v["on"]) { if (!safe->tips) safe->tips = std::make_unique<juce::TooltipWindow>(safe.getComponent(), 250); }
             else safe->tips.reset();
         })
+        .withEventListener("config", [safe](juce::var v) { if (safe) safe->applyConfig(v); })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
 }
@@ -114,52 +115,8 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     status.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
     status.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status);
-    portBox.setTooltip("The TD-3 of this instance (for two TD-3s: two instances on two tracks)");
-    portBox.onChange = [this] {
-        const int id = portBox.getSelectedId();
-        if (id <= 0) return;
-        proc.port.setPreferred(id == 1 ? juce::String() : portBox.getItemText(portBox.getSelectedItemIndex()));
-    };
-    addAndMakeVisible(portBox);
-    refreshPortBox();
-
-    // length 12 / 16 by a CC on this track (Groove Master: CC 85, 127 = 12 steps, 0 = 16)
-    ccLabel.setText("12/16 by CC", juce::dontSendNotification);
-    ccLabel.setTooltip("A CC on this track switches the running slot between 12 and 16 steps (e.g. Groove Lines' CC 85)");
     status.setTooltip("Messages sent to / received from the TD-3. While Live plays: where the TD-3's step 1 lies in Live's bar");
-    ccLabel.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
-    ccLabel.setFont(juce::FontOptions(13.0f));
-    addAndMakeVisible(ccLabel);
-    ccNum.setEditable(true);
-    ccNum.setJustificationType(juce::Justification::centred);
-    ccNum.setColour(juce::Label::outlineColourId, juce::Colour(0xff3a4350));
-    ccNum.setTooltip("CC number (0-127) that switches the running slot: value >= 64 -> 12 steps, < 64 -> 16");
-    ccNum.onTextChange = [this] {
-        proc.lenCC = juce::jlimit(0, 127, ccNum.getText().getIntValue());
-        refreshSettings();
-    };
-    addAndMakeVisible(ccNum);
-    learnBtn.setButtonText("Learn");
-    learnBtn.setClickingTogglesState(false);
-    learnBtn.setTooltip("the next CC on this track becomes the length CC");
-    learnBtn.onClick = [this] { proc.learning = !proc.learning.load(); refreshSettings(); };
-    addAndMakeVisible(learnBtn);
-    tripBtn.setButtonText("+ triplet flag");
-    tripBtn.setTooltip("also sets / clears the triplet flag when switching (for a TD-3 on MIDI clock)");
-    tripBtn.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffaab4c0));
-    tripBtn.onClick = [this] { proc.tripFlag = tripBtn.getToggleState(); };
-    addAndMakeVisible(tripBtn);
-    // timing: Trigger (the TD-3's notes) or Live's clock (TD-3 on MIDI sync)
-    timingBox.addItem("Timing: Trigger", 1);
-    timingBox.addItem("Timing: Clock from Live", 2);
-    timingBox.setTooltip("Trigger: the TD-3 runs from its trigger input, the app follows its notes.\n"
-                         "Clock from Live: Live's transport as MIDI clock to the TD-3 (set it to MIDI sync) and to the app.");
-    timingBox.onChange = [this] {
-        proc.setTimingAbleton(timingBox.getSelectedId() == 2);
-        td3::log(juce::String("timing: ") + (proc.isTimingAbleton() ? "clock from Ableton" : "trigger"));
-        sendTiming();
-    };
-    addAndMakeVisible(timingBox);
+    // the TD-3 port, timing and length CC are set in the page (Config); see sendConfig / applyConfig
     folderBtn.setButtonText("Folder");
     folderBtn.setTooltip("Opens this project's folder (Documents\\TD-3 Live Pattern\\<project>)");
     folderBtn.onClick = [this] { filesFolder().startAsProcess(); };
@@ -173,8 +130,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     addAndMakeVisible(projectBox);
     refreshProjectBox();
     addAndMakeVisible(folderBtn);
-    proc.onSettingsChanged = [this] { refreshSettings(); };
-    refreshSettings();
+    proc.onSettingsChanged = [this] { sendConfig(); };
 
     createBrowser();
     showPortStatus();
@@ -200,14 +156,45 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
 
 TD3Editor::~TD3Editor() { proc.onSettingsChanged = nullptr; proc.learning = false; }
 
-void TD3Editor::refreshSettings()
+// plugin -> page 'cfg': the settings shown in Config (TD-3 port and the ports there are, timing,
+// length CC, learning). Sent when something changed, or always with force.
+void TD3Editor::sendConfig(bool force)
 {
-    ccNum.setText(juce::String(proc.lenCC.load()), juce::dontSendNotification);
-    tripBtn.setToggleState(proc.tripFlag.load(), juce::dontSendNotification);
-    timingBox.setSelectedId(proc.isTimingAbleton() ? 2 : 1, juce::dontSendNotification);
-    const bool l = proc.learning.load();
-    learnBtn.setButtonText(l ? "move a CC ..." : "Learn");
-    learnBtn.setColour(juce::TextButton::buttonColourId, l ? juce::Colour(0xff7a5a1a) : juce::Colour(0xff2a313b));
+    if (!canReceive()) return;
+    auto ports = proc.port.getCandidates();
+    const auto pref = proc.port.getPreferred();
+    if (pref.isNotEmpty() && !ports.contains(pref)) ports.add(pref);   // a chosen port that is not there stays listed
+    juce::Array<juce::var> list;
+    for (auto& n : ports) list.add(n);
+    auto* o = new juce::DynamicObject();
+    o->setProperty("ports", list);
+    o->setProperty("port", pref);
+    o->setProperty("active", proc.port.getPortName());
+    o->setProperty("timing", proc.isTimingAbleton() ? "ableton" : "trigger");
+    o->setProperty("cc", proc.lenCC.load());
+    o->setProperty("trip", proc.tripFlag.load());
+    o->setProperty("learning", proc.learning.load());
+    const juce::var v(o);
+    const auto key = juce::JSON::toString(v, true);
+    if (!force && key == sentCfg) return;
+    sentCfg = key;
+    web->emitEventIfBrowserIsVisible("cfg", v);
+}
+
+// page -> plugin 'config' {port?, timing?, cc?, trip?, learn?}: a setting changed in Config
+void TD3Editor::applyConfig(const juce::var& v)
+{
+    if (v.hasProperty("port")) proc.port.setPreferred(v["port"].toString());
+    if (v.hasProperty("timing"))
+    {
+        proc.setTimingAbleton(v["timing"].toString() == "ableton");
+        td3::log(juce::String("timing: ") + (proc.isTimingAbleton() ? "clock from Ableton" : "trigger"));
+        sendTiming();
+    }
+    if (v.hasProperty("cc")) proc.lenCC = juce::jlimit(0, 127, (int)v["cc"]);
+    if (v.hasProperty("trip")) proc.tripFlag = (bool)v["trip"];
+    if (v.hasProperty("learn")) proc.learning = (bool)v["learn"];
+    sendConfig(true);
 }
 
 void TD3Editor::setLength(int len, bool trip)
@@ -226,12 +213,6 @@ void TD3Editor::resized()
     auto r = getLocalBounds();
     auto bar = r.removeFromBottom(24);
     projectBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
-    portBox.setBounds(bar.removeFromLeft(200).reduced(2, 1));
-    ccLabel.setBounds(bar.removeFromLeft(84));
-    ccNum.setBounds(bar.removeFromLeft(40).reduced(2, 2));
-    learnBtn.setBounds(bar.removeFromLeft(92).reduced(2, 1));
-    tripBtn.setBounds(bar.removeFromLeft(120));
-    timingBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
     folderBtn.setBounds(bar.removeFromRight(80).reduced(2, 1));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
@@ -243,7 +224,7 @@ void TD3Editor::resized()
 void TD3Editor::showPortStatus()
 {
     const bool on = proc.port.getState() == TD3Port::State::connected;
-    refreshPortBox();
+    sendConfig();
     juce::String text = web ? proc.port.getStatusText()
                             : "WebView2 not available - install the Microsoft Edge WebView2 Runtime. " + proc.port.getStatusText();
     // connected: the page shows it in its MIDI pill, here only the counters
@@ -266,6 +247,7 @@ void TD3Editor::pageReady(const juce::var& info)
     td3::log("page: bridge ready, Web MIDI stand-in used " + info["calls"].toString() + "x, app "
              + (static_cast<bool>(info["app"]) ? "loaded" : "missing"));
     showPortStatus();
+    sendConfig(true);
     sendTiming();
     proc.deliver();
 }
@@ -386,24 +368,8 @@ void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
 void TD3Editor::timerCallback()
 {
     if (canReceive()) { proc.deliver(); proc.applyLength(); }
-    if (proc.learning.load() != (learnBtn.getButtonText() != "Learn")) refreshSettings();
     if (canReceive() && std::abs(proc.liveBpm.load() - sentBpm) >= 0.5) sendTiming();   // Live's tempo changed
-    refreshPortBox();
-}
-
-// "Auto (first free TD-3)" + every TD-3 port seen; a chosen port that is not there stays listed
-void TD3Editor::refreshPortBox()
-{
-    auto ports = proc.port.getCandidates();
-    const auto pref = proc.port.getPreferred();
-    if (pref.isNotEmpty() && !ports.contains(pref)) ports.add(pref);
-    if (ports == shownPorts && pref == shownPreferred) return;
-    shownPorts = ports;
-    shownPreferred = pref;
-    portBox.clear(juce::dontSendNotification);
-    portBox.addItem("Auto (first free TD-3)", 1);
-    for (int i = 0; i < ports.size(); ++i) portBox.addItem(ports[i], i + 2);
-    portBox.setSelectedId(pref.isEmpty() ? 1 : ports.indexOf(pref) + 2, juce::dontSendNotification);
+    sendConfig();   // ports appearing / going, learning done
 }
 
 void TD3Editor::fromPage(const juce::var& msg)

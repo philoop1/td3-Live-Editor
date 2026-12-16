@@ -13,8 +13,8 @@ M2 Teil 1: jede Nachricht vom TD-3 trägt die Ankunftszeit des MIDI-Treibers, di
 auf ihre Uhr um (`timeStamp` wie in Chrome – nötig für NoteClock / Take / Auto). Bei
 geschlossenem oder verstecktem Fenster bewahrt das Plugin die letzten 10 s auf und gibt sie beim
 Öffnen an die Seite. Alle 10 s steht im Log, was vom TD-3 kam (Noten, Clock, Start/Stop, SysEx).
-**Zwei (oder mehr) TD-3:** eine Instanz pro TD-3, jede auf ihrer Spur. Unten links im Plugin
-wählt man den Port („Auto“ = erster freier TD-3; die Wahl steht im Live-Projekt). Ein Port gehört
+**Zwei (oder mehr) TD-3:** eine Instanz pro TD-3, jede auf ihrer Spur. In der Seite unter „Config“
+wählt man den Port („TD-3 port“ ; „Auto“ = erster freier TD-3; die Wahl steht im Live-Projekt). Ein Port gehört
 immer nur einer Instanz; eine Instanz auf Auto gibt einen Port frei, den eine andere ausdrücklich
 gewählt hat. Öffnen/Schließen/Prüfen des Ports läuft auf einem eigenen Thread – ein hängender
 TD-3-Treiber friert Live nicht ein.
@@ -22,14 +22,14 @@ TD-3-Treiber friert Live nicht ein.
 ihrer Zeit im Block (eigener Sende-Thread, Schwankung ~2 ms; Lives Audio-Latenz bleibt – mit der
 Spur-Verzögerung ausgleichen). Transport-Stopp: Note-offs für hängende Noten. Auch die zeitversetzten
 Sendungen der App (Wiedergabe mit Clock) laufen über diesen Thread.
-**12 / 16 per CC:** unten in der Leiste „12/16 per CC“ (Vorgabe 85, „Learn“ nimmt die nächste CC
-der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt; „+ Triolen-Flag“ setzt das
+**12 / 16 per CC:** in „Config“ unter „Length 12 / 16 by CC“ (Vorgabe 85, „Learn“ nimmt die nächste CC
+der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt; „+ triplet flag“ setzt das
 Flag mit. Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (frischer Dump, nur die
 Längen-Bytes). Ist das Fenster zu, macht das Plugin dasselbe selbst – am Slot, den die App
 zuletzt als laufend kannte (steht auch im Projekt). Groove Lines: Plugin-Spur auf MIDI From =
 Groove-Lines-Spur, Post FX.
-**Takt (Menü unten):** „Trigger“ (Vorgabe) – der TD-3 läuft über seine Trigger, die App folgt
-seinen Noten, Lives Tempo ist ihr Starttempo. „Clock aus Ableton“ – Lives Transport als MIDI-Clock
+**Timing (in „Config“):** „Trigger“ (Vorgabe) – der TD-3 läuft über seine Trigger, die App folgt
+seinen Noten, Lives Tempo ist ihr Starttempo. „Clock from Live“ – Lives Transport als MIDI-Clock
 an den TD-3 (auf MIDI-Sync stellen) und an die App: 24 Ticks pro Viertel, Start ab Takt 1, sonst
 Song Position (nächste 16tel) + Continue, Stop; Loop-Sprünge laufen weiter; die Clock des TD-3
 geht dann nicht an die App. Das Menü stellt „Timing“ / „BPM“ des Song-Ablaufs in der App ein, beide
@@ -39,6 +39,8 @@ Zeile, wo Schritt 1 des TD-3 in Lives Takt liegt („TD-3 Schritt 1 = Live 1.1 (
 „… Live 2.3 (versetzt um 6 16tel)“; Zählzeit.16tel). Im Trigger-Betrieb kann der TD-3 versetzt
 laufen – vor dem Kürzen auf 8 prüfen. **Schreib-Log:** Jeder Dump an den TD-3 steht mit Slot und
 Länge im Log („write 03 05 from the app: length 8 …“).
+**Seite:** Reiter Editor, Patterns, Config; daneben die Verbindungsanzeige. Die Leiste unten
+hat nur noch Project, die Statuszeile und Folder.
 **Projekte und Dateien:** Unten links wählt jede Instanz ihr Projekt („Project: Default“,
 „New project …“), z. B. eines pro Maschine / TD-3. Ein Projekt ist ein Ordner
 `Dokumente\TD-3 Live Pattern\<Projekt>` mit `All 64`, `Groups`, `Patterns`, `Songs`, `Import`

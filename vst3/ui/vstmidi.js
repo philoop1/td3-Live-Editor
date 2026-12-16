@@ -86,6 +86,7 @@
       if (o.bpm) set('sgBpm', o.bpm);
     });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
+    b.addEventListener('cfg', showConfig);
     bound = true;
     flush();
     b.emitEvent('ready', { calls: calls, app: !!window.TD3 });
@@ -134,6 +135,8 @@
     + ' #editPanel > .row:first-child + p.muted,'
     // the song's Timing and BPM: the plugin's "Takt" menu sets them
     + ' label:has(> #sgMode), label:has(> #sgBpm),'
+    // In / Out: the plugin has one TD-3 port (Config: "TD-3 port"), the page's selects only show "TD-3 (VST)"
+    + ' label:has(> #inSel), label:has(> #outSel),'
     // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
     + ' #diagBtn,'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
@@ -162,7 +165,57 @@
     } catch (e) { byId('sysState').textContent = 'not saved: ' + e.message; }
   }
   function byId(id) { return document.getElementById(id); }
+
+  // Config page, plugin part: TD-3 port, timing (Trigger / Clock from Live), length CC + Learn +
+  // triplet flag. The plugin keeps them (Live set); 'cfg' shows them, 'config' sends a change.
+  function sendConfig(o) { var b = backend(); if (b) b.emitEvent('config', o); }
+  function el(tag, props, kids) {
+    var e = document.createElement(tag);
+    for (var k in props) { if (k === 'text') e.textContent = props[k]; else e[k] = props[k]; }
+    (kids || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function buildConfig() {
+    var midi = byId('cfgMidi'), timing = byId('cfgTiming');
+    if (!midi || !timing || byId('vstPort')) return;
+    var port = el('select', { id: 'vstPort' });
+    port.onchange = function () { sendConfig({ port: port.value }); };
+    midi.insertBefore(el('label', { title: 'The TD-3 of this instance (MIDI in and out). For two TD-3s: two instances on two tracks.' }, ['TD-3 port ', port]), midi.firstChild);
+    var tm = el('select', { id: 'vstTiming' }, [el('option', { value: 'trigger', text: 'Trigger' }), el('option', { value: 'ableton', text: 'Clock from Live' })]);
+    tm.onchange = function () { sendConfig({ timing: tm.value }); };
+    timing.appendChild(el('label', { title: 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.' }, ['Timing ', tm]));
+    var cc = el('input', { id: 'vstCC', type: 'number', min: 0, max: 127, style: 'width:62px' });
+    cc.onchange = function () { var v = Math.max(0, Math.min(127, parseInt(cc.value, 10) || 0)); sendConfig({ cc: v }); };
+    var learn = el('button', { id: 'vstLearn', text: 'Learn' });
+    learn.onclick = function () { sendConfig({ learn: !learn.classList.contains('on') }); };
+    var trip = el('input', { id: 'vstTrip', type: 'checkbox' });
+    trip.onchange = function () { sendConfig({ trip: trip.checked }); };
+    var view = byId('configView');
+    view.appendChild(el('h2', { style: 'margin-top:16px', text: 'Length 12 / 16 by CC' }));
+    view.appendChild(el('div', { className: 'row' }, [
+      el('label', { title: 'CC number on this track that switches the running slot: value >= 64 -> 12 steps, < 64 -> 16 (e.g. Groove Lines: CC 85)' }, ['CC ', cc]),
+      learn,
+      el('label', { title: 'Also sets / clears the triplet flag when switching (for a TD-3 on MIDI clock)' }, [trip, ' + triplet flag']),
+    ]));
+    view.appendChild(el('p', { className: 'muted', text: 'A CC on this track (e.g. from Groove Lines) switches the running slot between 12 and 16 steps; the CC itself does not go to the TD-3. Learn: the next CC on this track becomes the length CC.' }));
+  }
+  function showConfig(o) {
+    buildConfig();
+    if (!o || !byId('vstPort')) return;
+    var port = byId('vstPort'), opts = [['', 'Auto (first free TD-3)']];
+    (o.ports || []).forEach(function (n) { opts.push([n, n]); });
+    port.innerHTML = '';
+    opts.forEach(function (x) { port.appendChild(el('option', { value: x[0], text: x[1] + (x[0] && x[0] === o.active ? '  (connected)' : '') })); });
+    port.value = o.port || '';
+    byId('vstTiming').value = o.timing === 'ableton' ? 'ableton' : 'trigger';
+    if (document.activeElement !== byId('vstCC')) byId('vstCC').value = o.cc;
+    byId('vstTrip').checked = !!o.trip;
+    var learn = byId('vstLearn');
+    learn.classList.toggle('on', !!o.learning);
+    learn.textContent = o.learning ? 'move a CC …' : 'Learn';
+  }
   function moveLoadFile() {
+    buildConfig();
     var clear = byId('clearBtn');
     if (!clear || byId('td3vstSave')) return;
     var lab = function (id) { var e = byId(id); return e && e.closest('label'); };
