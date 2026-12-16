@@ -422,6 +422,8 @@ int main(int argc, char** argv)
         const auto before = log.getSize();
         std::unique_ptr<juce::AudioProcessorEditor> ed(a->createEditorIfNeeded());
         check(ed != nullptr && ed->getWidth() >= 600, "editor opens");
+        if (ed) std::printf("      first size %d x %d\n", ed->getWidth(), ed->getHeight());
+        check(intAttr(*a, "editorUser") == 0, "first size is our default, not marked as the user's");
         bool loaded = false, bridge = false, standIn = false, portLine = false;
         if (ed)
         {
@@ -501,6 +503,7 @@ int main(int argc, char** argv)
         a->editorBeingDeleted(ed.get());
         ed.reset();
         check(intAttr(*a, "editorW") == 1200, "editor size kept in state");
+        check(intAttr(*a, "editorUser") == 1, "a dragged size is marked as the user's");
     }
 
     a.reset(); b.reset();

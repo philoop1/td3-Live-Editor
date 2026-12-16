@@ -173,17 +173,20 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
 
     setResizable(true, true);
     setResizeLimits(600, 400, 3000, 2000);
-    // first time: as big as fits well (1500 x 960 at most, 90 % of the screen's free area)
+    // unless the user dragged a size: as big as fits well (95 % of the screen's free area,
+    // minus Live's title bar; 2400 x 1500 at most)
     int w = proc.editorW.load(), h = proc.editorH.load();
-    if (w <= 0 || h <= 0)
+    if (!proc.editorUserSized || w <= 0 || h <= 0)
     {
-        auto area = juce::Rectangle<int>(1500, 960);
+        auto area = juce::Rectangle<int>(1600, 1000);
         if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
             area = d->userBounds.toNearestInt();
-        w = juce::jlimit(600, 1500, (int)(area.getWidth() * 0.9));
-        h = juce::jlimit(400, 960, (int)(area.getHeight() * 0.9) - 40);
+        w = juce::jlimit(600, 2400, (int)(area.getWidth() * 0.95));
+        h = juce::jlimit(400, 1500, (int)(area.getHeight() * 0.95) - 40);
     }
+    sizingByUs = true;
     setSize(w, h);
+    sizingByUs = false;
     startTimer(200);
 }
 
@@ -225,6 +228,7 @@ void TD3Editor::resized()
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
     proc.editorH = getHeight();
+    if (!sizingByUs && isShowing()) proc.editorUserSized = true;   // dragged by the user: keep it
 }
 
 void TD3Editor::showPortStatus()

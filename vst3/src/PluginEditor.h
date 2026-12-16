@@ -23,6 +23,7 @@ public:
     void showPortStatus();
 
 private:
+    bool sizingByUs = false;          // setSize from our own default, not a drag by the user
     struct Browser : juce::WebBrowserComponent
     {
         Browser(const Options& o, TD3Editor& e) : WebBrowserComponent(o), owner(e) {}
