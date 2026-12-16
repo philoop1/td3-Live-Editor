@@ -1,0 +1,77 @@
+# Builds the macOS plugin (VST3 + AU, Apple Silicon + Intel) on GitHub's Mac runners.
+# - on a tag vst3-v*: the zip is attached to that release (a draft release is made if none exists)
+# - by hand (Actions -> mac-build -> Run workflow): the zip is kept as a download of the run
+# Not signed with an Apple Developer ID (only ad-hoc): users allow it once (see USER_GUIDE.md).
+name: mac-build
+
+on:
+  push:
+    tags: ['vst3-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  JUCE_VERSION: '9.0.4'
+
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get JUCE ${{ env.JUCE_VERSION }}
+        run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+
+      - name: Configure
+        run: >
+          cmake -S vst3 -B vst3/build -G Xcode
+          -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build VST3 + AU
+        run: cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_AU -- -quiet
+
+      - name: Package
+        id: pkg
+        run: |
+          set -e
+          VERSION=$(sed -nE 's/.*VERSION ([0-9]+\.[0-9]+\.[0-9]+) LANGUAGES.*/\1/p' vst3/CMakeLists.txt)
+          ART=vst3/build/TD3LivePattern_artefacts/Release
+          STAGE="$RUNNER_TEMP/TD-3 Live Pattern $VERSION"
+          mkdir -p "$STAGE"
+          cp -R "$ART/VST3/TD-3 Live Pattern.vst3" "$STAGE/"
+          cp -R "$ART/AU/TD-3 Live Pattern.component" "$STAGE/"
+          # ad-hoc signature (no Developer ID): needed to load on Apple Silicon at all
+          codesign --force --deep --sign - "$STAGE/TD-3 Live Pattern.vst3"
+          codesign --force --deep --sign - "$STAGE/TD-3 Live Pattern.component"
+          lipo -info "$STAGE/TD-3 Live Pattern.vst3/Contents/MacOS/TD-3 Live Pattern"
+          cp vst3/USER_GUIDE.md "$STAGE/README.txt"
+          cp LICENSE "$STAGE/LICENSE.txt"
+          {
+            echo "TD-3 Live Pattern uses the following third-party software."
+            echo
+            echo "== JUCE (https://juce.com) =="
+            echo "The JUCE Framework modules are used under the GNU AGPL v3 (see LICENSE.txt)."
+            echo
+            echo "== Steinberg VST3 SDK =="
+            cat "$(find "$RUNNER_TEMP/JUCE/modules" -path '*VST3_SDK/LICENSE.txt' | head -1)"
+          } > "$STAGE/THIRD_PARTY_NOTICES.txt"
+          ZIP="TD-3-Live-Pattern-$VERSION-mac.zip"
+          (cd "$RUNNER_TEMP" && ditto -c -k --keepParent "TD-3 Live Pattern $VERSION" "$GITHUB_WORKSPACE/$ZIP")
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.zip }}
+          path: ${{ steps.pkg.outputs.zip }}
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --title "TD-3 Live Pattern VST3 ${TAG#vst3-v}" --notes-file vst3/RELEASE_NOTES.md
+          gh release upload "$TAG" "${{ steps.pkg.outputs.zip }}" --clobber

@@ -7,7 +7,8 @@
 
 // A MIDI input straight on WinMM (midiInOpen / midiInAddBuffer), the way Chrome and Max read the
 // TD-3, without JUCE's MIDI layer (JUCE 9's input delivered nothing from the TD-3 inside Live).
-// No JUCE and no <windows.h> in this header.
+// No JUCE and no <windows.h> in this header. On macOS the same interface runs on JUCE's MidiInput
+// (CoreMIDI): MidiInJuce.cpp.
 class WinMidiIn
 {
 public:

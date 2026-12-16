@@ -5,12 +5,16 @@
 #   cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_Standalone plugin_smoke
 # Needs the NuGet package Microsoft.Web.WebView2 in %USERPROFILE%\AppData\Local\PackageManagement\NuGet\Packages
 # (or -DJUCE_WEBVIEW2_PACKAGE_LOCATION=...).
+# macOS (VST3 + AU, WKWebView, CoreMIDI): see .github/workflows/mac-build.yml
+#   cmake -S vst3 -B vst3/build -G Xcode -DJUCE_DIR=<JUCE> -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+#   cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_AU
 cmake_minimum_required(VERSION 3.22)
 project(TD3_LIVE_PATTERN VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # no VC runtime DLL needed
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "oldest macOS")
 
 set(JUCE_DIR "C:/Users/Philoop/Desktop/JUCE" CACHE PATH "JUCE source folder")
 add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/juce EXCLUDE_FROM_ALL)
@@ -26,6 +30,18 @@ juce_add_binary_data(td3_ui
         ui/vstmidi.js)
 
 # --- plugin -----------------------------------------------------------------
+# -DTD3_JUCE_MIDI_IN=ON on Windows: the macOS input (JUCE's MidiInput) instead of WinMM - to test it
+option(TD3_JUCE_MIDI_IN "use JUCE's MidiInput for the TD-3 input (always on macOS)" OFF)
+if(APPLE)
+    set(TD3_FORMATS VST3 AU Standalone)
+    set(TD3_MIDI_IN src/MidiInJuce.cpp)     # CoreMIDI through JUCE
+else()
+    set(TD3_FORMATS VST3 Standalone)
+    set(TD3_MIDI_IN src/WinMidiIn.cpp)      # own WinMM input
+    if(TD3_JUCE_MIDI_IN)
+        set(TD3_MIDI_IN src/MidiInJuce.cpp)
+    endif()
+endif()
 juce_add_plugin(TD3LivePattern
     COMPANY_NAME "philoop"
     PLUGIN_MANUFACTURER_CODE Phlp
@@ -35,10 +51,12 @@ juce_add_plugin(TD3LivePattern
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    NEEDS_WEBVIEW2 TRUE      # WebView2LoaderStatic.lib: no WebView2Loader.dll next to the plugin
+    NEEDS_WEBVIEW2 TRUE      # Windows: WebView2LoaderStatic.lib, no WebView2Loader.dll next to the plugin (ignored on macOS)
+    BUNDLE_ID com.philoop.td3livepattern
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument
-    FORMATS VST3 Standalone
+    FORMATS ${TD3_FORMATS}
     PRODUCT_NAME "TD-3 Live Pattern")
 
 target_sources(TD3LivePattern PRIVATE
@@ -46,7 +64,7 @@ target_sources(TD3LivePattern PRIVATE
     src/PluginEditor.cpp
     src/Log.cpp
     src/TD3Port.cpp
-    src/WinMidiIn.cpp
+    ${TD3_MIDI_IN}
     src/MidiSender.cpp
     src/Projects.cpp)
 
@@ -64,6 +82,10 @@ target_link_libraries(TD3LivePattern
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
+
+if(APPLE)
+    return()   # the test tools below are Windows-only (WinMM, the Windows test setup)
+endif()
 
 # --- host-side smoke test of the built VST3 ---------------------------------
 juce_add_console_app(plugin_smoke PRODUCT_NAME "plugin_smoke")

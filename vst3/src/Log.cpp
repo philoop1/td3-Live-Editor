@@ -5,7 +5,12 @@ namespace td3
 {
 juce::File dataFolder()
 {
+#if JUCE_MAC
+    // ~/Library/Application Support/TD3LivePattern
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Application Support").getChildFile("TD3LivePattern");
+#else
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("TD3LivePattern");
+#endif
 }
 
 juce::File logFile() { return dataFolder().getChildFile("log.txt"); }

@@ -91,7 +91,9 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
     userData.createDirectory();
     juce::Component::SafePointer<TD3Editor> safe(this);
     return O{}
+#if JUCE_WINDOWS
         .withBackend(O::Backend::webview2)
+#endif
         .withWinWebView2Options(O::WinWebView2{}
                                     .withUserDataFolder(userData)
                                     .withStatusBarDisabled()

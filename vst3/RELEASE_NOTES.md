@@ -16,7 +16,9 @@ What it does:
 - Projects (one folder per machine), two TD-3s with two instances, help mode (?).
 
 Requirements: Windows 10 / 11 64-bit, Microsoft Edge WebView2 Runtime, a TD-3 by USB.
+macOS (beta, untested): `TD-3-Live-Pattern-<version>-mac.zip` with VST3 + AU for Apple Silicon and
+Intel, macOS 11+; not notarized – see README.txt for the one-time `xattr` step.
 Unofficial, not affiliated with Behringer – keep a backup of your patterns. Not code-signed:
-some virus scanners may warn. No macOS build yet.
+some virus scanners may warn.
 
 Licence: GNU AGPL v3; source in this repository (`vst3/`).

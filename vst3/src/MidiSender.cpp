@@ -2,9 +2,14 @@
 #include "TD3Port.h"
 #include <cstring>
 
+#ifdef _WIN32
 #pragma comment(lib, "winmm.lib")
 extern "C" __declspec(dllimport) unsigned int __stdcall timeBeginPeriod(unsigned int);
 extern "C" __declspec(dllimport) unsigned int __stdcall timeEndPeriod(unsigned int);
+#else
+static unsigned int timeBeginPeriod(unsigned int) { return 0; }   // macOS sleeps are fine-grained already
+static unsigned int timeEndPeriod(unsigned int) { return 0; }
+#endif
 
 MidiSender::MidiSender(TD3Port& p) : Thread("TD-3 sender"), port(p)
 {

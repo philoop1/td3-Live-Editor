@@ -1,4 +1,4 @@
-# TD-3 Live Pattern – VST3 plugin (Windows)
+# TD-3 Live Pattern – VST3 / AU plugin (Windows, macOS)
 
 The TD-3 Live Pattern editor as a VST3 plugin for Ableton Live (and other hosts on Windows).
 It reads the pattern your Behringer TD-3 is playing, finds its slot, and lets you edit it with
@@ -20,6 +20,23 @@ Unofficial, not affiliated with Behringer. Use at your own risk: keep a backup o
 2. Copy the folder `TD-3 Live Pattern.vst3` to `C:\Program Files\Common Files\VST3\`
    (needs administrator rights).
 3. Start Live; if it does not show up, rescan plug-ins (Preferences → Plug-Ins).
+
+## macOS (beta – not tested yet)
+
+The Mac build (VST3 + AU, Apple Silicon and Intel, macOS 11 or newer) is made automatically on
+GitHub and has not been tried with a TD-3 yet – feedback welcome.
+
+1. Unzip, copy `TD-3 Live Pattern.vst3` to `/Library/Audio/Plug-Ins/VST3/` and
+   `TD-3 Live Pattern.component` to `/Library/Audio/Plug-Ins/Components/`.
+2. The plugin is not signed with an Apple Developer ID, so macOS blocks it at first. Allow it once
+   in Terminal:
+   `xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/TD-3 Live Pattern.vst3" "/Library/Audio/Plug-Ins/Components/TD-3 Live Pattern.component"`
+3. Start Live and rescan plug-ins. On the Mac the TD-3 port can be shared, but switch it off in
+   Live's MIDI preferences anyway, so nothing arrives twice.
+
+Files go to `~/Documents/TD-3 Live Pattern/`, the log to
+`~/Library/Application Support/TD3LivePattern/log.txt`. On the Mac all projects share the page's
+own data (overview copies, song, settings); the folders are separate as on Windows.
 
 ## Set up in Live
 
