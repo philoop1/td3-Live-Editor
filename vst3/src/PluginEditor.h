@@ -48,7 +48,10 @@ private:
     std::unique_ptr<Browser> web;
     juce::Label status;
     juce::String sentCfg;
-    juce::String pageStatus;              // the page's last status (shown in the bar)                 // the last 'cfg' sent to the page
+    juce::String pageStatus;
+    void backupAsk();                     // Backup all: which project (dialog)
+    void backupDone(const juce::var& v);  // ... saved: switch to that project
+    juce::var seedDumps;                  // slot copies for the next page (after Backup all)              // the page's last status (shown in the bar)                 // the last 'cfg' sent to the page
     void sendConfig(bool force = false);  // TD-3 port, timing, length CC -> Config in the page
     void applyConfig(const juce::var& v); // a change from Config
     void sendTiming();

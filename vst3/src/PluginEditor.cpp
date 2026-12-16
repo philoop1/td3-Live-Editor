@@ -113,6 +113,8 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
             safe->pageStatus = v["text"].toString().trim();
             safe->showPortStatus();
         })
+        .withEventListener("backupAsk", [safe](juce::var) { if (safe) safe->backupAsk(); })
+        .withEventListener("backupDone", [safe](juce::var v) { if (safe) safe->backupDone(v); })
         .withEventListener("config", [safe](juce::var v) { if (safe) safe->applyConfig(v); })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
@@ -278,6 +280,13 @@ void TD3Editor::pageReady(const juce::var& info)
     showPortStatus();
     sendConfig(true);
     sendTiming();
+    if (seedDumps.isArray())   // after Backup all into another project: its slot copies
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("dumps", seedDumps);
+        web->emitEventIfBrowserIsVisible("seed", juce::var(o));
+        seedDumps = juce::var();
+    }
     proc.deliver();
 }
 
@@ -342,18 +351,71 @@ void TD3Editor::newProject()
     }), true);
 }
 
+// Backup all (plugin): 'backupAsk' from the page -> this dialog (which project) -> 'backupGo'
+// {project, stamp} -> the page reads all 64 and saves All 64 (.syx + .sqs), the 64 single
+// patterns and the song into that project -> 'backupDone' {project, dumps}: a different project
+// becomes this instance's project, and its new page gets the dumps as its slot copies.
+void TD3Editor::backupAsk()
+{
+    auto names = td3proj::list();
+    auto cur = td3proj::legalName(proc.getProject());
+    if (cur.isEmpty()) cur = td3proj::defaultName;
+    if (!names.contains(cur)) names.add(cur);
+    auto* w = new juce::AlertWindow("Backup all to a project",
+                                    "Reads all 64 patterns from the TD-3 and saves them (all in one file and one by one) "
+                                    "and the song into the project's folder.",
+                                    juce::MessageBoxIconType::NoIcon, this);
+    w->addComboBox("project", names, "Project:");
+    if (auto* c = w->getComboBoxComponent("project")) c->setSelectedItemIndex(names.indexOf(cur), juce::dontSendNotification);
+    w->addTextEditor("new", "", "or a new project:");
+    w->addButton("Backup", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    w->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<TD3Editor> safe(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w](int r) {
+        if (!safe || r != 1 || !safe->canReceive()) return;
+        auto name = td3proj::legalName(w->getTextEditorContents("new"));
+        if (name.isEmpty())
+            if (auto* c = w->getComboBoxComponent("project")) name = c->getText();
+        if (name.isEmpty()) return;
+        td3proj::folder(name);   // create it
+        auto* o = new juce::DynamicObject();
+        o->setProperty("project", name);
+        o->setProperty("stamp", juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M"));
+        td3::log("backup all to project " + name);
+        safe->web->emitEventIfBrowserIsVisible("backupGo", juce::var(o));
+    }), true);
+}
+
+void TD3Editor::backupDone(const juce::var& v)
+{
+    const auto name = td3proj::legalName(v["project"].toString());
+    if (name.isEmpty() || name == td3proj::legalName(proc.getProject())) return;
+    seedDumps = v["dumps"];   // the new project's page starts with these as its slot copies
+    switchProject(name);
+}
+
 void TD3Editor::saveFile(const juce::var& v)
 {
+    // {name, b64, project?, dir?, quiet?}: project = another project's folder (Backup all),
+    // dir = a subfolder path ("Patterns/2026-12-16 21-31") instead of the one by name
     const auto name = juce::File::createLegalFileName(v["name"].toString().trim());
     juce::MemoryBlock data;
     if (name.isEmpty() || !data.fromBase64Encoding(v["b64"].toString())) return;
-    auto dir = filesFolder();
-    if (const auto sub = td3proj::subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
+    const auto proj = v["project"].toString();
+    auto dir = proj.isNotEmpty() ? td3proj::folder(proj) : filesFolder();
+    if (v.hasProperty("dir"))
+    {
+        for (auto part : juce::StringArray::fromTokens(v["dir"].toString(), "/\\", ""))
+            if ((part = juce::File::createLegalFileName(part.trim())).isNotEmpty() && part != "." && part != "..")
+                dir = dir.getChildFile(part);
+        dir.createDirectory();
+    }
+    else if (const auto sub = td3proj::subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
     auto f = dir.getChildFile(name);
     if (f.exists()) f = f.getNonexistentSibling(true);
     const bool ok = f.replaceWithData(data.getData(), data.getSize());
     td3::log((ok ? "saved " : "could not save ") + f.getFullPathName() + " (" + juce::String((int)data.getSize()) + " bytes)");
-    if (!canReceive()) return;
+    if (!canReceive() || (bool)v["quiet"]) return;
     auto* o = new juce::DynamicObject();
     o->setProperty("ok", ok);
     o->setProperty("path", f.getFullPathName());

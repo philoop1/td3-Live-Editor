@@ -99,6 +99,13 @@
       var e = document.getElementById(id);
       if (e) new MutationObserver(function () { statusChanged(e); }).observe(e, { childList: true, characterData: true, subtree: true });
     });
+    b.addEventListener('backupGo', function (o) { backupToProject(o.project, o.stamp); });
+    b.addEventListener('seed', function (o) {   // slot copies after Backup all into this (new) project
+      try {
+        (o.dumps || []).forEach(function (h) { var d = unhex(h); if (TD3.isPatternDump(d)) { cachePut(d); S.ovFresh.add(hex([d[8], d[9]])); } });
+        renderOverview();
+      } catch (e) {}
+    });
     bound = true;
     flush();
     b.emitEvent('ready', { calls: calls, app: !!window.TD3 });
@@ -152,7 +159,7 @@
     // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
     + ' #diagBtn,'
     // the page's status texts (fetch / write / save, overview) are shown in the plugin's bottom bar
-    + ' #sysState, #ovState,'
+    + ' #sysState, #ovState, #backupSqsBtn,'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }';
   function addStyle() {
@@ -179,6 +186,38 @@
     } catch (e) { byId('sysState').textContent = 'not saved: ' + e.message; }
   }
   function byId(id) { return document.getElementById(id); }
+
+  // Backup all (plugin): the plugin asks which project; then all 64 are read fresh and saved there:
+  // All 64 (.syx and SynthTribe .sqs), the 64 single patterns (Patterns/<date time>) and the song.
+  function b64(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
+  function saveTo(project, dir, name, bytes) {
+    var b = backend();
+    if (b) b.emitEvent('save', { name: name, b64: b64(bytes), project: project, dir: dir, quiet: true });
+  }
+  async function backupToProject(project, stamp) {
+    var st = byId('ovState');
+    try {
+      await readAll();
+      var dumps = [];
+      for (var g = 0; g < 4; g++) for (var p = 0; p < 16; p++) dumps.push(ovDump(g, p));
+      saveTo(project, 'All 64', 'TD-3 All 64 ' + stamp + '.syx', Uint8Array.from([].concat.apply([], dumps)));
+      saveTo(project, 'All 64', 'TD-3 All 64 ' + stamp + '.sqs', TD3.buildSqs(dumps, S.sqsFirmware));
+      dumps.forEach(function (d) {
+        var n = slotName(d[8], d[9]).replace(/ \/ /, '-').replace(/ \/ /, '');
+        saveTo(project, 'Patterns/' + stamp, 'TD-3 Pattern ' + n + '.syx', Uint8Array.from(d));
+      });
+      var songs = 0;
+      if (SG.song.length) {
+        var song = SG.song.map(function (e) { var o = Object.assign({}, e); delete o.id; return o; });
+        var json = JSON.stringify({ format: 'td3-song', version: 1, name: 'Backup ' + stamp, loop: byId('sgLoop').checked, song: song }, null, 1);
+        saveTo(project, 'Songs', 'TD-3 Song ' + stamp + '.json', new TextEncoder().encode(json));
+        songs = 1;
+      }
+      st.textContent = 'backup of all 64' + (songs ? ' and the song' : '') + ' saved to project ' + project;
+      var b = backend();
+      if (b) b.emitEvent('backupDone', { project: project, dumps: dumps.map(function (d) { return hex(d); }) });
+    } catch (e) { st.textContent = 'backup failed: ' + e.message; }
+  }
 
   // Config page, plugin part: TD-3 port, timing (Trigger / Clock from Live), length CC + Learn +
   // triplet flag. The plugin keeps them (Live set); 'cfg' shows them, 'config' sends a change.
@@ -230,6 +269,13 @@
   }
   function moveLoadFile() {
     buildConfig();
+    var bk = byId('backupAllBtn');
+    if (bk && !bk.dataset.vst) {   // one "Backup all ..." (to a project); the .sqs comes with it
+      bk.dataset.vst = '1';
+      bk.textContent = 'Backup all …';
+      bk.title = 'Reads all 64 patterns and saves them, one by one and all in one file (.syx and .sqs), and the song into a project';
+      bk.onclick = function () { var b = backend(); if (b) b.emitEvent('backupAsk', {}); };
+    }
     var clear = byId('clearBtn');
     if (!clear || byId('td3vstSave')) return;
     var lab = function (id) { var e = byId(id); return e && e.closest('label'); };

@@ -50,6 +50,10 @@ Was die App speichert, landet im Ordner des Projekts, nach Namen sortiert, nie �
 vorhandene Datei; „Folder“ unten rechts öffnet ihn. Dateien früherer Versionen werden einmal nach
 `Default` verschoben. Die App-Daten liegen in `%APPDATA%\TD3LivePattern\WebView2` (Default) bzw.
 `%APPDATA%\TD3LivePattern\Projects\<Projekt>\WebView2`.
+**Backup all (Plugin):** fragt nach dem Projekt (vorhandenes oder neuer Name), liest alle 64
+frisch und legt dort ab: `All 64\TD-3 All 64 <Datum Zeit>.syx` und `.sqs`, die 64 einzeln in
+`Patterns\<Datum Zeit>\`, den Song in `Songs\`. Bei einem anderen Projekt wechselt die Instanz
+danach dorthin; dessen Übersicht startet mit den eben gelesenen Patterns.
 **Song speichern / laden:** „Save song“ / „Load song …“ in der Song-Ansicht (auch in der Web-App):
 eine .json mit jedem Schritt samt komplettem Pattern-Dump.
 **Fenster zu:** Die App selbst läuft nur bei offenem Fenster (Take/Auto, Song-Ablauf). Das Plugin
