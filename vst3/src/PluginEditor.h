@@ -49,7 +49,8 @@ private:
     juce::ComboBox timingBox;
     void sendTiming();
     juce::TextButton folderBtn;
-    static juce::File filesFolder();
+    static juce::File filesFolder();                          // Documents\TD-3 Live Pattern, with its subfolders
+    static juce::String subfolderFor(const juce::String& name);
     void saveFile(const juce::var& v);
     double sentBpm = 0.0;
     void refreshSettings();

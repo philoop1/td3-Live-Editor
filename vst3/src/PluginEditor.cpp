@@ -153,7 +153,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     addAndMakeVisible(timingBox);
     folderBtn.setButtonText("Ordner");
     folderBtn.setTooltip("Dokumente\\TD-3 Live Pattern oeffnen (gespeicherte Patterns, Backups)");
-    folderBtn.onClick = [] { auto f = filesFolder(); f.createDirectory(); f.startAsProcess(); };
+    folderBtn.onClick = [] { filesFolder().startAsProcess(); };
     addAndMakeVisible(folderBtn);
     proc.onSettingsChanged = [this] { refreshSettings(); };
     refreshSettings();
@@ -263,9 +263,30 @@ void TD3Editor::pageReady(const juce::var& info)
 
 // Files the app saves (pattern .json, backups .syx, diagnosis): instead of the browser's download
 // to Documents\TD-3 Live Pattern (backups in Backups\), never over an existing file.
+// Documents\TD-3 Live Pattern, created with its subfolders:
+//   Alle 64   all 64 patterns (.syx / SynthTribe .sqs)
+//   Gruppen   one group I-IV (16 patterns)
+//   Patterns  single patterns (.syx / .json)
+//   Import    for files from other devices or people (nothing is written there)
+//   Backups   what a write overwrote (backup switch, song slot)
+// Anything else (diagnosis) goes to the top folder.
 juce::File TD3Editor::filesFolder()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("TD-3 Live Pattern");
+    const auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("TD-3 Live Pattern");
+    for (auto* sub : { "Alle 64", "Gruppen", "Patterns", "Import", "Backups" })
+        dir.getChildFile(sub).createDirectory();
+    return dir;
+}
+
+// which subfolder a file from the web app goes to, by the name the app gives it
+juce::String TD3Editor::subfolderFor(const juce::String& name)
+{
+    const auto n = name.toLowerCase();
+    if (n.startsWith("td3-backup") || n.startsWith("td3-song-slot") || n.startsWith("backup")) return "Backups";
+    if (n.startsWith("td3-all-patterns") || n.contains("alle 64")) return "Alle 64";
+    if (n.startsWith("td3-group") || n.contains("gruppe")) return "Gruppen";
+    if (n.startsWith("td3-pattern") || n.contains("pattern")) return "Patterns";
+    return {};
 }
 
 void TD3Editor::saveFile(const juce::var& v)
@@ -274,8 +295,7 @@ void TD3Editor::saveFile(const juce::var& v)
     juce::MemoryBlock data;
     if (name.isEmpty() || !data.fromBase64Encoding(v["b64"].toString())) return;
     auto dir = filesFolder();
-    if (name.startsWith("td3-backup") || name.startsWith("td3-song-slot")) dir = dir.getChildFile("Backups");
-    dir.createDirectory();
+    if (const auto sub = subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
     auto f = dir.getChildFile(name);
     if (f.exists()) f = f.getNonexistentSibling(true);
     const bool ok = f.replaceWithData(data.getData(), data.getSize());

@@ -39,9 +39,11 @@ Zeile, wo Schritt 1 des TD-3 in Lives Takt liegt („TD-3 Schritt 1 = Live 1.1 (
 „… Live 2.3 (versetzt um 6 16tel)“; Zählzeit.16tel). Im Trigger-Betrieb kann der TD-3 versetzt
 laufen – vor dem Kürzen auf 8 prüfen. **Schreib-Log:** Jeder Dump an den TD-3 steht mit Slot und
 Länge im Log („write 03 05 from the app: length 8 …“).
-**Dateien:** Was die App speichert (Pattern .json, Diagnose, Backups .syx) landet im Plugin in
-`Dokumente\TD-3 Live Pattern` (Backups in `Backups\`), nie über eine vorhandene Datei; „Ordner“
-unten rechts öffnet ihn. Die App-Daten (Slot-Kopien, Song, Einstellungen) liegen in
+**Dateien:** Was die App speichert, landet im Plugin in `Dokumente\TD-3 Live Pattern`, nie über
+eine vorhandene Datei; „Ordner“ unten rechts öffnet ihn. Unterordner: `Alle 64` (Backup all .syx /
+.sqs), `Gruppen` (eine Gruppe I–IV), `Patterns` (einzelne Patterns), `Import` (für fremde Dateien,
+das Plugin schreibt dort nichts hinein), `Backups` (was ein Schreiben überschrieben hat, Song-Slot).
+Diagnose-Dateien liegen oben im Ordner. Die App-Daten (Slot-Kopien, Song, Einstellungen) liegen in
 `%APPDATA%\TD3LivePattern\WebView2`.
 **Fenster zu:** Die App selbst läuft nur bei offenem Fenster (Take/Auto, Song-Ablauf). Das Plugin
 hält Port, Weiterleitung, Clock und 12/16 aber auch ohne Fenster; was der TD-3 in der Zeit

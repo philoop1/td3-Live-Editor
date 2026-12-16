@@ -128,7 +128,9 @@
     + '#playBtn, label:has(> #bpm), label:has(> #sendClock), label:has(> #velN), label:has(> #velA),'
     + ' #editPanel > .row:first-child + p.muted,'
     // the song's Timing and BPM: the plugin's "Takt" menu sets them
-    + ' label:has(> #sgMode), label:has(> #sgBpm) { display: none !important; }';
+    + ' label:has(> #sgMode), label:has(> #sgBpm),'
+    // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
+    + ' #diagBtn { display: none !important; }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';
@@ -136,5 +138,12 @@
     (document.head || document.documentElement).appendChild(st);
   }
   if (document.head) addStyle(); else document.addEventListener('DOMContentLoaded', addStyle);
+  // the file field (load a pattern into the editor) sits next to Clear in the plugin
+  function moveLoadFile() {
+    var clear = document.getElementById('clearBtn'), f = document.getElementById('loadFile');
+    var box = f && f.closest('label');
+    if (clear && box && clear.nextSibling !== box) clear.after(box);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveLoadFile); else moveLoadFile();
   if (document.readyState === 'complete') bind(); else window.addEventListener('load', bind);
 })();
