@@ -138,18 +138,59 @@
     (document.head || document.documentElement).appendChild(st);
   }
   if (document.head) addStyle(); else document.addEventListener('DOMContentLoaded', addStyle);
-  // in the plugin the file field (load a pattern into the editor) and the manual slot controls
-  // (Group, Pattern, Side, Fetch, Write and their status) sit in one row next to Clear
+  // The plugin's editor rows (web/ unchanged):
+  //   Clear · Save · [file] · Pattern [I] [1] [A] · Fetch · Write · status ···· transpose, rotate
+  //   ... Auto-write · Backup
+  // "Save" stores the editor's pattern as a .syx for the chosen slot (Documents\TD-3 Live
+  // Pattern\Patterns); the .json save, the backup row and the Take hint are hidden.
+  function saveSyx() {
+    try {
+      if (S.edit.length > 16) { byId('sysState').textContent = 'not saved: longer than one pattern'; return; }
+      var sl = slot(), t = S.target, same = t && t.g === sl.g && t.p === sl.p && !S.chain;
+      var d = TD3.encodeDump(S.edit, sl.g, sl.p, S.codec, same ? t.extra : undefined, same ? t.backup : undefined);
+      var n = new Date(), two = function (v) { return (v < 10 ? '0' : '') + v; };
+      var stamp = n.getFullYear() + '-' + two(n.getMonth() + 1) + '-' + two(n.getDate()) + ' ' + two(n.getHours()) + '-' + two(n.getMinutes());
+      var name = slotName(sl.g, sl.p).replace(/ \/ /, '-').replace(/ \/ /, '');   // "II / 3 / B" -> "II-3B"
+      download('TD-3 Pattern ' + name + ' ' + stamp + '.syx', new Uint8Array(d));
+    } catch (e) { byId('sysState').textContent = 'not saved: ' + e.message; }
+  }
+  function byId(id) { return document.getElementById(id); }
   function moveLoadFile() {
-    var clear = document.getElementById('clearBtn');
-    if (!clear) return;
-    var byId = function (id) { return document.getElementById(id); };
+    var clear = byId('clearBtn');
+    if (!clear || byId('td3vstSave')) return;
     var lab = function (id) { var e = byId(id); return e && e.closest('label'); };
-    var items = [lab('loadFile'), lab('grpSel'), lab('patSel'), lab('secSel'), byId('fetchBtn'), byId('writeBtn'), byId('sysState')];
+    var save = document.createElement('button');
+    save.id = 'td3vstSave'; save.textContent = 'Save';
+    save.title = 'Saves the pattern in the editor as a .syx file for the slot chosen at "Pattern" (folder Patterns)';
+    save.onclick = saveSyx;
+    var pat = document.createElement('span');
+    pat.textContent = 'Pattern'; pat.className = 'muted';
+    var sels = ['grpSel', 'patSel', 'secSel'].map(byId);
+    var titles = ['Group', 'Pattern', 'Side'];
+    var oldLabels = ['grpSel', 'patSel', 'secSel'].map(lab);
     var oldRow = byId('fetchBtn') && byId('fetchBtn').parentElement;
+    var items = [save, lab('loadFile'), pat].concat(sels).concat([byId('fetchBtn'), byId('writeBtn'), byId('sysState')]);
+    sels.forEach(function (e, k) { if (e) e.title = titles[k]; });
     var at = clear;
     items.forEach(function (e) { if (e) { at.after(e); at = e; } });
-    if (oldRow && oldRow !== clear.parentElement && !oldRow.children.length) oldRow.style.display = 'none';
+    oldLabels.forEach(function (l) { if (l && !l.querySelector('select')) l.remove(); });
+    if (oldRow && oldRow !== clear.parentElement && !oldRow.querySelector('button, select, input')) oldRow.style.display = 'none';
+    // Backup: a short tick box next to Auto-write
+    var bk = lab('backupSw'), aw = lab('autoWrite');
+    if (bk && aw) {
+      var bkRow = bk.parentElement;
+      bk.title = 'Before the first write to a slot, it is saved as a .syx file (folder Backups)';
+      Array.from(bk.childNodes).forEach(function (c) { if (c.nodeType === 3) c.remove(); });
+      bk.appendChild(document.createTextNode(' Backup'));
+      aw.after(bk);
+      if (bkRow && !bkRow.querySelector('button, select, input')) bkRow.style.display = 'none';
+    }
+    // the .json save row and the Take hint
+    var sv = byId('saveBtn');
+    if (sv && sv.parentElement) sv.parentElement.style.display = 'none';
+    Array.from(document.querySelectorAll('#editPanel p.muted')).forEach(function (p) {
+      if (p.textContent.indexOf('Take') >= 0 && p.textContent.indexOf('Fetch/Write') >= 0) p.style.display = 'none';
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveLoadFile); else moveLoadFile();
   if (document.readyState === 'complete') bind(); else window.addEventListener('load', bind);
