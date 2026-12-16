@@ -87,14 +87,14 @@
     });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
     b.addEventListener('cfg', showConfig);
-    // the TD-3 step on Live's one: its number in the step row is marked
+    // shifted by d 16ths against Live: number d is marked in the step row (6 16ths off: the 6); none when on the one
     var liveOne = -1;
     function markLiveOne() {
       var g = byId('grid');
       if (!g) return;
       var kids = g.children;
       for (var i = 0; i < kids.length; i++) {
-        var on = i === liveOne && !S.chain && i < S.edit.length;
+        var on = liveOne > 0 && i === liveOne - 1 && !S.chain && i < S.edit.length;
         if (kids[i].classList.contains('liveOne') !== on) kids[i].classList.toggle('liveOne', on);
       }
     }
@@ -201,11 +201,11 @@
     + ' #sysState, #ovState, #backupSqsBtn,'
     // the slot(s) of the editor and the length info: the bottom bar shows what matters
     + ' #undoSlot, #info,'
-    // the step number that falls on Live's one (when the TD-3 runs shifted)
-    + ' #grid .cell.liveOne .n { color: #10141c !important; background: #ffb547; border-radius: 3px; }'
-    + ' #grid .cell.liveOne.cur .n { background: #ffd27a; }'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
-    + ' #sgHelp { display: none !important; }';
+    + ' #sgHelp { display: none !important; }'
+    // the number of 16ths the TD-3 runs shifted against Live: that step number is marked
+    + ' #grid .cell.liveOne .n { color: #10141c !important; background: #ffb547; border-radius: 3px; }'
+    + ' #grid .cell.liveOne.cur .n { background: #ffd27a; }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';
