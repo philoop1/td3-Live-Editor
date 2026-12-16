@@ -138,11 +138,18 @@
     (document.head || document.documentElement).appendChild(st);
   }
   if (document.head) addStyle(); else document.addEventListener('DOMContentLoaded', addStyle);
-  // the file field (load a pattern into the editor) sits next to Clear in the plugin
+  // in the plugin the file field (load a pattern into the editor) and the manual slot controls
+  // (Group, Pattern, Side, Fetch, Write and their status) sit in one row next to Clear
   function moveLoadFile() {
-    var clear = document.getElementById('clearBtn'), f = document.getElementById('loadFile');
-    var box = f && f.closest('label');
-    if (clear && box && clear.nextSibling !== box) clear.after(box);
+    var clear = document.getElementById('clearBtn');
+    if (!clear) return;
+    var byId = function (id) { return document.getElementById(id); };
+    var lab = function (id) { var e = byId(id); return e && e.closest('label'); };
+    var items = [lab('loadFile'), lab('grpSel'), lab('patSel'), lab('secSel'), byId('fetchBtn'), byId('writeBtn'), byId('sysState')];
+    var oldRow = byId('fetchBtn') && byId('fetchBtn').parentElement;
+    var at = clear;
+    items.forEach(function (e) { if (e) { at.after(e); at = e; } });
+    if (oldRow && oldRow !== clear.parentElement && !oldRow.children.length) oldRow.style.display = 'none';
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveLoadFile); else moveLoadFile();
   if (document.readyState === 'complete') bind(); else window.addEventListener('load', bind);
