@@ -178,13 +178,13 @@
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
         <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
+        <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
         <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write</label>
       </div>
       <div class="row">
         <span id="info" class="muted"></span>
-        <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
@@ -1938,7 +1938,6 @@ const HELP = {
   'label:has(> #vstTiming)': ['Timing', 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.'],
   'label:has(> #vstCC)': ['Length CC', 'A CC on this track switches the running slot: value 64 or more = 12 steps, less = 16.'],
   '#vstLearn': ['Learn', 'The next CC that arrives on this track becomes the length CC.'],
-  'label:has(> #vstTrip)': ['+ triplet flag', 'When switching to 12 steps, also sets the triplet flag (for a TD-3 on MIDI clock; not needed with trigger).'],
   '#tabConfig': ['Config', 'MIDI ports and channels, timing (in the plugin also the TD-3 port and the length CC).'],
   '#fsBtn': ['Full screen', 'The editor fills the screen.'],
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
