@@ -204,8 +204,7 @@
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }'
     // the number of 16ths the TD-3 runs shifted against Live: that step number is marked
-    + ' #grid .cell.liveOne .n { color: #10141c !important; background: #ffb547; border-radius: 3px; }'
-    + ' #grid .cell.liveOne.cur .n { background: #ffd27a; }';
+    + ' #grid .cell.liveOne .n { color: #4fd1e8 !important; text-shadow: 0 0 6px rgba(79,209,232,.8); }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';
