@@ -147,14 +147,21 @@
   @media (max-width: 600px) and (orientation: portrait) {
     #rotateHint { display: block; }
   }
+  /* help mode: ? in the header, explanations when pointing at things */
+  #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
+  #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
+    padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
 </style>
 </head>
 <body>
 <header>
   <h1>TD-3 Live Pattern</h1>
   <label>In <select id="inSel"></select></label>
+  <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
   <label>Out <select id="outSel"></select></label>
-  <label>Channel <select id="chSel"></select></label>
+  <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
   <span id="midiState" class="pill">MIDI …</span>
   <span id="runState" class="pill">stopped</span>
   <span class="row tabs" style="gap:4px">
@@ -162,7 +169,9 @@
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
   </span>
   <button id="fsBtn" title="Full screen on / off">⛶</button>
+  <button id="helpBtn" title="Help: point at anything to see what it does">?</button>
 </header>
+<div id="helpPop" hidden></div>
 
 <main>
 <div id="editorView">
@@ -300,7 +309,7 @@ const S = {
   target: null,                           // slot to write to: {g, p, extra, backedUp} as the device numbers it
   chain: null,                            // linked patterns: {n, slots: [{g, p, off, len, extra, backup, backedUp, sig}]}
   geo: null,                              // last drawing geometry, for mouse editing
-  midi: null, input: null, output: null, channel: 0,
+  midi: null, input: null, output: null, channel: 0, inCh: -1,   // inCh -1 = any channel
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
 if (!S.edit || !(S.edit.length >= 1 && S.edit.length <= 16)) S.edit = TD3.emptyPattern(16);   // a stored chain is not reloaded
@@ -903,6 +912,7 @@ function onMidi(e) {
   if (d[0] === 0xF8) clockCount++;
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
+  if ((d[0] & 0xE0) === 0x80 && S.inCh >= 0 && (d[0] & 15) !== S.inCh) return;   // notes on another channel
   if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
   if (SG.follower) SG.follower.feed(d, e.timeStamp);
   // no MIDI clock (Live keeps it from devices): the clock is made from the notes
@@ -914,8 +924,12 @@ const noteClock = new TD3.NoteClock(m => cap.feed(m));
 setInterval(() => {
   if (noteClock.started && performance.now() - noteClock.lastT > 2000) { noteClock.reset(); cap.feed([0xFC]); }
 }, 500);
-for (let c = 0; c < 16; c++) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $('chSel').appendChild(o); }
-$('chSel').onchange = () => { S.channel = Number($('chSel').value); };
+{ const o = document.createElement('option'); o.value = -1; o.textContent = 'All'; $('inChSel').appendChild(o); }
+for (let c = 0; c < 16; c++) for (const id of ['inChSel', 'chSel']) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $(id).appendChild(o); }
+{ const i = load('td3.inCh'), o = load('td3.outCh'); S.inCh = i == null ? -1 : i; S.channel = o == null ? 0 : o; }
+$('inChSel').value = S.inCh; $('chSel').value = S.channel;
+$('inChSel').onchange = () => { S.inCh = Number($('inChSel').value); save('td3.inCh', S.inCh); };
+$('chSel').onchange = () => { S.channel = Number($('chSel').value); save('td3.outCh', S.channel); };
 $('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
 
 if (navigator.requestMIDIAccess) {
@@ -1891,6 +1905,115 @@ $('fsExit').onclick = fsLeave;
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
+
+// ---------- help mode: the ? in the header ----------
+// On: pointing at an element (finger: tapping it) shows what it does. Elements with help get a
+// dotted outline. Keys are CSS selectors (checked from the element under the pointer upwards).
+const HELP = {
+  '#helpBtn': ['Help', 'On: point at anything to see what it does. Click again to switch it off.'],
+  'label:has(> #inSel)': ['In', 'The MIDI input the TD-3 is connected to.'],
+  'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
+  'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
+  'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
+  '#midiState': ['MIDI', 'Whether the app has MIDI and SysEx access to the TD-3.'],
+  '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
+  '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
+  '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
+  '#fsBtn': ['Full screen', 'The editor fills the screen.'],
+  '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
+  '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
+  'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
+  '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
+  '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
+  'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
+  'label:has(> #backupSw)': ['Backup', 'Before the first write to a slot, its old content is saved as a .syx file (Backups).'],
+  'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
+  '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
+  '#info': ['Info', 'What the app knows about the pattern in the editor.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: tie / slide.'],
+  '#grid .flags button.a': ['A', 'Accent on this step.'],
+  '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
+  '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
+  '#clearBtn': ['Clear', 'Empties the pattern in the editor. Nothing is written until Write / Auto-write.'],
+  '#td3vstSave': ['Save', 'Saves the pattern in the editor as a .syx file (folder Patterns).'],
+  '#td3vstLoad': ['Load', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
+  'label:has(> #loadFile)': ['Load file', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
+  '#grpSel': ['Group', 'Group I–IV of the slot for Fetch, Write and Save.'],
+  '#patSel': ['Pattern', 'Pattern 1–8 of the slot.'],
+  '#secSel': ['Side', 'Side A or B of the slot.'],
+  'label:has(> #grpSel)': ['Group', 'Group I–IV of the slot for Fetch, Write and Save.'],
+  'label:has(> #patSel)': ['Pattern', 'Pattern 1–8 of the slot.'],
+  'label:has(> #secSel)': ['Side', 'Side A or B of the slot.'],
+  '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
+  '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
+  '#sysState': ['Status', 'What the last fetch, write or save did.'],
+  '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
+  '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
+  '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
+  '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
+  '#playBtn': ['Play', 'Plays the pattern as MIDI notes to the TD-3.'],
+  '#saveBtn': ['Save pattern', 'Saves the editor pattern as a .json file.'],
+  '#diagBtn': ['Save diagnosis', 'Captured notes, raw MIDI and fetched dumps in one file, for troubleshooting.'],
+  '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
+  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
+  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
+  '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
+  '#ovUndoBtn': ['Undo last change', 'Writes back what the last copy, swap, move or load overwrote.'],
+  '#ovGrid .tile': ['Slot', 'Click: open in the editor. Drag onto another slot: copy, swap or move. Faded: remembered copy, not read fresh yet.'],
+  'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
+  '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
+  '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
+  'label:has(> #sgMode)': ['Timing', 'How the app knows where the TD-3 is: its MIDI clock, its notes alone (trigger), or the app sends the clock.'],
+  'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
+  'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
+  '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
+  '#sgStop': ['Stop', 'Stops overwriting. The TD-3 keeps playing what is in the slot.'],
+  '#sgRestore': ['Restore slot', 'Writes back what the slot held before Arm.'],
+  '#sgState': ['Song state', 'Armed or not, and which step plays.'],
+  '#sgClear': ['Clear song', 'Removes all steps from the song.'],
+  '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
+  '#sgLoadBtn': ['Load song', 'Loads a saved song (replaces the song here).'],
+  '#sgFileBtn': ['Patterns from file', 'Shows the patterns of a .syx / .sqs file to add to the song. Nothing is written to the TD-3.'],
+  '#sgList .tile': ['Song step', 'Drag to reorder, ✕ removes it. Drop a pattern on it to replace it.'],
+  '#sgSrc .tile': ['Pattern from file', 'Click: add it to the end of the song.'],
+};
+const helpKeys = Object.keys(HELP);
+const helpCss = document.createElement('style');
+document.head.appendChild(helpCss);
+let helpOn = load('td3.help') === true, helpTouch = false;
+function helpFind(t) {
+  for (let el = t; el && el !== document.body && el.nodeType === 1; el = el.parentElement)
+    for (const k of helpKeys) { try { if (el.matches(k)) return { el, h: HELP[k] }; } catch (e) {} }
+  return null;
+}
+function helpShow(hit) {
+  const pop = $('helpPop');
+  if (!hit) { pop.hidden = true; return; }
+  pop.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = hit.h[0]; pop.appendChild(b);
+  pop.appendChild(document.createTextNode(hit.h[1]));
+  pop.hidden = false;
+  const r = hit.el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = Math.min(Math.max(6, r.left), innerWidth - w - 6), y = r.bottom + 6;
+  if (y + h > innerHeight - 6) y = Math.max(6, r.top - h - 6);
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+function helpSet(on) {
+  helpOn = on; save('td3.help', on);
+  $('helpBtn').classList.toggle('on', on);
+  helpCss.textContent = on ? helpKeys.filter(k => k !== '#helpBtn').map(k => `:is(${k})`).filter(k => { try { document.querySelector(k); return true; } catch (e) { return false; } }).join(',') + ' { outline: 1px dotted rgba(79,209,232,.55); outline-offset: 1px; }' : '';
+  if (!on) helpShow(null);
+  window.dispatchEvent(new CustomEvent('td3help', { detail: on }));   // the plugin shows its own bar's help too
+}
+$('helpBtn').onclick = () => helpSet(!helpOn);
+document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
+document.addEventListener('mouseover', e => { if (helpOn && !helpTouch) helpShow(helpFind(e.target)); });
+document.addEventListener('click', e => {   // finger: a tap shows the help instead of acting
+  if (!helpOn || !helpTouch || e.target.closest('#helpBtn')) return;
+  const hit = helpFind(e.target);
+  if (hit) { e.preventDefault(); e.stopPropagation(); helpShow(hit); }
+}, true);
+helpSet(helpOn);
 </script>
 </body>
 </html>
