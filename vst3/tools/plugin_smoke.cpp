@@ -150,6 +150,9 @@ int main(int argc, char** argv)
     files.getChildFile("Backups").getChildFile("b.syx").replaceWithText("b");
     files.getChildFile("td3-pattern.json").replaceWithText("{}");
     _putenv_s("TD3VST_FILES_DIR", files.getFullPathName().toRawUTF8());
+    const auto winFile = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("td3smoke-window.txt");
+    winFile.deleteFile();
+    _putenv_s("TD3VST_WINDOW_FILE", winFile.getFullPathName().toRawUTF8());
 
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> found;
@@ -526,6 +529,12 @@ int main(int argc, char** argv)
         ed.reset();
         check(intAttr(*a, "editorW") == 1200, "editor size kept in state");
         check(intAttr(*a, "editorUser") == 1, "a dragged size is marked as the user's");
+        check(winFile.loadFileAsString().trim() == "1200 650", "the dragged size is remembered for new windows");
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> eb(b->createEditorIfNeeded());   // instance b: no size of its own
+            check(eb && eb->getWidth() == 1200 && eb->getHeight() == 650, "a new window starts with the size used last");
+            if (eb) b->editorBeingDeleted(eb.get());
+        }
     }
 
     a.reset(); b.reset();

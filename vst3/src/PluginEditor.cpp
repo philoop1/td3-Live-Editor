@@ -7,7 +7,15 @@
 namespace
 {
 const juce::Colour bg { 0xff111418 };
-constexpr int newProjectId = 10000;   // "New project ..." in the project menu
+constexpr int newProjectId = 10000;
+
+// the size the window had last (any instance, any Live set): the start size of a window whose
+// Live set has none of its own. %APPDATA%\TD3LivePattern\window.txt ("w h"); tests: TD3VST_WINDOW_FILE
+juce::File lastSizeFile()
+{
+    const auto test = juce::SystemStats::getEnvironmentVariable("TD3VST_WINDOW_FILE", {});
+    return test.isNotEmpty() ? juce::File(test) : td3::dataFolder().getChildFile("window.txt");
+}   // "New project ..." in the project menu
 
 const char* mimeFor(const juce::String& name)
 {
@@ -100,6 +108,11 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
             if ((bool)v["on"]) { if (!safe->tips) safe->tips = std::make_unique<juce::TooltipWindow>(safe.getComponent(), 250); }
             else safe->tips.reset();
         })
+        .withEventListener("status", [safe](juce::var v) {   // the page's status (written, saved, read ...)
+            if (!safe) return;
+            safe->pageStatus = v["text"].toString().trim();
+            safe->showPortStatus();
+        })
         .withEventListener("config", [safe](juce::var v) { if (safe) safe->applyConfig(v); })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
@@ -142,6 +155,12 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     int w = proc.editorW.load(), h = proc.editorH.load();
     if (!proc.editorUserSized || w <= 0 || h <= 0)
     {
+        const auto last = juce::StringArray::fromTokens(lastSizeFile().loadFileAsString(), " ", "");
+        w = last.size() == 2 ? last[0].getIntValue() : 0;
+        h = last.size() == 2 ? last[1].getIntValue() : 0;
+    }
+    if (w < 600 || h < 400)
+    {
         auto area = juce::Rectangle<int>(1600, 1000);
         if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
             area = d->userBounds.toNearestInt();
@@ -151,10 +170,16 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     sizingByUs = true;
     setSize(w, h);
     sizingByUs = false;
+    constructed = true;
     startTimer(200);
 }
 
-TD3Editor::~TD3Editor() { proc.onSettingsChanged = nullptr; proc.learning = false; }
+TD3Editor::~TD3Editor()
+{
+    if (sizeDirty) lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
+    proc.onSettingsChanged = nullptr;
+    proc.learning = false;
+}
 
 // plugin -> page 'cfg': the settings shown in Config (TD-3 port and the ports there are, timing,
 // length CC, learning). Sent when something changed, or always with force.
@@ -218,7 +243,7 @@ void TD3Editor::resized()
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
     proc.editorH = getHeight();
-    if (!sizingByUs && isShowing()) proc.editorUserSized = true;   // dragged by the user: keep it
+    if (!sizingByUs && constructed) { proc.editorUserSized = true; sizeDirty = true; }   // dragged by the user: keep it
 }
 
 void TD3Editor::showPortStatus()
@@ -229,8 +254,12 @@ void TD3Editor::showPortStatus()
                             : "WebView2 not available - install the Microsoft Edge WebView2 Runtime. " + proc.port.getStatusText();
     // connected: the page shows it in its MIDI pill, here only the counters
     const auto off = proc.getOffsetText();
-    status.setText(on ? "sent " + juce::String(nOut) + " · received " + juce::String(nIn) + (off.isEmpty() ? juce::String() : "   ·   " + off) : text,
-                   juce::dontSendNotification);
+    // "sent 12 · received 849 · IV / 4 / A written 21:31:30 · TD-3 step 1 = Live 1.1"
+    const auto dot = juce::String(juce::CharPointer_UTF8("  \xc2\xb7  "));
+    juce::String line = "sent " + juce::String(nOut) + dot + "received " + juce::String(nIn);
+    if (pageStatus.isNotEmpty()) line += dot + pageStatus;
+    if (off.isNotEmpty()) line += dot + off;
+    status.setText(on ? line : text, juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
     if (web && bridgeReady)
     {
@@ -367,6 +396,11 @@ void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
 
 void TD3Editor::timerCallback()
 {
+    if (sizeDirty)   // the user's size: also the start size of new windows
+    {
+        sizeDirty = false;
+        lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
+    }
     if (canReceive()) { proc.deliver(); proc.applyLength(); }
     if (canReceive() && std::abs(proc.liveBpm.load() - sentBpm) >= 0.5) sendTiming();   // Live's tempo changed
     sendConfig();   // ports appearing / going, learning done

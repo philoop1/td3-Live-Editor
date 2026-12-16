@@ -24,6 +24,8 @@ public:
 
 private:
     bool sizingByUs = false;          // setSize from our own default, not a drag by the user
+    bool constructed = false;         // later resizes come from the user (or Live) dragging
+    bool sizeDirty = false;           // the user's size, to be written to window.txt
     struct Browser : juce::WebBrowserComponent
     {
         Browser(const Options& o, TD3Editor& e) : WebBrowserComponent(o), owner(e) {}
@@ -45,7 +47,8 @@ private:
     TD3Processor& proc;
     std::unique_ptr<Browser> web;
     juce::Label status;
-    juce::String sentCfg;                 // the last 'cfg' sent to the page
+    juce::String sentCfg;
+    juce::String pageStatus;              // the page's last status (shown in the bar)                 // the last 'cfg' sent to the page
     void sendConfig(bool force = false);  // TD-3 port, timing, length CC -> Config in the page
     void applyConfig(const juce::var& v); // a change from Config
     void sendTiming();

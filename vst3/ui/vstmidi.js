@@ -87,6 +87,18 @@
     });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
     b.addEventListener('cfg', showConfig);
+    // status texts of the page -> the plugin's bar
+    var lastStatus = '';
+    function statusChanged(e) {
+      var t = (e && e.textContent || '').trim();
+      if (!t || t === lastStatus) return;
+      lastStatus = t;
+      b.emitEvent('status', { text: t });
+    }
+    ['sysState', 'ovState'].forEach(function (id) {
+      var e = document.getElementById(id);
+      if (e) new MutationObserver(function () { statusChanged(e); }).observe(e, { childList: true, characterData: true, subtree: true });
+    });
     bound = true;
     flush();
     b.emitEvent('ready', { calls: calls, app: !!window.TD3 });
@@ -139,6 +151,8 @@
     + ' label:has(> #inSel), label:has(> #outSel),'
     // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
     + ' #diagBtn,'
+    // the page's status texts (fetch / write / save, overview) are shown in the plugin's bottom bar
+    + ' #sysState, #ovState,'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }';
   function addStyle() {
