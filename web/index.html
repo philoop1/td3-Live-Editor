@@ -184,6 +184,7 @@
       </div>
       <div class="row">
         <span id="info" class="muted"></span>
+        <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
@@ -505,6 +506,7 @@ function syncLen() {
   $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain;
   $('dblBtn').disabled = !!S.chain || S.edit.length > 8;
   $('halfBtn').disabled = !!S.chain || S.edit.length < 2;
+  $('tripSw').checked = !!S.edit.triplet; $('tripSw').disabled = !!S.chain;
 }
 function openHistory(key, p) {
   histKey = key;
@@ -839,7 +841,7 @@ function updateInfo() {
   if (!i) { $('info').textContent = ''; return; }
   if (S.pendingTake) $('info').textContent = 'reading the running pattern … (two loops)';
   else if (S.scanning) return;
-  else $('info').textContent = i.confirmed ? `TD-3 running · length ${i.length}` + (S.ref ? '' : ' · slot not known yet') : 'TD-3 running …';
+  else $('info').textContent = i.confirmed ? `length ${i.length}` + (S.ref ? '' : ' · slot not known yet') : 'reading …';
 }
 for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.value = v; o.textContent = v; $('editLen').appendChild(o); }
 
@@ -878,6 +880,7 @@ async function doTake() {
   try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
 }
 $('editLen').onchange = () => { S.edit.length = Number($('editLen').value); changed(); };
+$('tripSw').onchange = () => { S.edit.triplet = $('tripSw').checked; changed(); };
 // ×2: the pattern twice in a row; /2: the first half
 $('dblBtn').onclick = () => {
   const L = S.edit.length; if (S.chain || L > 8) return;
@@ -1930,7 +1933,8 @@ const HELP = {
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
-  'label:has(> #vstPort)': ['TD-3 port', 'The TD-3 of this plugin instance (MIDI in and out). Auto takes the first free one. For two TD-3s: two instances on two tracks.'],
+  'label:has(> #vstPortOut)': ['Out', 'The TD-3 of this plugin instance - in and out go together, so this is the same choice as In.'],
+  'label:has(> #vstPort)': ['In', 'The TD-3 of this plugin instance (MIDI in and out). Auto takes the first free one. For two TD-3s: two instances on two tracks.'],
   'label:has(> #vstTiming)': ['Timing', 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.'],
   'label:has(> #vstCC)': ['Length CC', 'A CC on this track switches the running slot: value 64 or more = 12 steps, less = 16.'],
   '#vstLearn': ['Learn', 'The next CC that arrives on this track becomes the length CC.'],
@@ -1944,6 +1948,7 @@ const HELP = {
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
   'label:has(> #backupSw)': ['Backup', 'Before the first write to a slot, its old content is saved as a .syx file (Backups).'],
+  'label:has(> #tripSw)': ['tripl', 'Triplet flag of this pattern: the TD-3 plays its steps as triplets (12 steps per bar). Only on MIDI clock or internal; with trigger every pulse is one step.'],
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
