@@ -25,7 +25,11 @@ public:
 private:
     bool sizingByUs = false;          // setSize from our own default, not a drag by the user
     bool constructed = false;         // later resizes come from the user (or Live) dragging
-    bool sizeDirty = false;           // the user's size, to be written to window.txt
+    bool sizeDirty = false;
+    bool reapplySize = false;
+    int sentStepOnOne = -2;         // the host changed our size while opening: ask once more
+    int wantedW = 0, wantedH = 0, hostResizes = 0;
+    juce::uint32 openedAt = 0;           // the user's size, to be written to window.txt
     struct Browser : juce::WebBrowserComponent
     {
         Browser(const Options& o, TD3Editor& e) : WebBrowserComponent(o), owner(e) {}

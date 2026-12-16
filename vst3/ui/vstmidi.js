@@ -87,6 +87,40 @@
     });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
     b.addEventListener('cfg', showConfig);
+    // the TD-3 step on Live's one: its number in the step row is marked
+    var liveOne = -1;
+    function markLiveOne() {
+      var g = byId('grid');
+      if (!g) return;
+      var kids = g.children;
+      for (var i = 0; i < kids.length; i++) {
+        var on = i === liveOne && !S.chain && i < S.edit.length;
+        if (kids[i].classList.contains('liveOne') !== on) kids[i].classList.toggle('liveOne', on);
+      }
+    }
+    b.addEventListener('liveOne', function (o) { liveOne = typeof o.step === 'number' ? o.step : -1; markLiveOne(); });
+    var gridEl = byId('grid');
+    if (gridEl) new MutationObserver(markLiveOne).observe(gridEl, { childList: true });
+    // Auto, Auto-write, Backup: kept by the plugin for all projects (the page's own storage is per project)
+    b.addEventListener('prefs', function (o) {
+      try {
+        if (typeof o.autoLoad === 'boolean') { byId('autoLoad').checked = o.autoLoad; save('td3.autoLoad', o.autoLoad); }
+        if (typeof o.backup === 'boolean') { byId('backupSw').checked = o.backup; save('td3.backup', o.backup); }
+        if (typeof o.autoWrite === 'boolean') {
+          S.awPref = o.autoWrite; save('td3.autoWrite', o.autoWrite);
+          if (!S.target) byId('autoWrite').checked = o.autoWrite;
+          else if (!o.autoWrite) byId('autoWrite').checked = false;
+        }
+      } catch (e) {}
+    });
+    ['autoLoad', 'backupSw', 'autoWrite'].forEach(function (id) {
+      var e = byId(id);
+      if (e) e.addEventListener('change', function () {
+        setTimeout(function () {   // after the page's own handler (Auto-write may be refused there)
+          try { b.emitEvent('prefs', { autoLoad: byId('autoLoad').checked, backup: byId('backupSw').checked, autoWrite: S.awPref !== false }); } catch (x) {}
+        }, 0);
+      });
+    });
     // status texts of the page -> the plugin's bar
     var lastStatus = '';
     function statusChanged(e) {
@@ -167,6 +201,9 @@
     + ' #sysState, #ovState, #backupSqsBtn,'
     // the slot(s) of the editor and the length info: the bottom bar shows what matters
     + ' #undoSlot, #info,'
+    // the step number that falls on Live's one (when the TD-3 runs shifted)
+    + ' #grid .cell.liveOne .n { color: #10141c !important; background: #ffb547; border-radius: 3px; }'
+    + ' #grid .cell.liveOne.cur .n { background: #ffd27a; }'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }';
   function addStyle() {

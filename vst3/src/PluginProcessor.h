@@ -64,6 +64,9 @@ public:
     // where the TD-3's step 1 falls in Live's bar, from the page's position of the TD-3 (message thread)
     void tdPosition(double t, int pos, int len, bool known);
     juce::String getOffsetText() const { return offsetText; }
+    // the TD-3 step that falls on Live's one (0 = its step 1), -1 = not known
+    int getStepOnOne() const { return stepOnOne.load(); }
+    std::atomic<int> stepOnOne { -1 };
     std::atomic<int> editorW { 0 }, editorH { 0 };   // 0 = not set yet: the editor picks a size from the screen
     std::atomic<bool> editorUserSized { false };     // the size was dragged by the user (else: our default, may grow)
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC

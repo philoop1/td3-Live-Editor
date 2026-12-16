@@ -11,6 +11,10 @@ constexpr int newProjectId = 10000;
 
 // the size the window had last (any instance, any Live set): the start size of a window whose
 // Live set has none of its own. %APPDATA%\TD3LivePattern\window.txt ("w h"); tests: TD3VST_WINDOW_FILE
+// the app's switches Auto, Auto-write and Backup: one choice for all instances and projects
+// (%APPDATA%\TD3LivePattern\prefs.json), given to every page when it is ready
+juce::File prefsFile() { return td3::dataFolder().getChildFile("prefs.json"); }
+
 juce::File lastSizeFile()
 {
     const auto test = juce::SystemStats::getEnvironmentVariable("TD3VST_WINDOW_FILE", {});
@@ -115,6 +119,10 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
         })
         .withEventListener("backupAsk", [safe](juce::var) { if (safe) safe->backupAsk(); })
         .withEventListener("backupDone", [safe](juce::var v) { if (safe) safe->backupDone(v); })
+        .withEventListener("prefs", [](juce::var v) {   // a switch changed in the page: keep it
+            td3::dataFolder().createDirectory();
+            prefsFile().replaceWithText(juce::JSON::toString(v, true));
+        })
         .withEventListener("config", [safe](juce::var v) { if (safe) safe->applyConfig(v); })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
@@ -172,7 +180,10 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     sizingByUs = true;
     setSize(w, h);
     sizingByUs = false;
+    wantedW = w; wantedH = h;
     constructed = true;
+    openedAt = juce::Time::getMillisecondCounter();
+    td3::log("window opens at " + juce::String(w) + " x " + juce::String(h));
     startTimer(200);
 }
 
@@ -245,7 +256,18 @@ void TD3Editor::resized()
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
     proc.editorH = getHeight();
-    if (!sizingByUs && constructed) { proc.editorUserSized = true; sizeDirty = true; }   // dragged by the user: keep it
+    if (!sizingByUs && constructed)
+    {
+        // the first moment after opening: the host (Live, Windows scaling) may set a size of its
+        // own. That is not the user's: it is logged, not kept, and our size is asked for again.
+        if (juce::Time::getMillisecondCounter() - openedAt < 1500)
+        {
+            if (hostResizes++ < 4)
+                td3::log("window: the host set " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " while opening");
+            if (getWidth() != wantedW || getHeight() != wantedH) reapplySize = true;
+        }
+        else { proc.editorUserSized = true; sizeDirty = true; }   // dragged by the user: keep it
+    }
 }
 
 void TD3Editor::showPortStatus()
@@ -269,6 +291,13 @@ void TD3Editor::showPortStatus()
         o->setProperty("state", on ? "connected" : "disconnected");
         o->setProperty("text", proc.port.getStatusText());
         web->emitEventIfBrowserIsVisible("port", juce::var(o));
+        if (const int one = proc.getStepOnOne(); one != sentStepOnOne)   // the step number on Live's one
+        {
+            sentStepOnOne = one;
+            auto* s = new juce::DynamicObject();
+            s->setProperty("step", one);
+            web->emitEventIfBrowserIsVisible("liveOne", juce::var(s));
+        }
     }
 }
 
@@ -279,6 +308,8 @@ void TD3Editor::pageReady(const juce::var& info)
              + (static_cast<bool>(info["app"]) ? "loaded" : "missing"));
     showPortStatus();
     sendConfig(true);
+    if (const auto prefs = juce::JSON::parse(prefsFile()); prefs.isObject())
+        web->emitEventIfBrowserIsVisible("prefs", prefs);
     sendTiming();
     if (seedDumps.isArray())   // after Backup all into another project: its slot copies
     {
@@ -458,9 +489,19 @@ void TD3Editor::toPage(const std::vector<TD3Port::Msg>& batch)
 
 void TD3Editor::timerCallback()
 {
+    if (reapplySize && !sizeDirty)   // once: the size we wanted, after the host changed it while opening
+    {
+        reapplySize = false;
+        sizingByUs = true;
+        setSize(wantedW, wantedH);
+        sizingByUs = false;
+        td3::log("window: size " + juce::String(wantedW) + " x " + juce::String(wantedH) + " asked for again -> "
+                 + juce::String(getWidth()) + " x " + juce::String(getHeight()));
+    }
     if (sizeDirty)   // the user's size: also the start size of new windows
     {
         sizeDirty = false;
+        td3::log("window: the user's size " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " kept");
         lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
     }
     if (canReceive()) { proc.deliver(); proc.applyLength(); }

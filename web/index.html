@@ -876,6 +876,9 @@ function autoLoadCheck() {
   doTake();
 }
 $('autoLoad').checked = load('td3.autoLoad') === true;
+// Auto-write: the user's choice is remembered (td3.autoWrite). It turns itself on only when a slot
+// is sure (found at 100 % / fetched) and the choice is on; without a slot it only shows the choice.
+S.awPref = load('td3.autoWrite') !== false;
 $('autoLoad').onchange = () => { save('td3.autoLoad', $('autoLoad').checked); if ($('autoLoad').checked) autoLoadCheck(); };
 async function doTake() {
   S.pendingTake = false;
@@ -1037,7 +1040,7 @@ function setTarget(d) {
 function updateTarget() {
   const t = S.target, ok = !!(t && S.codec.calibrated);
   $('autoWrite').disabled = !ok;
-  if (!ok) $('autoWrite').checked = false;
+  if (!ok) $('autoWrite').checked = !t && S.awPref;   // no slot yet: shows the remembered choice (nothing is written)
   $('writeBtn').disabled = !t;
   $('restoreBtn').disabled = !t || !!S.chain || !t.orig;
   $('targetInfo').textContent = !t ? 'no slot fetched' :
@@ -1138,6 +1141,7 @@ function scheduleAutoWrite() {
 }
 $('autoWrite').onchange = () => {
   if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + targetName() + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
+  S.awPref = $('autoWrite').checked; save('td3.autoWrite', S.awPref);
 };
 function applyCalibration(best, dump) {
   S.codec = Object.assign({}, best.codec, { calibrated: true }); save('td3.codec', S.codec);
@@ -1263,7 +1267,7 @@ function foundChain(m, dumps) {
   setEdit(big, 'sysex');
   S.liveRot = m.rot;
   setRef(big);
-  if (m.score === 1) $('autoWrite').checked = true;
+  if (m.score === 1 && S.awPref) $('autoWrite').checked = true;
   $('sysState').textContent = `found linked: ${chainName()}, ${Math.round(m.score * 100)} %` + (m.rot ? ` · capture shifted by ${m.rot} steps, aligned` : '') +
     (m.diff.length ? ` · differs at step ${m.diff.map(i => { const sl = m.slots.filter(x => x.off <= i).pop(); return `${slotName(sl.g, sl.p)}:${i - sl.off + 1}`; }).join(', ')}` : '');
 }
@@ -1274,7 +1278,7 @@ function found(best, others) {
   if (best.score >= 0.9) {
     useLive(best.live);
     applyCalibration(best, best.d);
-    if (best.score === 1 && S.codec.calibrated) $('autoWrite').checked = true;   // sure match: write immediately
+    if (best.score === 1 && S.codec.calibrated && S.awPref) $('autoWrite').checked = true;   // sure match: write immediately
     const diff = TD3.matchDiff(TD3.rotate(S.liveRaw, best.rot || 0), TD3.decodeDump(best.d, S.codec).pattern) || [];
     $('sysState').textContent = `found: ${ans}, ${Math.round(best.score * 100)} %` + (best.rot ? ` · capture shifted by ${best.rot} steps, aligned` : '') +
       (diff.length ? ` · differs at step ${diff.map(i => i + 1).join(', ')}` : '') +
