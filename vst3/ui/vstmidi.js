@@ -247,9 +247,9 @@
     midi.insertBefore(el('label', { title: tip }, ['In ', port]), inCh || midi.firstChild);
     var outCh = byId('chSel') && byId('chSel').closest('label');
     midi.insertBefore(el('label', { title: tip }, ['Out ', portOut]), outCh || null);
-    var tm = el('select', { id: 'vstTiming' }, [el('option', { value: 'trigger', text: 'Trigger' }), el('option', { value: 'ableton', text: 'Clock from Live' })]);
+    var tm = el('select', { id: 'vstTiming' }, [el('option', { value: 'trigger', text: 'Trigger' }), el('option', { value: 'ableton', text: 'Clock from Live' }), el('option', { value: 'td3', text: 'Clock from the TD-3' })]);
     tm.onchange = function () { sendConfig({ timing: tm.value }); };
-    timing.appendChild(el('label', { title: 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.' }, ['Timing ', tm]));
+    timing.appendChild(el('label', { title: 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app. Clock from the TD-3: the TD-3 runs on its own and the app follows its MIDI clock.' }, ['Timing ', tm]));
     var cc = el('input', { id: 'vstCC', type: 'number', min: 0, max: 127, style: 'width:62px' });
     cc.onchange = function () { var v = Math.max(0, Math.min(127, parseInt(cc.value, 10) || 0)); sendConfig({ cc: v }); };
     var learn = el('button', { id: 'vstLearn', text: 'Learn' });
@@ -279,7 +279,7 @@
       });
       sel.value = o.port || '';
     });
-    byId('vstTiming').value = o.timing === 'ableton' ? 'ableton' : 'trigger';
+    byId('vstTiming').value = o.timing === 'ableton' || o.timing === 'td3' ? o.timing : 'trigger';
     if (document.activeElement !== byId('vstCC')) byId('vstCC').value = o.cc;
     var learn = byId('vstLearn');
     learn.classList.toggle('on', !!o.learning);

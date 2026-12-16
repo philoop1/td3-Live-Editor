@@ -45,8 +45,15 @@ public:
     std::atomic<bool> tripFlag { false };   // also set / clear the triplet flag
     // timing ("Takt" menu): Trigger = the TD-3 runs from its triggers, the page follows its notes;
     // Ableton = Live's transport as MIDI clock to the TD-3 (MIDI sync) and to the page
-    void setTimingAbleton(bool on) { clockToPage = on; clockToTd3 = on; }
-    bool isTimingAbleton() const { return clockToTd3.load(); }
+    // timing: Trigger (the app follows the TD-3's notes), Clock from Live (Live's transport as MIDI
+    // clock to the TD-3 and the app) or Clock from the TD-3 (it runs on its own, the app follows its clock)
+    enum Timing { timingTrigger = 0, timingAbleton = 1, timingTd3 = 2 };
+    void setTiming(int m) { timing = juce::jlimit(0, 2, m); clockToPage = clockToTd3 = (timing.load() == timingAbleton); }
+    int getTiming() const { return timing.load(); }
+    static juce::String timingName(int m) { return m == timingAbleton ? "ableton" : m == timingTd3 ? "td3" : "trigger"; }
+    static int timingFromName(const juce::String& n) { return n == "ableton" ? timingAbleton : n == "td3" ? timingTd3 : timingTrigger; }
+    bool isTimingAbleton() const { return timing.load() == timingAbleton; }
+    std::atomic<int> timing { timingTrigger };
     std::atomic<bool> clockToPage { false };  // clock from Live -> page
     std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
     std::atomic<double> liveBpm { 0.0 };      // Live's tempo (start tempo for Trigger in the page)

@@ -353,7 +353,7 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("version", 1);
     x.setAttribute("lenCC", lenCC.load());
     x.setAttribute("tripFlag", tripFlag.load());
-    x.setAttribute("timing", isTimingAbleton() ? "ableton" : "trigger");
+    x.setAttribute("timing", timingName(getTiming()));
     x.setAttribute("editorW", editorW.load());
     x.setAttribute("editorH", editorH.load());
     x.setAttribute("editorUser", editorUserSized.load());
@@ -371,8 +371,8 @@ void TD3Processor::setStateInformation(const void* data, int size)
     if (x == nullptr || !x->hasTagName("TD3LivePattern")) return;
     lenCC = juce::jlimit(0, 127, x->getIntAttribute("lenCC", 85));
     tripFlag = x->getBoolAttribute("tripFlag", false);
-    if (x->hasAttribute("timing")) setTimingAbleton(x->getStringAttribute("timing") == "ableton");
-    else setTimingAbleton(x->getBoolAttribute("clockToTd3", false));   // M4 test builds
+    if (x->hasAttribute("timing")) setTiming(timingFromName(x->getStringAttribute("timing")));
+    else setTiming(x->getBoolAttribute("clockToTd3", false) ? timingAbleton : timingTrigger);   // M4 test builds
     editorW = x->getIntAttribute("editorW", 0);
     editorH = x->getIntAttribute("editorH", 0);
     editorUserSized = x->getBoolAttribute("editorUser", false);

@@ -197,7 +197,7 @@ void TD3Editor::sendConfig(bool force)
     o->setProperty("ports", list);
     o->setProperty("port", pref);
     o->setProperty("active", proc.port.getPortName());
-    o->setProperty("timing", proc.isTimingAbleton() ? "ableton" : "trigger");
+    o->setProperty("timing", TD3Processor::timingName(proc.getTiming()));
     o->setProperty("cc", proc.lenCC.load());
     o->setProperty("trip", proc.tripFlag.load());
     o->setProperty("learning", proc.learning.load());
@@ -214,8 +214,8 @@ void TD3Editor::applyConfig(const juce::var& v)
     if (v.hasProperty("port")) proc.port.setPreferred(v["port"].toString());
     if (v.hasProperty("timing"))
     {
-        proc.setTimingAbleton(v["timing"].toString() == "ableton");
-        td3::log(juce::String("timing: ") + (proc.isTimingAbleton() ? "clock from Ableton" : "trigger"));
+        proc.setTiming(TD3Processor::timingFromName(v["timing"].toString()));
+        td3::log("timing: " + TD3Processor::timingName(proc.getTiming()));
         sendTiming();
     }
     if (v.hasProperty("cc")) proc.lenCC = juce::jlimit(0, 127, (int)v["cc"]);
@@ -239,8 +239,8 @@ void TD3Editor::resized()
 {
     auto r = getLocalBounds();
     auto bar = r.removeFromBottom(24);
+    folderBtn.setBounds(bar.removeFromLeft(70).reduced(2, 1));
     projectBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
-    folderBtn.setBounds(bar.removeFromRight(80).reduced(2, 1));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
     proc.editorW = getWidth();
@@ -428,7 +428,7 @@ void TD3Editor::sendTiming()
 {
     if (!canReceive()) return;
     auto* o = new juce::DynamicObject();
-    o->setProperty("mode", proc.isTimingAbleton() ? "clock" : "notes");
+    o->setProperty("mode", proc.getTiming() == TD3Processor::timingTrigger ? "notes" : "clock");
     const double bpm = proc.liveBpm.load();
     if (bpm > 1.0) o->setProperty("bpm", juce::roundToInt(bpm));
     sentBpm = bpm;
