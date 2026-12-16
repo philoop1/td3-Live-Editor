@@ -34,6 +34,7 @@ private:
     void timerCallback() override;   // hands over what was kept while the page could not take it
     juce::WebBrowserComponent::Options browserOptions();
     void createBrowser();                 // the page, with the project's own WebView2 data
+    std::unique_ptr<juce::TooltipWindow> tips;   // the bar's explanations, while help (? in the page) is on
     juce::ComboBox projectBox;            // Project: <name> / New project ...
     void refreshProjectBox();
     void switchProject(const juce::String& name);

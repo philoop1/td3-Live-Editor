@@ -89,6 +89,11 @@
     bound = true;
     flush();
     b.emitEvent('ready', { calls: calls, app: !!window.TD3 });
+    // help mode (the ? in the page): the plugin shows its own bar's explanations too
+    var helpNow = false;
+    try { helpNow = JSON.parse(localStorage.getItem('td3.help')) === true; } catch (e) {}
+    b.emitEvent('help', { on: helpNow });
+    window.addEventListener('td3help', function (e) { b.emitEvent('help', { on: !!e.detail }); });
     // the running slot (S.target in the page), so the plugin can switch 12 / 16 itself while the
     // window is closed; a chain sends its first slot. S is the page's global (script scope).
     var lastSlot = '';
@@ -171,7 +176,13 @@
     var titles = ['Group', 'Pattern', 'Side'];
     var oldLabels = ['grpSel', 'patSel', 'secSel'].map(lab);
     var oldRow = byId('fetchBtn') && byId('fetchBtn').parentElement;
-    var items = [save, lab('loadFile'), pat].concat(sels).concat([byId('fetchBtn'), byId('writeBtn'), byId('sysState')]);
+    // Load ...: our own button for the hidden file field (WebView2's "choose file" field speaks
+    // the language of Windows, not the app's)
+    var fileLab = lab('loadFile'), load = document.createElement('button');
+    load.id = 'td3vstLoad'; load.textContent = 'Load …';
+    load.onclick = function () { byId('loadFile').click(); };
+    if (fileLab) fileLab.style.display = 'none';
+    var items = [save, load, pat].concat(sels).concat([byId('fetchBtn'), byId('writeBtn'), byId('sysState')]);
     sels.forEach(function (e, k) { if (e) e.title = titles[k]; });
     var at = clear;
     items.forEach(function (e) { if (e) { at.after(e); at = e; } });

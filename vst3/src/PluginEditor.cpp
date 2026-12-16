@@ -95,6 +95,11 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
             safe->proc.tdPosition((double)v["t"], (int)v["pos"], (int)v["len"], (bool)v["known"]);
             safe->showPortStatus();
         })
+        .withEventListener("help", [safe](juce::var v) {
+            if (!safe) return;
+            if ((bool)v["on"]) { if (!safe->tips) safe->tips = std::make_unique<juce::TooltipWindow>(safe.getComponent(), 250); }
+            else safe->tips.reset();
+        })
         .withEventListener("slot", [safe](juce::var v) { if (safe) safe->proc.setSlot((int)v["g"], (int)v["p"]); })
         .withResourceProvider(resource);
 }
@@ -120,6 +125,8 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
 
     // length 12 / 16 by a CC on this track (Groove Master: CC 85, 127 = 12 steps, 0 = 16)
     ccLabel.setText("12/16 by CC", juce::dontSendNotification);
+    ccLabel.setTooltip("A CC on this track switches the running slot between 12 and 16 steps (e.g. Groove Lines' CC 85)");
+    status.setTooltip("Messages sent to / received from the TD-3. While Live plays: where the TD-3's step 1 lies in Live's bar");
     ccLabel.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
     ccLabel.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(ccLabel);
