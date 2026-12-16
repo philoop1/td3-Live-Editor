@@ -95,9 +95,14 @@
       lastStatus = t;
       b.emitEvent('status', { text: t });
     }
-    ['sysState', 'ovState'].forEach(function (id) {
+    ['sysState', 'ovState', 'info'].forEach(function (id) {
       var e = document.getElementById(id);
-      if (e) new MutationObserver(function () { statusChanged(e); }).observe(e, { childList: true, characterData: true, subtree: true });
+      if (!e) return;
+      new MutationObserver(function () {
+        // the editor's info: only its messages (reading, taken, searching ...), not "length 16"
+        if (id === 'info' && /^length \d+$/.test((e.textContent || '').trim())) return;
+        statusChanged(e);
+      }).observe(e, { childList: true, characterData: true, subtree: true });
     });
     b.addEventListener('backupGo', function (o) { backupToProject(o.project, o.stamp); });
     b.addEventListener('seed', function (o) {   // slot copies after Backup all into this (new) project
@@ -160,6 +165,8 @@
     + ' #diagBtn,'
     // the page's status texts (fetch / write / save, overview) are shown in the plugin's bottom bar
     + ' #sysState, #ovState, #backupSqsBtn,'
+    // the slot(s) of the editor and the length info: the bottom bar shows what matters
+    + ' #undoSlot, #info,'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }';
   function addStyle() {
@@ -247,14 +254,11 @@
     cc.onchange = function () { var v = Math.max(0, Math.min(127, parseInt(cc.value, 10) || 0)); sendConfig({ cc: v }); };
     var learn = el('button', { id: 'vstLearn', text: 'Learn' });
     learn.onclick = function () { sendConfig({ learn: !learn.classList.contains('on') }); };
-    var trip = el('input', { id: 'vstTrip', type: 'checkbox' });
-    trip.onchange = function () { sendConfig({ trip: trip.checked }); };
     var view = byId('configView');
     view.appendChild(el('h2', { style: 'margin-top:16px', text: 'Length 12 / 16 by CC' }));
     view.appendChild(el('div', { className: 'row' }, [
       el('label', { title: 'CC number on this track that switches the running slot: value >= 64 -> 12 steps, < 64 -> 16 (e.g. Groove Lines: CC 85)' }, ['CC ', cc]),
       learn,
-      el('label', { title: 'Also sets / clears the triplet flag when switching (for a TD-3 on MIDI clock)' }, [trip, ' + triplet flag']),
     ]));
     view.appendChild(el('p', { className: 'muted', text: 'A CC on this track (e.g. from Groove Lines) switches the running slot between 12 and 16 steps; the CC itself does not go to the TD-3. Learn: the next CC on this track becomes the length CC.' }));
   }
@@ -277,7 +281,6 @@
     });
     byId('vstTiming').value = o.timing === 'ableton' ? 'ableton' : 'trigger';
     if (document.activeElement !== byId('vstCC')) byId('vstCC').value = o.cc;
-    byId('vstTrip').checked = !!o.trip;
     var learn = byId('vstLearn');
     learn.classList.toggle('on', !!o.learning);
     learn.textContent = o.learning ? 'move a CC …' : 'Learn';

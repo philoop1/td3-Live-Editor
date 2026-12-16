@@ -23,8 +23,8 @@ ihrer Zeit im Block (eigener Sende-Thread, Schwankung ~2 ms; Lives Audio-Latenz 
 Spur-Verzögerung ausgleichen). Transport-Stopp: Note-offs für hängende Noten. Auch die zeitversetzten
 Sendungen der App (Wiedergabe mit Clock) laufen über diesen Thread.
 **12 / 16 per CC:** in „Config“ unter „Length 12 / 16 by CC“ (Vorgabe 85, „Learn“ nimmt die nächste CC
-der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt; „+ triplet flag“ setzt das
-Flag mit. Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (frischer Dump, nur die
+der Spur), Wert ≥ 64 → 12 Schritte, < 64 → 16; nur ein Wechsel zählt. Das Triplet-Flag des
+Patterns stellt man im Editor („tripl“ hinter Length). Die CC geht nicht an den TD-3. Umgeschaltet wird über die Seite (frischer Dump, nur die
 Längen-Bytes). Ist das Fenster zu, macht das Plugin dasselbe selbst – am Slot, den die App
 zuletzt als laufend kannte (steht auch im Projekt). Groove Lines: Plugin-Spur auf MIDI From =
 Groove-Lines-Spur, Post FX.
