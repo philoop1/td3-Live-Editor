@@ -130,7 +130,9 @@
     // the song's Timing and BPM: the plugin's "Takt" menu sets them
     + ' label:has(> #sgMode), label:has(> #sgBpm),'
     // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
-    + ' #diagBtn { display: none !important; }';
+    + ' #diagBtn,'
+    // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
+    + ' #sgHelp { display: none !important; }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';

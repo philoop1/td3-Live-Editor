@@ -60,6 +60,9 @@ public:
     std::atomic<int> editorW { 0 }, editorH { 0 };   // 0 = not set yet: the editor picks a size from the screen
     std::atomic<bool> editorUserSized { false };     // the size was dragged by the user (else: our default, may grow)
     std::atomic<bool> learning { false };   // the next CC on the track becomes the length CC
+    // the project (Documents\TD-3 Live Pattern\<project>, own app data): kept in the Live set
+    juce::String getProject() const { const juce::SpinLock::ScopedLockType l(projectLock); return project; }
+    void setProject(const juce::String& p) { const juce::SpinLock::ScopedLockType l(projectLock); project = p; }
     std::atomic<int> slotG { -1 }, slotP { -1 };   // the running slot as the page last knew it (for 12 / 16)
 
     TD3Port port;
@@ -76,6 +79,8 @@ public:
     std::function<void()> onSettingsChanged;   // learn finished etc. (editor refreshes)
 
 private:
+    juce::SpinLock projectLock;
+    juce::String project { "Default" };
     void timerCallback() override;
     void allNotesOff(double dueMs);
     void fromTd3(std::vector<TD3Port::Msg>& batch);

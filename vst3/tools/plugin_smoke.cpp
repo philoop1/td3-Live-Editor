@@ -141,6 +141,15 @@ int main(int argc, char** argv)
         _putenv_s("TD3VST_PORT_OUT", (second + ";" + third).toRawUTF8());
     }
     juce::ScopedJuceInitialiser_GUI gui;
+    // projects: a files folder of its own, laid out like an earlier version (moved to Default)
+    const auto files = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("td3smoke-files");
+    files.deleteRecursively();
+    for (auto* d : { "Alle 64", "Gruppen", "Backups" }) files.getChildFile(d).createDirectory();
+    files.getChildFile("Alle 64").getChildFile("a.syx").replaceWithText("a");
+    files.getChildFile("Gruppen").getChildFile("g.syx").replaceWithText("g");
+    files.getChildFile("Backups").getChildFile("b.syx").replaceWithText("b");
+    files.getChildFile("td3-pattern.json").replaceWithText("{}");
+    _putenv_s("TD3VST_FILES_DIR", files.getFullPathName().toRawUTF8());
 
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> found;
@@ -422,6 +431,19 @@ int main(int argc, char** argv)
         const auto before = log.getSize();
         std::unique_ptr<juce::AudioProcessorEditor> ed(a->createEditorIfNeeded());
         check(ed != nullptr && ed->getWidth() >= 600, "editor opens");
+        {
+            const auto def = files.getChildFile("Default");
+            for (const auto& f : files.findChildFiles(juce::File::findFilesAndDirectories, true))
+                std::printf("      files: %s\n", f.getRelativePathFrom(files).toRawUTF8());
+            check(def.getChildFile("All 64").getChildFile("a.syx").existsAsFile() && def.getChildFile("Groups").getChildFile("g.syx").existsAsFile()
+                      && def.getChildFile("Backups").getChildFile("b.syx").existsAsFile() && def.getChildFile("td3-pattern.json").existsAsFile(),
+                  "files of earlier versions moved to the project Default (English folder names)");
+            check(!files.getChildFile("Alle 64").exists() && !files.getChildFile("Gruppen").exists() && !files.getChildFile("Backups").exists()
+                      && !files.getChildFile("td3-pattern.json").exists(),
+                  "nothing of the old layout left at the top");
+            const auto x = pluginXml(*a);
+            check(x && x->getStringAttribute("project") == "Default", "project Default kept in the state");
+        }
         if (ed) std::printf("      first size %d x %d\n", ed->getWidth(), ed->getHeight());
         check(intAttr(*a, "editorUser") == 0, "first size is our default, not marked as the user's");
         bool loaded = false, bridge = false, standIn = false, portLine = false;

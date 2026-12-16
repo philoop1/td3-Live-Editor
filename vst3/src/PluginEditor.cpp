@@ -2,10 +2,12 @@
 #include "PluginProcessor.h"
 #include "Log.h"
 #include "BinaryData.h"
+#include "Projects.h"
 
 namespace
 {
 const juce::Colour bg { 0xff111418 };
+constexpr int newProjectId = 10000;   // "New project ..." in the project menu
 
 const char* mimeFor(const juce::String& name)
 {
@@ -73,7 +75,7 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
 {
     using O = juce::WebBrowserComponent::Options;
     // own data folder: WebView2 would else try to write next to the host's exe (Program Files)
-    const auto userData = td3::dataFolder().getChildFile("WebView2");
+    const auto userData = td3proj::webData(proc.getProject());   // one per project
     userData.createDirectory();
     juce::Component::SafePointer<TD3Editor> safe(this);
     return O{}
@@ -107,7 +109,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     status.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
     status.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status);
-    portBox.setTooltip("TD-3 dieser Instanz (fuer zwei TD-3: zwei Instanzen auf zwei Spuren)");
+    portBox.setTooltip("The TD-3 of this instance (for two TD-3s: two instances on two tracks)");
     portBox.onChange = [this] {
         const int id = portBox.getSelectedId();
         if (id <= 0) return;
@@ -117,14 +119,14 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     refreshPortBox();
 
     // length 12 / 16 by a CC on this track (Groove Master: CC 85, 127 = 12 steps, 0 = 16)
-    ccLabel.setText("12/16 per CC", juce::dontSendNotification);
+    ccLabel.setText("12/16 by CC", juce::dontSendNotification);
     ccLabel.setColour(juce::Label::textColourId, juce::Colour(0xffaab4c0));
     ccLabel.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(ccLabel);
     ccNum.setEditable(true);
     ccNum.setJustificationType(juce::Justification::centred);
     ccNum.setColour(juce::Label::outlineColourId, juce::Colour(0xff3a4350));
-    ccNum.setTooltip("CC-Nummer (0-127), die den laufenden Slot umschaltet: Wert >= 64 -> 12 Schritte, < 64 -> 16");
+    ccNum.setTooltip("CC number (0-127) that switches the running slot: value >= 64 -> 12 steps, < 64 -> 16");
     ccNum.onTextChange = [this] {
         proc.lenCC = juce::jlimit(0, 127, ccNum.getText().getIntValue());
         refreshSettings();
@@ -132,43 +134,42 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     addAndMakeVisible(ccNum);
     learnBtn.setButtonText("Learn");
     learnBtn.setClickingTogglesState(false);
-    learnBtn.setTooltip("die naechste CC auf dieser Spur wird die Laengen-CC");
+    learnBtn.setTooltip("the next CC on this track becomes the length CC");
     learnBtn.onClick = [this] { proc.learning = !proc.learning.load(); refreshSettings(); };
     addAndMakeVisible(learnBtn);
-    tripBtn.setButtonText("+ Triolen-Flag");
-    tripBtn.setTooltip("setzt / loescht beim Umschalten auch das Triolen-Flag (fuer einen TD-3 an MIDI-Clock)");
+    tripBtn.setButtonText("+ triplet flag");
+    tripBtn.setTooltip("also sets / clears the triplet flag when switching (for a TD-3 on MIDI clock)");
     tripBtn.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffaab4c0));
     tripBtn.onClick = [this] { proc.tripFlag = tripBtn.getToggleState(); };
     addAndMakeVisible(tripBtn);
     // timing: Trigger (the TD-3's notes) or Live's clock (TD-3 on MIDI sync)
-    timingBox.addItem("Takt: Trigger", 1);
-    timingBox.addItem("Takt: Clock aus Ableton", 2);
-    timingBox.setTooltip("Trigger: der TD-3 laeuft ueber seine Trigger, die App folgt seinen Noten.\n"
-                         "Clock aus Ableton: Lives Transport als MIDI-Clock an den TD-3 (auf MIDI-Sync stellen) und an die App.");
+    timingBox.addItem("Timing: Trigger", 1);
+    timingBox.addItem("Timing: Clock from Live", 2);
+    timingBox.setTooltip("Trigger: the TD-3 runs from its trigger input, the app follows its notes.\n"
+                         "Clock from Live: Live's transport as MIDI clock to the TD-3 (set it to MIDI sync) and to the app.");
     timingBox.onChange = [this] {
         proc.setTimingAbleton(timingBox.getSelectedId() == 2);
         td3::log(juce::String("timing: ") + (proc.isTimingAbleton() ? "clock from Ableton" : "trigger"));
         sendTiming();
     };
     addAndMakeVisible(timingBox);
-    folderBtn.setButtonText("Ordner");
-    folderBtn.setTooltip("Dokumente\\TD-3 Live Pattern oeffnen (gespeicherte Patterns, Backups)");
-    folderBtn.onClick = [] { filesFolder().startAsProcess(); };
+    folderBtn.setButtonText("Folder");
+    folderBtn.setTooltip("Opens this project's folder (Documents\\TD-3 Live Pattern\\<project>)");
+    folderBtn.onClick = [this] { filesFolder().startAsProcess(); };
+    projectBox.setTooltip("The project of this instance: its folder in Documents\\TD-3 Live Pattern and its own app data "
+                          "(slot copies, song). One project per machine / TD-3.");
+    projectBox.onChange = [this] {
+        const int id = projectBox.getSelectedId();
+        if (id == newProjectId) { refreshProjectBox(); newProject(); return; }
+        if (id > 0) switchProject(projectBox.getItemText(projectBox.getSelectedItemIndex()).fromFirstOccurrenceOf("Project: ", false, false));
+    };
+    addAndMakeVisible(projectBox);
+    refreshProjectBox();
     addAndMakeVisible(folderBtn);
     proc.onSettingsChanged = [this] { refreshSettings(); };
     refreshSettings();
 
-    const auto opts = browserOptions();
-    if (juce::WebBrowserComponent::areOptionsSupported(opts))
-    {
-        web = std::make_unique<Browser>(opts, *this);
-        addAndMakeVisible(*web);
-        web->goToURL(juce::WebBrowserComponent::getResourceProviderRoot() + "index.html?vst");
-    }
-    else
-    {
-        td3::log("WebView2 not available");
-    }
+    createBrowser();
     showPortStatus();
 
     setResizable(true, true);
@@ -198,7 +199,7 @@ void TD3Editor::refreshSettings()
     tripBtn.setToggleState(proc.tripFlag.load(), juce::dontSendNotification);
     timingBox.setSelectedId(proc.isTimingAbleton() ? 2 : 1, juce::dontSendNotification);
     const bool l = proc.learning.load();
-    learnBtn.setButtonText(l ? "CC bewegen ..." : "Learn");
+    learnBtn.setButtonText(l ? "move a CC ..." : "Learn");
     learnBtn.setColour(juce::TextButton::buttonColourId, l ? juce::Colour(0xff7a5a1a) : juce::Colour(0xff2a313b));
 }
 
@@ -217,6 +218,7 @@ void TD3Editor::resized()
 {
     auto r = getLocalBounds();
     auto bar = r.removeFromBottom(24);
+    projectBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
     portBox.setBounds(bar.removeFromLeft(200).reduced(2, 1));
     ccLabel.setBounds(bar.removeFromLeft(84));
     ccNum.setBounds(bar.removeFromLeft(40).reduced(2, 2));
@@ -236,10 +238,10 @@ void TD3Editor::showPortStatus()
     const bool on = proc.port.getState() == TD3Port::State::connected;
     refreshPortBox();
     juce::String text = web ? proc.port.getStatusText()
-                            : "WebView2 nicht verfuegbar - Microsoft Edge WebView2 Runtime installieren. " + proc.port.getStatusText();
+                            : "WebView2 not available - install the Microsoft Edge WebView2 Runtime. " + proc.port.getStatusText();
     // connected: the page shows it in its MIDI pill, here only the counters
     const auto off = proc.getOffsetText();
-    status.setText(on ? "gesendet " + juce::String(nOut) + " · empfangen " + juce::String(nIn) + (off.isEmpty() ? juce::String() : "   ·   " + off) : text,
+    status.setText(on ? "sent " + juce::String(nOut) + " · received " + juce::String(nIn) + (off.isEmpty() ? juce::String() : "   ·   " + off) : text,
                    juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
     if (web && bridgeReady)
@@ -261,32 +263,65 @@ void TD3Editor::pageReady(const juce::var& info)
     proc.deliver();
 }
 
-// Files the app saves (pattern .json, backups .syx, diagnosis): instead of the browser's download
-// to Documents\TD-3 Live Pattern (backups in Backups\), never over an existing file.
-// Documents\TD-3 Live Pattern, created with its subfolders:
-//   Alle 64   all 64 patterns (.syx / SynthTribe .sqs)
-//   Gruppen   one group I-IV (16 patterns)
-//   Patterns  single patterns (.syx / .json)
-//   Import    for files from other devices or people (nothing is written there)
-//   Backups   what a write overwrote (backup switch, song slot)
-// Anything else (diagnosis) goes to the top folder.
-juce::File TD3Editor::filesFolder()
+// Files the app saves (patterns, songs, backups, ...): instead of the browser's download into the
+// project's folder, sorted into its subfolders by name; never over an existing file.
+juce::File TD3Editor::filesFolder() const { return td3proj::folder(proc.getProject()); }
+
+void TD3Editor::createBrowser()
 {
-    const auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("TD-3 Live Pattern");
-    for (auto* sub : { "Alle 64", "Gruppen", "Patterns", "Import", "Backups" })
-        dir.getChildFile(sub).createDirectory();
-    return dir;
+    bridgeReady = false;
+    web.reset();
+    const auto opts = browserOptions();
+    if (juce::WebBrowserComponent::areOptionsSupported(opts))
+    {
+        web = std::make_unique<Browser>(opts, *this);
+        addAndMakeVisible(*web);
+        web->goToURL(juce::WebBrowserComponent::getResourceProviderRoot() + "index.html?vst");
+    }
+    else
+    {
+        td3::log("WebView2 not available");
+    }
+    resized();
 }
 
-// which subfolder a file from the web app goes to, by the name the app gives it
-juce::String TD3Editor::subfolderFor(const juce::String& name)
+void TD3Editor::refreshProjectBox()
 {
-    const auto n = name.toLowerCase();
-    if (n.startsWith("td3-backup") || n.startsWith("td3-song-slot") || n.startsWith("backup")) return "Backups";
-    if (n.startsWith("td3-all-patterns") || n.contains("alle 64")) return "Alle 64";
-    if (n.startsWith("td3-group") || n.contains("gruppe")) return "Gruppen";
-    if (n.startsWith("td3-pattern") || n.contains("pattern")) return "Patterns";
-    return {};
+    projectBox.clear(juce::dontSendNotification);
+    const auto names = td3proj::list();
+    auto cur = td3proj::legalName(proc.getProject());
+    if (cur.isEmpty()) cur = td3proj::defaultName;
+    int id = 1, sel = 0;
+    for (const auto& n : names) { projectBox.addItem("Project: " + n, id); if (n == cur) sel = id; ++id; }
+    if (sel == 0) { projectBox.addItem("Project: " + cur, id); sel = id; }
+    projectBox.addSeparator();
+    projectBox.addItem("New project ...", newProjectId);
+    projectBox.setSelectedId(sel, juce::dontSendNotification);
+}
+
+void TD3Editor::switchProject(const juce::String& name)
+{
+    const auto n = td3proj::legalName(name);
+    if (n.isEmpty() || n == td3proj::legalName(proc.getProject())) { refreshProjectBox(); return; }
+    proc.setProject(n);
+    filesFolder();   // create it with its subfolders
+    td3::log("project: " + n);
+    refreshProjectBox();
+    createBrowser();   // the page again, with this project's data
+}
+
+void TD3Editor::newProject()
+{
+    auto* w = new juce::AlertWindow("New project", "Name of the project (for example the machine it is for):",
+                                    juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor("name", "", "Name:");
+    w->addButton("Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    w->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<TD3Editor> safe(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w](int r) {
+        const auto name = w->getTextEditorContents("name");
+        if (safe && r == 1 && td3proj::legalName(name).isNotEmpty()) safe->switchProject(name);
+    }), true);
 }
 
 void TD3Editor::saveFile(const juce::var& v)
@@ -295,7 +330,7 @@ void TD3Editor::saveFile(const juce::var& v)
     juce::MemoryBlock data;
     if (name.isEmpty() || !data.fromBase64Encoding(v["b64"].toString())) return;
     auto dir = filesFolder();
-    if (const auto sub = subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
+    if (const auto sub = td3proj::subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
     auto f = dir.getChildFile(name);
     if (f.exists()) f = f.getNonexistentSibling(true);
     const bool ok = f.replaceWithData(data.getData(), data.getSize());
@@ -349,7 +384,7 @@ void TD3Editor::timerCallback()
     refreshPortBox();
 }
 
-// "Auto (erster freier TD-3)" + every TD-3 port seen; a chosen port that is not there stays listed
+// "Auto (first free TD-3)" + every TD-3 port seen; a chosen port that is not there stays listed
 void TD3Editor::refreshPortBox()
 {
     auto ports = proc.port.getCandidates();
@@ -359,7 +394,7 @@ void TD3Editor::refreshPortBox()
     shownPorts = ports;
     shownPreferred = pref;
     portBox.clear(juce::dontSendNotification);
-    portBox.addItem("Auto (erster freier TD-3)", 1);
+    portBox.addItem("Auto (first free TD-3)", 1);
     for (int i = 0; i < ports.size(); ++i) portBox.addItem(ports[i], i + 2);
     portBox.setSelectedId(pref.isEmpty() ? 1 : ports.indexOf(pref) + 2, juce::dontSendNotification);
 }

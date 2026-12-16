@@ -33,6 +33,11 @@ private:
 
     void timerCallback() override;   // hands over what was kept while the page could not take it
     juce::WebBrowserComponent::Options browserOptions();
+    void createBrowser();                 // the page, with the project's own WebView2 data
+    juce::ComboBox projectBox;            // Project: <name> / New project ...
+    void refreshProjectBox();
+    void switchProject(const juce::String& name);
+    void newProject();
     void fromPage(const juce::var& msg);   // 'midi' {d, delay}
     void pageReady(const juce::var& info);
 
@@ -49,8 +54,7 @@ private:
     juce::ComboBox timingBox;
     void sendTiming();
     juce::TextButton folderBtn;
-    static juce::File filesFolder();                          // Documents\TD-3 Live Pattern, with its subfolders
-    static juce::String subfolderFor(const juce::String& name);
+    juce::File filesFolder() const;       // this project's folder (Documents\TD-3 Live Pattern\<project>)
     void saveFile(const juce::var& v);
     double sentBpm = 0.0;
     void refreshSettings();

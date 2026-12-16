@@ -87,8 +87,8 @@ void TD3Processor::tdPosition(double t, int pos, int len, bool known)
     if (d == offsetLast) ++offsetSame; else { offsetLast = d; offsetSame = 1; }
     if (offsetSame < 3) return;
     const auto where = juce::String(d / 4 + 1) + "." + juce::String(d % 4 + 1);   // beat.16th in the bar
-    text = d == 0 ? juce::String("TD-3 Schritt 1 = Live 1.1 (auf der Eins)")
-                  : "TD-3 Schritt 1 = Live " + where + " (versetzt um " + juce::String(d) + " 16tel)";
+    text = d == 0 ? juce::String("TD-3 step 1 = Live 1.1 (on the one)")
+                  : "TD-3 step 1 = Live " + where + " (" + juce::String(d) + " 16ths off)";
     if (text != offsetText) td3::log("offset: " + text + juce::String::formatted(" [len %d]", len));
     offsetText = text;
 }
@@ -357,6 +357,7 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("editorW", editorW.load());
     x.setAttribute("editorH", editorH.load());
     x.setAttribute("editorUser", editorUserSized.load());
+    x.setAttribute("project", getProject());
     x.setAttribute("port", port.getPreferred());        // "" = Auto (first free TD-3)
     x.setAttribute("slotG", slotG.load());
     x.setAttribute("slotP", slotP.load());
@@ -379,6 +380,8 @@ void TD3Processor::setStateInformation(const void* data, int size)
     if (editorW > 0) { editorW = juce::jlimit(600, 3000, editorW.load()); editorH = juce::jlimit(400, 2000, editorH.load()); }
     if (x->hasAttribute("slotG")) { slotG = juce::jlimit(-1, 15, x->getIntAttribute("slotG", -1)); slotP = juce::jlimit(-1, 127, x->getIntAttribute("slotP", -1)); }
     port.setPreferred(x->getStringAttribute("port"));
+    const auto proj = x->getStringAttribute("project");
+    setProject(proj.isNotEmpty() ? proj : juce::String("Default"));
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TD3Processor(); }

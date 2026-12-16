@@ -236,7 +236,7 @@ void TD3Port::step()
         if (openCandidate(c, why))
         {
             lastReport = {};
-            report(State::connected, "TD-3 verbunden (" + c.in + " / " + c.outName + ")", c.in);
+            report(State::connected, "TD-3 connected (" + c.in + " / " + c.outName + ")", c.in);
             return;
         }
         unlock(c.in, this);
@@ -248,19 +248,19 @@ void TD3Port::step()
     if (busy)
     {
         s = State::busy;
-        text = "TD-3 belegt - in Live (Einstellungen > MIDI: TD-3 Ein- und Ausgang aus) oder Chrome/Web-App schliessen. Neuer Versuch alle 2 s ...";
+        text = "TD-3 busy - in Live (Settings > Link, Tempo & MIDI: TD-3 input and output off) or close Chrome / the web app. Retrying every 2 s ...";
     }
     else if (other.isNotEmpty())
     {
         s = State::otherInstance;
-        text = pref.isNotEmpty() ? "'" + pref + "' wird von einer anderen Instanz dieses Plugins benutzt - anderen Port waehlen"
-                                 : "alle TD-3 werden von anderen Instanzen dieses Plugins benutzt";
+        text = pref.isNotEmpty() ? "'" + pref + "' is used by another instance of this plugin - choose another port"
+                                 : "all TD-3s are used by other instances of this plugin";
     }
     else
     {
         s = State::notFound;
-        text = pref.isNotEmpty() ? "'" + pref + "' nicht gefunden (USB eingesteckt? an?) - suche weiter ..."
-                                 : "TD-3 nicht gefunden (USB eingesteckt? an?) - suche weiter ...";
+        text = pref.isNotEmpty() ? "'" + pref + "' not found (USB plugged in? switched on?) - still looking ..."
+                                 : "TD-3 not found (USB plugged in? switched on?) - still looking ...";
     }
     if (text != lastReport)
     {

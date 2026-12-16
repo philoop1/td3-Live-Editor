@@ -39,12 +39,17 @@ Zeile, wo Schritt 1 des TD-3 in Lives Takt liegt („TD-3 Schritt 1 = Live 1.1 (
 „… Live 2.3 (versetzt um 6 16tel)“; Zählzeit.16tel). Im Trigger-Betrieb kann der TD-3 versetzt
 laufen – vor dem Kürzen auf 8 prüfen. **Schreib-Log:** Jeder Dump an den TD-3 steht mit Slot und
 Länge im Log („write 03 05 from the app: length 8 …“).
-**Dateien:** Was die App speichert, landet im Plugin in `Dokumente\TD-3 Live Pattern`, nie über
-eine vorhandene Datei; „Ordner“ unten rechts öffnet ihn. Unterordner: `Alle 64` (Backup all .syx /
-.sqs), `Gruppen` (eine Gruppe I–IV), `Patterns` (einzelne Patterns), `Import` (für fremde Dateien,
-das Plugin schreibt dort nichts hinein), `Backups` (was ein Schreiben überschrieben hat, Song-Slot).
-Diagnose-Dateien liegen oben im Ordner. Die App-Daten (Slot-Kopien, Song, Einstellungen) liegen in
-`%APPDATA%\TD3LivePattern\WebView2`.
+**Projekte und Dateien:** Unten links wählt jede Instanz ihr Projekt („Project: Default“,
+„New project …“), z. B. eines pro Maschine / TD-3. Ein Projekt ist ein Ordner
+`Dokumente\TD-3 Live Pattern\<Projekt>` mit `All 64`, `Groups`, `Patterns`, `Songs`, `Import`
+und `Backups`, und es hat eigene App-Daten (Slot-Kopien der Übersicht, Song, Einstellungen), damit
+sich zwei TD-3 nicht vermischen. Die Wahl steht im Live-Set; ein Wechsel lädt die Seite neu.
+Was die App speichert, landet im Ordner des Projekts, nach Namen sortiert, nie über eine
+vorhandene Datei; „Folder“ unten rechts öffnet ihn. Dateien früherer Versionen werden einmal nach
+`Default` verschoben. Die App-Daten liegen in `%APPDATA%\TD3LivePattern\WebView2` (Default) bzw.
+`%APPDATA%\TD3LivePattern\Projects\<Projekt>\WebView2`.
+**Song speichern / laden:** „Save song“ / „Load song …“ in der Song-Ansicht (auch in der Web-App):
+eine .json mit jedem Schritt samt komplettem Pattern-Dump.
 **Fenster zu:** Die App selbst läuft nur bei offenem Fenster (Take/Auto, Song-Ablauf). Das Plugin
 hält Port, Weiterleitung, Clock und 12/16 aber auch ohne Fenster; was der TD-3 in der Zeit
 schickt, bekommt die App beim Öffnen (letzte 10 s). Im Log steht beim Laden die Build-Zeit.
