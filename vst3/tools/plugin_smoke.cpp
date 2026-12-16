@@ -467,8 +467,8 @@ int main(int argc, char** argv)
                     portLine = log.loadFileAsString().contains("port: ");
                 }
             }
-            ed->setSize(1200, 650);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+            ed->setSize(1200, 650);   // dragged by the user ...
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(1200);   // ... and held
 
             if (loopPort.isNotEmpty())
             {
@@ -525,9 +525,10 @@ int main(int argc, char** argv)
         check(bridge, "JUCE bridge works (event from the page)");
         check(standIn, "web app runs on the VST Web MIDI stand-in");
         check(portLine, "port status logged");
+        if (ed) ed->setSize(100, 100);   // a host shrinking the closing window (clamped to the minimum)
         a->editorBeingDeleted(ed.get());
         ed.reset();
-        check(intAttr(*a, "editorW") == 1200, "editor size kept in state");
+        check(intAttr(*a, "editorW") == 1200, "editor size kept in state (not the closing window's)");
         check(intAttr(*a, "editorUser") == 1, "a dragged size is marked as the user's");
         check(winFile.loadFileAsString().trim() == "1200 650", "the dragged size is remembered for new windows");
         {

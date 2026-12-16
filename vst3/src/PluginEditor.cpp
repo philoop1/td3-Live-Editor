@@ -162,13 +162,13 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     setResizeLimits(600, 400, 3000, 2000);
     // unless the user dragged a size: as big as fits well (95 % of the screen's free area,
     // minus Live's title bar; 2400 x 1500 at most)
-    int w = proc.editorW.load(), h = proc.editorH.load();
-    if (!proc.editorUserSized || w <= 0 || h <= 0)
-    {
-        const auto last = juce::StringArray::fromTokens(lastSizeFile().loadFileAsString(), " ", "");
-        w = last.size() == 2 ? last[0].getIntValue() : 0;
-        h = last.size() == 2 ? last[1].getIntValue() : 0;
-    }
+    // the size the user dragged last (window.txt) comes first, before a size in the Live set
+    // (an older set may hold the minimum a closing window was given)
+    const auto last = juce::StringArray::fromTokens(lastSizeFile().loadFileAsString(), " ", "");
+    int w = last.size() == 2 ? last[0].getIntValue() : 0;
+    int h = last.size() == 2 ? last[1].getIntValue() : 0;
+    if (w <= 600 && h <= 400 && proc.editorUserSized) { w = proc.editorW.load(); h = proc.editorH.load(); }
+    if (w <= 600 && h <= 400) w = h = 0;   // the minimum is never the user's size: take our default
     if (w < 600 || h < 400)
     {
         auto area = juce::Rectangle<int>(1600, 1000);
@@ -189,7 +189,8 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
 
 TD3Editor::~TD3Editor()
 {
-    if (sizeDirty) lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
+    // nothing about the size here: a host may change it while closing; only a size the user
+    // dragged and held is kept (timerCallback)
     proc.onSettingsChanged = nullptr;
     proc.learning = false;
 }
@@ -254,8 +255,7 @@ void TD3Editor::resized()
     projectBox.setBounds(bar.removeFromLeft(190).reduced(2, 1));
     status.setBounds(bar.reduced(6, 0));
     if (web) web->setBounds(r);
-    proc.editorW = getWidth();
-    proc.editorH = getHeight();
+    if (sizingByUs || !constructed) { proc.editorW = getWidth(); proc.editorH = getHeight(); }   // our own size
     if (!sizingByUs && constructed)
     {
         // the first moment after opening: the host (Live, Windows scaling) may set a size of its
@@ -266,7 +266,7 @@ void TD3Editor::resized()
                 td3::log("window: the host set " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " while opening");
             if (getWidth() != wantedW || getHeight() != wantedH) reapplySize = true;
         }
-        else { proc.editorUserSized = true; sizeDirty = true; }   // dragged by the user: keep it
+        else { sizeDirty = true; sizeChangedAt = juce::Time::getMillisecondCounter(); }   // kept once it holds (timerCallback)
     }
 }
 
@@ -498,11 +498,20 @@ void TD3Editor::timerCallback()
         td3::log("window: size " + juce::String(wantedW) + " x " + juce::String(wantedH) + " asked for again -> "
                  + juce::String(getWidth()) + " x " + juce::String(getHeight()));
     }
-    if (sizeDirty)   // the user's size: also the start size of new windows
+    // a size dragged by the user, held for a moment while the window is on screen: kept (also the start
+    // size of new windows). A size the host gives a closing window never holds that long, and the
+    // minimum (what a shrunk window is clamped to) is never kept.
+    if (sizeDirty && juce::Time::getMillisecondCounter() - sizeChangedAt > 700)
     {
         sizeDirty = false;
-        td3::log("window: the user's size " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " kept");
-        lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
+        if (!isShowing() || (getWidth() <= 600 && getHeight() <= 400))
+            td3::log("window: " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " not kept (not the user's size)");
+        else
+        {
+            proc.editorW = getWidth(); proc.editorH = getHeight(); proc.editorUserSized = true;
+            td3::log("window: the user's size " + juce::String(getWidth()) + " x " + juce::String(getHeight()) + " kept");
+            lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
+        }
     }
     if (canReceive()) { proc.deliver(); proc.applyLength(); }
     if (canReceive() && std::abs(proc.liveBpm.load() - sentBpm) >= 0.5) sendTiming();   // Live's tempo changed
