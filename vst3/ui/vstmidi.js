@@ -231,9 +231,15 @@
   function buildConfig() {
     var midi = byId('cfgMidi'), timing = byId('cfgTiming');
     if (!midi || !timing || byId('vstPort')) return;
-    var port = el('select', { id: 'vstPort' });
+    // In and Out: the same TD-3 (its input and output belong together); changing either picks it
+    var port = el('select', { id: 'vstPort' }), portOut = el('select', { id: 'vstPortOut' });
     port.onchange = function () { sendConfig({ port: port.value }); };
-    midi.insertBefore(el('label', { title: 'The TD-3 of this instance (MIDI in and out). For two TD-3s: two instances on two tracks.' }, ['TD-3 port ', port]), midi.firstChild);
+    portOut.onchange = function () { sendConfig({ port: portOut.value }); };
+    var tip = 'The TD-3 of this instance - its MIDI in and out go together. For two TD-3s: two instances on two tracks.';
+    var inCh = byId('inChSel') && byId('inChSel').closest('label');
+    midi.insertBefore(el('label', { title: tip }, ['In ', port]), inCh || midi.firstChild);
+    var outCh = byId('chSel') && byId('chSel').closest('label');
+    midi.insertBefore(el('label', { title: tip }, ['Out ', portOut]), outCh || null);
     var tm = el('select', { id: 'vstTiming' }, [el('option', { value: 'trigger', text: 'Trigger' }), el('option', { value: 'ableton', text: 'Clock from Live' })]);
     tm.onchange = function () { sendConfig({ timing: tm.value }); };
     timing.appendChild(el('label', { title: 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.' }, ['Timing ', tm]));
@@ -255,11 +261,20 @@
   function showConfig(o) {
     buildConfig();
     if (!o || !byId('vstPort')) return;
-    var port = byId('vstPort'), opts = [['', 'Auto (first free TD-3)']];
+    var opts = [['', 'Auto (first free TD-3)']];
     (o.ports || []).forEach(function (n) { opts.push([n, n]); });
-    port.innerHTML = '';
-    opts.forEach(function (x) { port.appendChild(el('option', { value: x[0], text: x[1] + (x[0] && x[0] === o.active ? '  (connected)' : '') })); });
-    port.value = o.port || '';
+    ['vstPort', 'vstPortOut'].forEach(function (id) {
+      var sel = byId(id);
+      if (!sel) return;
+      sel.innerHTML = '';
+      opts.forEach(function (x) {
+        var t = x[1];
+        if (!x[0] && o.active) t = 'Auto: ' + o.active;   // Auto shows the TD-3 it took
+        else if (x[0] && x[0] === o.active) t += '  (connected)';
+        sel.appendChild(el('option', { value: x[0], text: t }));
+      });
+      sel.value = o.port || '';
+    });
     byId('vstTiming').value = o.timing === 'ableton' ? 'ableton' : 'trigger';
     if (document.activeElement !== byId('vstCC')) byId('vstCC').value = o.cc;
     byId('vstTrip').checked = !!o.trip;
