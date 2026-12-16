@@ -265,6 +265,9 @@
   <div id="sgAsk" hidden><div class="q"></div><div class="b"><button class="ok">OK</button><button class="no">Cancel</button></div></div>
   <p class="muted" id="sgHelp">Drag patterns from the overview above into the song (finger: hold, then drag). On the TD-3: play ONE pattern (the slot below) looping. Press Arm, then start the TD-3. The app overwrites that slot each loop with the next song step.</p>
   <div class="sgH">Song <span id="sgCount" class="muted"></span> <button id="sgClear">Clear song</button>
+    <button id="sgSaveBtn" title="Saves the song as a .json file – every step with its whole pattern, so it plays without the patterns on the TD-3">Save song</button>
+    <button id="sgLoadBtn" title="Loads a song saved with Save song (replaces the song here; nothing is written to the TD-3 before Arm)">Load song …</button>
+    <input id="sgSongFile" type="file" accept=".json" hidden>
     <button id="sgFileBtn" title="Patterns from a .syx or SynthTribe .sqs file to add to the song – nothing is written to the TD-3">Patterns from file …</button>
     <input id="sgFile" type="file" accept=".syx,.sqs" hidden>
   </div>
@@ -1580,6 +1583,8 @@ function renderSongList() {
     return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
   }).join('');
   $('sgClear').disabled = armed || !SG.song.length;
+  $('sgSaveBtn').disabled = !SG.song.length;
+  $('sgLoadBtn').disabled = armed;
 }
 function renderSongSrc() {
   $('sgSrcBox').hidden = !SG.src.length;
@@ -1716,6 +1721,31 @@ function sgStep(k, step, len) {
   }
   sgState(`▶ ${k + 1} / ${SG.song.length} · step ${step + 1} / ${len}`, 'good');
 }
+// a song as a file: {format: 'td3-song', version: 1, loop, song: [{name, d: dump as hex}]}
+$('sgSaveBtn').onclick = () => {
+  if (!SG.song.length) return;
+  const name = (prompt('Song name:', 'Song') || '').trim();
+  if (!name) return;
+  const n = new Date(), two = v => String(v).padStart(2, '0');
+  const stamp = `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())} ${two(n.getHours())}-${two(n.getMinutes())}`;
+  const song = SG.song.map(e => { const o = Object.assign({}, e); delete o.id; return o; });
+  download(`TD-3 Song ${name.replace(/[\\/:*?"<>|]/g, '_')} ${stamp}.json`, { format: 'td3-song', version: 1, name, loop: $('sgLoop').checked, song });
+};
+$('sgLoadBtn').onclick = () => $('sgSongFile').click();
+$('sgSongFile').onchange = async () => {
+  const f = $('sgSongFile').files[0]; $('sgSongFile').value = '';
+  if (!f || SG.follower) return;
+  let j;
+  try { j = JSON.parse(await f.text()); } catch { alert('Not a song file.'); return; }
+  const steps = j && j.format === 'td3-song' && Array.isArray(j.song)
+    ? j.song.filter(e => e && typeof e.d === 'string' && TD3.isPatternDump(unhex(e.d))) : [];
+  if (!steps.length) { alert('No song in this file (Save song makes one).'); return; }
+  if (SG.song.length && !confirm(`${f.name}: ${steps.length} step(s). Replace the song here?`)) return;
+  SG.song = steps.map(e => Object.assign({}, e, { name: String(e.name || 'pattern') }));
+  sgEnsureIds(); sgSave();
+  if (typeof j.loop === 'boolean') { $('sgLoop').checked = j.loop; save('td3.songLoop', j.loop); }
+  renderSongList();
+};
 $('sgClear').onclick = () => { if (confirm('Remove all patterns from the song?')) { SG.song = []; sgSave(); renderSongList(); } };
 // write song step k (-1 = empty) into the song slot
 function sgWrite(k) {
