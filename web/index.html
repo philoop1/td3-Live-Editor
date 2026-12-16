@@ -157,18 +157,14 @@
 </head>
 <body>
 <header>
-  <h1>TD-3 Live Pattern</h1>
-  <label>In <select id="inSel"></select></label>
-  <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
-  <label>Out <select id="outSel"></select></label>
-  <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
-  <span id="midiState" class="pill">MIDI …</span>
-  <span id="runState" class="pill">stopped</span>
   <span class="row tabs" style="gap:4px">
     <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
+    <button id="tabConfig" title="MIDI ports and channels, timing">⚙ Config</button>
   </span>
-  <button id="fsBtn" title="Full screen on / off">⛶</button>
+  <span id="midiState" class="pill">MIDI …</span>
+  <span id="runState" class="pill">stopped</span>
+  <button id="fsBtn" title="Full screen on / off" style="margin-left:auto">⛶</button>
   <button id="helpBtn" title="Help: point at anything to see what it does">?</button>
 </header>
 <div id="helpPop" hidden></div>
@@ -251,6 +247,24 @@
   <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
   <div id="ovGrid"></div>
 </div>
+<div id="configView" class="panel" hidden>
+  <h2>MIDI</h2>
+  <div class="row" id="cfgMidi">
+    <label>In <select id="inSel"></select></label>
+    <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
+    <label>Out <select id="outSel"></select></label>
+    <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
+  </div>
+  <h2 style="margin-top:16px">Timing</h2>
+  <div class="row" id="cfgTiming">
+    <label title="How the app knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), or the app sends the clock itself">Timing <select id="sgMode">
+      <option value="clock">TD-3 clock</option>
+      <option value="notes">Trigger (notes)</option>
+      <option value="master">App clock</option>
+    </select></label>
+    <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
+  </div>
+</div>
 <div id="songView" class="panel" hidden>
   <h2>Song – a long arrangement through one slot</h2>
   <div class="row" style="justify-content: space-between">
@@ -258,12 +272,6 @@
       <label title="The single slot the TD-3 loops; the app overwrites it each loop">Slot <select id="sgGrp"></select></label>
       <select id="sgSide"><option value="0">A</option><option value="1">B</option></select>
       <select id="sgSlot"></select>
-      <label title="How the app knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), or the app sends the clock itself">Timing <select id="sgMode">
-        <option value="clock">TD-3 clock</option>
-        <option value="notes">Trigger (notes)</option>
-        <option value="master">App clock</option>
-      </select></label>
-      <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
       <label><input id="sgLoop" type="checkbox"> Loop song</label>
       <button id="sgArm" title="Saves the slot, writes song step 1 into it and starts following the TD-3">● Arm</button>
       <button id="sgStop" disabled title="Stops overwriting (the TD-3 keeps playing what is in the slot)">■ Stop</button>
@@ -1287,11 +1295,14 @@ let ovUndo = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over';
+  $('configView').hidden = v !== 'config';
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
-  if (v === 'editor') draw(); else { renderOverview(); renderSong(); }
+  $('tabConfig').classList.toggle('on', v === 'config');
+  if (v === 'editor') draw(); else if (v === 'over') { renderOverview(); renderSong(); }
 }
 $('tabEditor').onclick = () => showView('editor');
 $('tabOver').onclick = () => showView('over');
+$('tabConfig').onclick = () => showView('config');
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
@@ -1919,6 +1930,12 @@ const HELP = {
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
+  'label:has(> #vstPort)': ['TD-3 port', 'The TD-3 of this plugin instance (MIDI in and out). Auto takes the first free one. For two TD-3s: two instances on two tracks.'],
+  'label:has(> #vstTiming)': ['Timing', 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app.'],
+  'label:has(> #vstCC)': ['Length CC', 'A CC on this track switches the running slot: value 64 or more = 12 steps, less = 16.'],
+  '#vstLearn': ['Learn', 'The next CC that arrives on this track becomes the length CC.'],
+  'label:has(> #vstTrip)': ['+ triplet flag', 'When switching to 12 steps, also sets the triplet flag (for a TD-3 on MIDI clock; not needed with trigger).'],
+  '#tabConfig': ['Config', 'MIDI ports and channels, timing (in the plugin also the TD-3 port and the length CC).'],
   '#fsBtn': ['Full screen', 'The editor fills the screen.'],
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
