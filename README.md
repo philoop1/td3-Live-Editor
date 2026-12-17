@@ -8,7 +8,7 @@ your own risk.
 **Open it:** https://philoop1.github.io/td3-Live-Editor/ — connect the TD-3 by USB, allow
 MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 
-**VST3 plugin (Windows):** the same editor inside Ableton Live, with Live's tempo, clock, the
+**Plugin for Ableton Live (Windows VST3; macOS VST3 + AU, beta):** the same editor inside Ableton Live, with Live's tempo, clock, the
 12 / 16 switch by CC and projects per machine. Download it from
 [Releases](https://github.com/philoop1/td3-Live-Editor/releases) – see
 [vst3/USER_GUIDE.md](vst3/USER_GUIDE.md).
