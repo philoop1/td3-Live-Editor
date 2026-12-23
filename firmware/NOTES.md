@@ -61,9 +61,11 @@ Pattern-Konverter (n0nx0x2-Format), alles andere direkt auf den Stock-Pfad. Schr
 
 ### Track-Format (n0nx0xed)
 
-- Byte 0..249: ein Byte pro Takt. n0nx0xed schreibt `Gruppe<<4 | AB<<3 | Slot` (0x0800E990 → 0x080094B4)
-  und liest es so (0x080094E4: Bit 3 = A/B, Bits 0–2 = Slot, Bits 4+ = Gruppe).
-  Stock 1.3.7 nutzte nur das untere Nibble (Gruppe = aktuelle Gruppe, 0x080042A4).
+- Byte 0..249: ein Byte pro Takt = `Transpose<<4 | AB<<3 | Slot`. Die Gruppe steht nicht drin
+  (aktuelle Gruppe, wie bei Stock). Belege: 0x0800E990 schreibt `(x & 0xF) | (state+0x54 << 4)`,
+  state+0x54 = Transpose (0x08004F2C: state+0x0F auf 0..12 begrenzt → +0x54 und 0x200003CC);
+  0x080094E4 liest Bit 3 = A/B, Bits 0–2 = Slot, Bits 4–7 = Transpose. Stock 1.3.7 wertete beim
+  Pattern-Holen nur das untere Nibble aus (0x080042A4).
 - Byte 0xFA: Länge. n0n speichert `Länge−1` (0x08003C80 klemmt auf 1..250 und schreibt −1). Noch am Gerät
   bzw. mit einem Dump gegenzuprüfen.
 - Bytes 0xFB–0xFF: unbekannt/unbenutzt.
@@ -100,12 +102,24 @@ Aus Stock-Code abgeleitet und in n0nx0xed noch benutzt (0x08003920 lädt damit d
 | 0x20000428 | u32 | Sequencer läuft (≠ 0), vgl. Start/Stop-Interrupt 0x08003B20 |
 | 0x200003D4 | u8 | Betriebsart (Pattern/Track, Play/Write) – Werte noch zu bestätigen |
 | 0x200003F4 | u8 | aktueller Track 0..6 |
+| 0x20000BEC | u32 | vermutlich vorgemerkter (nächster) Slot; n0n vergleicht ihn bei Schritt 0 mit 0x20000BE8 |
+| **0x20000420** | u32 | **Schritt 0..15** im laufenden Pattern (Start setzt 0, 0x08009276; n0n-Step-Engine 0x08004424 liest ihn) |
+| 0x2000042C | u32 | Index in die Tonhöhenliste (läuft nur bei Noten weiter; Start setzt 0) |
+| 0x20000424 | u32 | beim Start = 1 (Bedeutung offen) |
+| **0x20000444** | u32 | **wirksamer Transpose** in Halbtönen: Note = (Tonhöhe & 0x7F) + [0x20000444] (0x08008034, von n0n unverändert) |
+| 0x200003CC | u32 | gewählter Transpose 0..12 (Tasten bzw. aus dem Track-Takt), wird beim Start/Pattern-Anfang nach 0x20000444 übernommen (0x08009288, 0x080064C4) |
+| 0x20000448 | u32 | Ersatzwert für 0x20000444, wenn 0x200003CC = 0 (0x080064D8) |
+| 0x20000418+0x4C / +0x50 | u32 | Clock-Ticks im Schritt / Ticks pro Schritt (TIMER13-Interrupt 0x08008BC0, 0x40002000) |
 | 0x20000418 | u8 | Takt-Cursor (Stock) |
 | 0x20001A44+0x20 | u16 | n0n: Takt-Position im Track (mod 250) |
-| 0x20001A44+0x0D/+0x0F/+0x19 | u8 | n0n: A/B, Gruppe, Slot des aus dem Track geholten (nächsten) Patterns |
+| 0x20001A44+0x0D/+0x19 | u8 | n0n: A/B und Slot des aus dem Track geholten Patterns |
+| 0x20001A44+0x0F/+0x54 | u8 | n0n: Transpose aus dem Track-Takt (0..12) |
 
-Schritt-Position und Transpose sind noch nicht zugeordnet. Genau dafür ist der RAM-Lesebefehl gedacht:
-Werte live mitlesen, während man am TD-3 Patterns wechselt, startet/stoppt, und so die Tabelle bestätigen.
+Ob „0“ beim Transpose „C = unverändert“ heißt, ist aus dem Code allein nicht sicher (0x20000448 als
+Ersatzwert) – das zeigt ein Live-Mitlesen mit Befehl 40 sofort.
+
+Alle Einträge stammen aus statischer Analyse. Der RAM-Lesebefehl ist dafür da, sie live zu bestätigen
+(Patterns wechseln, starten/stoppen, transponieren und mitlesen).
 
 ## 5. Vorgeschlagene Befehle (Phase 1, nur lesend)
 
@@ -120,8 +134,10 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
 ```
 
 - Nibbles hi zuerst (wie 77/78). Antwort über USB.
-- **Laufendes Pattern**: z. B. `40` auf 0x03F4 (12 Bytes: Track, Gruppe, …) + 0x0BE4 (0x14 Bytes) +
-  0x0404 (2) + 0x0428 (4) – ein paar Anfragen pro Abfrage, je < 1 ms Rechenzeit.
+- **Laufendes Pattern**: `40` auf 0x03F4 (12 Bytes: Track, Gruppe, …), 0x0BE4 (0x14 Bytes: Slot,
+  nächster Slot, A/B), 0x0404 (2: geladenes Pattern), 0x0420 (0x28 Bytes: Schritt, Lauf-Flag 0x0428,
+  Tonhöhen-Index 0x042C, Transpose 0x0444) und 0x03CC (4: gewählter Transpose) – vier, fünf Anfragen pro
+  Abfrage, je < 1 ms Rechenzeit.
 - **Track-Dump**: `42` mit addr 0x1000 + t·0x100 + k·0x20, k = 0..7 (8 Blöcke à 32 Bytes = 256 Bytes pro
   Track, 56 Anfragen für alle 7 Tracks). Patterns roh: 0x0000 + p·0x40 (zwei Blöcke).
 - Warum 0x40–0x43 sicher sind: von Stock und rv0 nicht belegt (Liste oben), weit weg von 0x7D (Reset) und
