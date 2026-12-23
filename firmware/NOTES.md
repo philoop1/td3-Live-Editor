@@ -33,9 +33,17 @@ python firmware/td3fw.py encode TEMPLATE.syx IN.bin OUT.syx                # Fü
 
 ## 2. Chip, Speicher
 
-- Peripherie: GPIOA bei 0x48000000 (also kein STM32F1, sondern F3-/GD32F3x0-artig), USART1 0x40013800
-  (DIN-MIDI), FMC 0x40022000. rv0s Diagnose-Antwort (Simulator) deutet auf 64 KB Flash / 8 KB RAM
-  (z. B. GD32F350x8). Mit 64 KB endet das Flash bei 0x08010000.
+- **Chip: GigaDevice GD32F350, sehr wahrscheinlich C8T6 (64 KB Flash, 8 KB RAM, Cortex-M4, LQFP48).**
+  Belege:
+  - Platinenfoto (Sector101-Teardown): GigaDevice-Logo, Aufdruck „…F3?0“ (übermalt), zweite Zeile beginnt
+    mit „8T“ → C**8**T6. Die 8 steht bei GD32 für 64 KB.
+  - Firmware: USB-Register bei 0x50000800 (USBFS-Kern). Den hat in der GD32F3x0-Reihe nur der F350;
+    STM32F0/F3 hätten USB bei 0x40005C00 (wird nicht benutzt). GPIO bei 0x48000000, FMC-Option-Bytes
+    im GD32-Layout.
+  - RAM wird bis über 0x20001A44 benutzt → mehr als 6 KB → Variante x8 (8 KB) oder xB (16 KB).
+  - Sicher messen ließe sich die Flash-Größe nur mit rv0s Diagnose-Build 30.3.0d2 (Befehl 60 liest
+    das Density-Register 0x1FFFF7E0).
+  Mit 64 KB endet das Flash bei 0x08010000. Davon belegt der Bootloader 0x08000000–0x080027FF (10 KB).
 - **n0nx0xed endet bei 0x0800FF58 → nur 168 Bytes frei** (0x0800FF58–0x0800FFFF). Kein Padding im Image,
   rv0 hat schon Stock-Code für seine Funktionen wiederverwendet. Max. Image-Größe 0xD800 = 55 296.
 - Die App schreibt das interne Flash nicht (FMC-Routinen werden nur für die Option-Bytes 0x1FFFF804
@@ -163,7 +171,53 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
 - Echte Flash-Größe nicht gemessen (64 KB angenommen). Wenn der Updater ein Image > 55 128 Bytes ablehnt,
   bleibt der TD-3 im Update-Modus und man flasht das Original neu.
 - Startet die App nicht (sollte nicht passieren, der Handler läuft nur bei Befehl 40/42), muss der
-  Update-Modus ohne App erreichbar sein (Tastenkombination beim Einschalten – vor dem Flashen klären).
+  Update-Modus ohne App erreichbar sein. Eine Tastenkombination ist nicht dokumentiert (s. Abschnitt 6).
 - Phase 2 (Track zurückschreiben, Befehl 44) braucht mehr Platz: EEPROM-Seiten (64 B) beachten,
   RAM-Kopie 0x20000D8C nachladen, nur bei gestopptem Sequencer. Passt nicht mehr in die 4 Rest-Bytes →
-  erst Flash-Größe klären (rv0s 30.3.0d2-Chip-Info) oder Platz im Stock-Code freimachen.
+  Platz im Stock-Code freimachen (Abschnitt 6).
+
+## 6. Update-Modus, Notausgang, Platz
+
+### Wie die App in den Update-Modus wechselt (`03 30`)
+
+- Dispatcher-Fall `03` (0x0800A288): Unterbefehl `30` schickt ein ACK und setzt
+  `[0x200005CC+0xD4] = 2` (= 0x200006A0).
+- Hauptschleife 0x0800881C → 0x08003CEC: Ist das Flag gesetzt, schreibt sie über den Funktionszeiger
+  `[0x20000028]` = 0x08004A08 den Wert **0x0100 in die Option-Bytes DATA0/DATA1** (0x1FFFF804/0x1FFFF806).
+  Die Routine liest alle 8 Option-Bytes, löscht sie (FMC OBER/START) und schreibt sie neu. Danach
+  `cpsid`, Reset über AIRCR (0x0800ADF4).
+- Lesen des Werts: `[0x20000024]` = 0x080049F4 (DATA0 | DATA1<<8). Beim App-Start prüft 0x080040B0
+  diesen Wert (Bit 15 oder Bits 9/10 → schreibt 0xFF).
+- **Das Flag liegt im Flash (Option-Bytes) und übersteht das Ausschalten.** Der Bootloader bleibt also
+  im Update-Modus, bis ein Update vollständig durchgelaufen ist. Ein abgebrochenes oder abgelehntes
+  Update führt deshalb nicht zum „Brick“: einfach das Original erneut senden.
+- Der Bootloader (0x08000000–0x080027FF) steckt nicht in der Update-Datei und wird nie überschrieben.
+  Seine Startlogik (z. B. Taste beim Einschalten, Prüfsummenprüfung der App) ist nicht einsehbar.
+  Behringers Handbuch nennt keine Tastenkombination.
+- 0x080077A0 (beim Start) setzt Ausleseschutz Stufe 1 (SPC = 0xBB), falls noch nicht aktiv.
+  **SWD ist daher kein Rettungsweg:** Aufheben des Schutzes löscht das ganze Flash samt Bootloader.
+
+### Restrisiko des Patches
+
+- Der Startpfad bleibt unverändert. Geändert wird nur eine Instruktion im SysEx-Dispatcher (0x0800A1EC);
+  der neue Code läuft nur, wenn `40`/`42` ankommt. Alle anderen Befehle, auch `03 30`, gehen nach
+  3 Instruktionen (and/cmp/bxne) unverändert weiter.
+- Ein Hänger beim Start wäre also nur durch eine beschädigte Übertragung möglich. Die fängt der Updater
+  über Größe und Prüfsumme ab (Flag bleibt dann gesetzt).
+
+### Möglicher eingebauter Notausgang
+
+- Beim Start eine Tastenkombination abfragen und dann `[0x20000028](0x0100)` + Reset aufrufen, also genau
+  den Weg von `03 30`. Kosten: etwa 30–40 Bytes, plus die Tastenmatrix-Abfrage finden.
+- Nachteil: Dieser Code läuft bei jedem Start, ist also selbst ein Eingriff in den Startpfad. Sinnvoll
+  erst, wenn später größere Patches (Phase 2) folgen.
+
+### Platz gewinnen
+
+- Stock-Code, den rv0 nicht mehr aufruft (in Stock referenziert, in n0n ohne Verweis; noch einzeln
+  zu prüfen, inkl. Sprungtabellen und Funktionszeiger):
+  - 0x080035FC–0x08003653 (~88 B inkl. Literal-Pool; Stock-Aufruf von 0x080044BE)
+  - 0x08009108–0x0800914B (~68 B; Stock-Sprung von 0x08009092). Ab 0x0800914C liegt schon rv0-Code.
+- Lesebefehle zusammenlegen (`40 bank lo hi n` statt 40/42) und die RAM-Begrenzung weglassen:
+  etwa 20–30 B weniger.
+- Zusammen ≈ 150–200 B, genug für den Notausgang oder einen kleinen Track-Schreibbefehl.
