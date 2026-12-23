@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 vst3/build/
 vst3/build-*/
+
+# TD-3 firmware: never commit images or SysEx (Behringer/rv0 code, no licence)
+firmware/out/
+firmware/**/*.bin
+firmware/**/*.syx
+firmware/**/*.hex

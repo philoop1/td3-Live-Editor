@@ -1,0 +1,153 @@
+# TD-3-n0nx0xed 30.3.0 – Analyse und Patch-Plan (Track-Dump / laufendes Pattern per SysEx)
+
+Stand 2026-12-23. Nur für den privaten Gebrauch. Die Firmware (Behringer-Code + rv0s Änderungen, ohne
+Lizenz) und alle daraus erzeugten Images/`.syx` werden **nicht** ins Repo eingecheckt und nicht
+weitergegeben (`firmware/out/`, `*.bin`, `*.syx` stehen in `.gitignore`). Im Repo liegen nur eigene
+Skripte und diese Notizen.
+
+Grundregeln für diese Arbeit: Es wird nichts an den TD-3 gesendet (kein MIDI-Ausgang). Geflasht wird nur
+vom Nutzer selbst. Keine unbekannten SysEx-Befehle am Gerät ausprobieren (0x7D setzt die Konfiguration
+zurück, `03 30` startet den Updater).
+
+## 1. Dateiformat und Werkzeuge
+
+`td3fw.py` (in diesem Ordner) – Port von rv0s `parse/headerInfo/decode/encode` (core.js):
+
+```
+python firmware/td3fw.py check  I:/Downloads/td-3-n0nx0xed_30.3.0.syx    # Dekodieren + Re-Encode byte-genau
+python firmware/td3fw.py decode IN.syx OUT.bin
+python firmware/td3fw.py encode TEMPLATE.syx IN.bin OUT.syx                # Füllbits aus TEMPLATE
+```
+
+- Header-Frame `F0 00 20 32 00 01 0A 0A 00 <size le7×4> <sum le7×4> "P0DTD TD-3" 00 <01 03 07> F7`.
+  Größe und Summe (Summe aller Image-Bytes mod 2^28) stehen nur hier; der Versionstext bleibt 1.3.7.
+- Daten-Frames `… 0A 0B 00 <idx lo> <idx hi> 00 00 <512 Bytes> F7`, 256 Image-Bytes pro Frame, Byte =
+  `((a>>2)&15)<<4 | ((b>>2)&15)`, die Bits 0x43 sind Füllbits (Zufall aus der Vorlage).
+- Ergebnis 30.3.0: 55 128 Bytes, sha256 `5889e769…a9ea53` = rv0s Fingerabdruck `PATCHES.n0n.sha`.
+  Re-Encode mit der Originaldatei als Vorlage ist **byte-genau** (geprüft).
+- **Ladeadresse 0x08002800** (Bootloader darunter; rv0: „version reply const at 0x0800A06D“ = Offset
+  0x786D). Image-Offset = Adresse − 0x08002800. Vektortabelle: SP 0x20001A20, Reset 0x08002A91.
+- rv0s Flasher baut n0nx0xed aus dem offiziellen 1.3.7-Image: `runs` (298 Ersetzungen im Stock-Code)
+  + `append` (9 364 Bytes). Rückwärts angewandt ergibt das exakt das Stock-1.3.7-Image
+  (sha256 `c9c90f71…87c1cf` = `STOCK_SHA`, 45 764 Bytes, Ende 0x0800DAC4). Praktisch zum Vergleichen.
+
+## 2. Chip, Speicher
+
+- Peripherie: GPIOA bei 0x48000000 (also kein STM32F1, sondern F3-/GD32F3x0-artig), USART1 0x40013800
+  (DIN-MIDI), FMC 0x40022000. rv0s Diagnose-Antwort (Simulator) deutet auf 64 KB Flash / 8 KB RAM
+  (z. B. GD32F350x8). Mit 64 KB endet das Flash bei 0x08010000.
+- **n0nx0xed endet bei 0x0800FF58 → nur 168 Bytes frei** (0x0800FF58–0x0800FFFF). Kein Padding im Image,
+  rv0 hat schon Stock-Code für seine Funktionen wiederverwendet. Max. Image-Größe 0xD800 = 55 296.
+- Die App schreibt das interne Flash nicht (FMC-Routinen werden nur für die Option-Bytes 0x1FFFF804
+  genutzt, vermutlich das Updater-Flag); die 168 Bytes am Ende sind also wirklich frei.
+- RAM: Stack-Top 0x20001A20; rv0 legt seinen Zustand **oberhalb** davon ab (Struktur ab 0x20001A44).
+- **Externes I²C-EEPROM** (Geräteadresse 0xA0, 32 KB, 24C256-artig). Zugriff nur über
+  `ee_read(addr, buf, len)` 0x08003AE8 und `ee_write(addr, buf, len)` 0x08003B06 (beide von rv0 umgeleitet,
+  s. u.).
+
+### EEPROM-Layout (1.3.7, in n0nx0xed übernommen)
+
+| Adresse | Inhalt |
+|---|---|
+| 0x0000–0x0FFF | 64 Patterns × 64 Bytes, Adresse = ((Gruppe·16 + AB·8 + Slot) << 6), 0x38 = 56 Bytes genutzt (= die 112 Nibbles von 77/78) |
+| 0x1000–0x16FF | **7 Tracks × 0x100**, Adresse = 0x1000 + Track·0x100 |
+| 0x3000 | Konfiguration (0x24 Bytes) |
+| 0x3080 | 12 Bytes, Magic 0xA5 |
+| 0x3100 / 0x3180 | je 12 Bytes, Magic 0x6A |
+| 0x3FC0 | EEPROM-Selbsttest (0x13 Bytes) |
+
+rv0s Wrapper (0x0800DC80/0x0800DC9C): Lesen mit addr < 0x1000 **und** len = 0x38 geht durch seinen
+Pattern-Konverter (n0nx0x2-Format), alles andere direkt auf den Stock-Pfad. Schreiben addr < 0x1000 → rv0.
+
+### Track-Format (n0nx0xed)
+
+- Byte 0..249: ein Byte pro Takt. n0nx0xed schreibt `Gruppe<<4 | AB<<3 | Slot` (0x0800E990 → 0x080094B4)
+  und liest es so (0x080094E4: Bit 3 = A/B, Bits 0–2 = Slot, Bits 4+ = Gruppe).
+  Stock 1.3.7 nutzte nur das untere Nibble (Gruppe = aktuelle Gruppe, 0x080042A4).
+- Byte 0xFA: Länge. n0n speichert `Länge−1` (0x08003C80 klemmt auf 1..250 und schreibt −1). Noch am Gerät
+  bzw. mit einem Dump gegenzuprüfen.
+- Bytes 0xFB–0xFF: unbekannt/unbenutzt.
+- RAM-Kopie des aktuellen Tracks: 0x20000D8C (256 Bytes). `track_set(track, idx, val)` 0x080094B4 schreibt
+  sofort ins EEPROM (nur wenn sich das Byte ändert) → das EEPROM ist maßgeblich.
+
+## 3. SysEx-Dispatcher und Senden
+
+- Dispatcher 0x0800A148 (`r0` = Nachricht, `r1` = Quelle, 0 = USB). Rahmen: `push {r4–r11,lr}`,
+  `sub sp,#0x12C`; Ausgang 0x0800A9B0 (`str r4,[r6]` mit r4 = 1, r6 = 0x20000504) → 0x0800A1B6 (`add sp; pop`).
+- Belegte Befehlsbytes (Stock): 02 03 04 06 08 0D 0E 0F 11 12 14 19 1A 1B 1C 50 58 5C 70 75 77 78 79 7A 7B
+  7C 7D 7E; Updater 0A/0B; rv0 (nur 30.3.0d2) 60 → 61. Unbekannte Bytes (z. B. 0x40, 0x42) werden vom
+  Stock-Dispatcher **stillschweigend verworfen** (0x0800A1FE → 0x0800A1B6).
+- 77 GG PP (0x0800A7D2): lädt das Pattern über 0x08003994 nach 0x20000EFA, baut die Antwort im Stack-Rahmen,
+  Nibbles hi/lo, `usb_pack(src, dst, len)` 0x08006868 (SysEx → USB-MIDI-Pakete, gibt Byteanzahl zurück),
+  dann `usb_send(buf, len)` 0x080099C0 (64-Byte-Stücke, Quelle muss 4-Byte-ausgerichtet sein).
+  DIN-Ausgabe wäre 0x08009DD4 (USART1).
+- **Einhängepunkt** (wie rv0 bei 30.3.0d2 für 0x60): 0x0800A1EC `ldr.w r8,[pc,#0x364]` (r8 = 0x200012FC),
+  Image-Offset 0x79EC, Bytes `df f8 64 83`. Ersetzt durch `bl handler`; der Handler setzt r8 selbst und
+  kehrt bei fremden Befehlen mit `bx lr` zurück. Dort gilt: r0 = Befehlsbyte, r7 = &msg[7], r5 = Quelle,
+  r4 = 1, r6 = 0x20000504, sl = 0x0800D7A7 (Header `F0 00 20 32 00 01 0A`), sp = ungenutzter 0x12C-Rahmen.
+
+## 4. RAM-Variablen (laufendes Pattern, Zustand)
+
+Aus Stock-Code abgeleitet und in n0nx0xed noch benutzt (0x08003920 lädt damit den Abspielpuffer):
+
+| Adresse | Größe | Bedeutung (Stand Analyse) |
+|---|---|---|
+| 0x200003F8 | u32 | aktuelle Gruppe 0..3 (0x200003F4+4) |
+| 0x20000BF4 | u8 | A/B (0x20000BE4+0x10) |
+| 0x20000BE8 | u32 | Slot 0..7 (0x20000BE4+4) |
+| 0x20000404 | u16 | EEPROM-Adresse des Patterns im Abspielpuffer (>>6 = Pattern 0..63), 0xFFFF = neu laden |
+| 0x20000D54 | 56 B | Abspielpuffer (aktuelles Pattern) |
+| 0x20000428 | u32 | Sequencer läuft (≠ 0), vgl. Start/Stop-Interrupt 0x08003B20 |
+| 0x200003D4 | u8 | Betriebsart (Pattern/Track, Play/Write) – Werte noch zu bestätigen |
+| 0x200003F4 | u8 | aktueller Track 0..6 |
+| 0x20000418 | u8 | Takt-Cursor (Stock) |
+| 0x20001A44+0x20 | u16 | n0n: Takt-Position im Track (mod 250) |
+| 0x20001A44+0x0D/+0x0F/+0x19 | u8 | n0n: A/B, Gruppe, Slot des aus dem Track geholten (nächsten) Patterns |
+
+Schritt-Position und Transpose sind noch nicht zugeordnet. Genau dafür ist der RAM-Lesebefehl gedacht:
+Werte live mitlesen, während man am TD-3 Patterns wechselt, startet/stoppt, und so die Tabelle bestätigen.
+
+## 5. Vorgeschlagene Befehle (Phase 1, nur lesend)
+
+Weil nur 168 Bytes frei sind, zwei kleine generische **Lese**befehle statt vieler Spezialbefehle.
+Code: `patch/readcmds.s` (Entwurf, 164 Bytes, 0x0800FF58–0x0800FFFB, assembliert mit keystone).
+
+```
+F0 00 20 32 00 01 0A 40 lo hi n F7  →  F0 00 20 32 00 01 0A 41 lo hi n' <2·n' Nibbles> F7
+    RAM lesen: 0x20000000 + (addr & 0x1FFF), addr = lo | hi<<7, n ≤ 32, nie über 0x20002000 hinaus
+F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n' Nibbles> F7
+    EEPROM lesen: addr 0x0000..0x3FFF, n ≤ 32 (über ee_read, nie len 0x38 → kein Konverter)
+```
+
+- Nibbles hi zuerst (wie 77/78). Antwort über USB.
+- **Laufendes Pattern**: z. B. `40` auf 0x03F4 (12 Bytes: Track, Gruppe, …) + 0x0BE4 (0x14 Bytes) +
+  0x0404 (2) + 0x0428 (4) – ein paar Anfragen pro Abfrage, je < 1 ms Rechenzeit.
+- **Track-Dump**: `42` mit addr 0x1000 + t·0x100 + k·0x20, k = 0..7 (8 Blöcke à 32 Bytes = 256 Bytes pro
+  Track, 56 Anfragen für alle 7 Tracks). Patterns roh: 0x0000 + p·0x40 (zwei Blöcke).
+- Warum 0x40–0x43 sicher sind: von Stock und rv0 nicht belegt (Liste oben), weit weg von 0x7D (Reset) und
+  `03 30` (Updater); auf unveränderter Firmware werden sie still ignoriert. Beide Befehle schreiben
+  nichts (kein EEPROM, kein Flash, keine Peripherie-Register – RAM-Lesen ist auf SRAM begrenzt).
+- Vorschlag: zusätzlich die Version auf `30.3.64` setzen (Byte 0x0800A06F, Offset 0x786F: 00 → 0x40), damit
+  die Web-App per `08 00` sieht, dass die Lesebefehle da sind, ohne sie blind zu probieren.
+
+### Patch-Schritte (Build, erst nach OK)
+
+1. `n0n.bin` aus der Original-`.syx` dekodieren, sha256 prüfen (`5889e769…`).
+2. `readcmds.s` bei 0x0800FF58 assemblieren und anhängen (Image 55 292 Bytes ≤ 55 296).
+3. Offset 0x79EC: `df f8 64 83` → `bl 0x0800FF58` (vorher Bytes prüfen). Optional Offset 0x786F → 0x40.
+4. Mit der Original-Datei als Vorlage encodieren (`td3fw.py encode`), neu dekodieren, Größe/Summe/sha
+   prüfen, disassemblieren und den Handler gegenlesen. Ausgabe `firmware/out/td-3-n0nx0xed_30.3.0-read.syx`.
+5. Flashen macht der Nutzer selbst: https://td-3-n0nx0xed.rv0.be/ → „Use a firmware file from your
+   computer instead“ → Datei wählen (Seite meldet „Unknown TD-3 firmware … checksum OK“) → Flash.
+   Pattern-Backup vorher über dieselbe Seite. Zurück: dieselbe Seite mit der offiziellen 1.3.7
+   (archive.org) oder rv0s 30.3.0. Der Bootloader wird nie überschrieben.
+
+### Risiken / offen
+
+- Echte Flash-Größe nicht gemessen (64 KB angenommen). Wenn der Updater ein Image > 55 128 Bytes ablehnt,
+  bleibt der TD-3 im Update-Modus und man flasht das Original neu.
+- Startet die App nicht (sollte nicht passieren, der Handler läuft nur bei Befehl 40/42), muss der
+  Update-Modus ohne App erreichbar sein (Tastenkombination beim Einschalten – vor dem Flashen klären).
+- Phase 2 (Track zurückschreiben, Befehl 44) braucht mehr Platz: EEPROM-Seiten (64 B) beachten,
+  RAM-Kopie 0x20000D8C nachladen, nur bei gestopptem Sequencer. Passt nicht mehr in die 4 Rest-Bytes →
+  erst Flash-Größe klären (rv0s 30.3.0d2-Chip-Info) oder Platz im Stock-Code freimachen.
