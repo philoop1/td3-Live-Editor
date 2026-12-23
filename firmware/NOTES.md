@@ -33,7 +33,7 @@ python firmware/td3fw.py encode TEMPLATE.syx IN.bin OUT.syx                # Fü
 
 ## 2. Chip, Speicher
 
-- **Chip: GigaDevice GD32F350, sehr wahrscheinlich C8T6 (64 KB Flash, 8 KB RAM, Cortex-M4, LQFP48).**
+- **Chip: GigaDevice GD32F350, sehr wahrscheinlich C8T6 (64 KB Flash, 8 KB RAM, Cortex-M4, LQFP48); 64 KB/8 KB von rv0 per Diagnose bestätigt.**
   Belege:
   - Platinenfoto (Sector101-Teardown): GigaDevice-Logo, Aufdruck „…F3?0“ (übermalt), zweite Zeile beginnt
     mit „8T“ → C**8**T6. Die 8 steht bei GD32 für 64 KB.
@@ -195,7 +195,19 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
   Seine Startlogik (z. B. Taste beim Einschalten, Prüfsummenprüfung der App) ist nicht einsehbar.
   Behringers Handbuch nennt keine Tastenkombination.
 - 0x080077A0 (beim Start) setzt Ausleseschutz Stufe 1 (SPC = 0xBB), falls noch nicht aktiv.
-  **SWD ist daher kein Rettungsweg:** Aufheben des Schutzes löscht das ganze Flash samt Bootloader.
+  Den Schutz aufzuheben löscht das ganze Flash samt Bootloader, also **nie**; SPC = 0xCC sperrt SWD für immer.
+- **SWD-Rettungsweg (rv0, https://rv0.be/articles/td3-swd-header/):** unbestückter 5-Pin-Header **X13**
+  auf der Rückseite der Hauptplatine (1 = 3V3 nur Referenz, 2 = SWDIO, 3 = SWCLK, 4 = NRST, 5 = GND).
+  Auch bei Schutzstufe 1 darf der Debugger die Option-Bytes schreiben. rv0s Skript
+  `td3_set_update_flag.tcl` (OpenOCD, Target stm32f1x mit CHIPNAME gd32f350, ST-Link V2 oder Pi):
+  - prüft, dass SPC = 0xBB ist, und bricht sonst ab;
+  - löscht die Option-Bytes und schreibt SPC = 0xBB, USER und WP unverändert zurück, DATA0 = 0x00,
+    DATA1 = 0x01, also dasselbe Flag 0x0100 wie bei `03 30`;
+  - nach dem Aus- und Einschalten startet der TD-3 im Update-Modus.
+  Das hilft genau im gefährlichen Fall, dass eine App beim Start hängt, solange der Bootloader intakt ist.
+  Ein Update überschreibt den Bootloader nie.
+- rv0 bestätigt per Diagnose: DBG-ID 0x17040410 (GD32, nicht STM32), Cortex-M4, 64 KB Flash, 8 KB RAM.
+  Normalzustand der Option-Bytes laut rv0: DATA = 0x04FF (kein Update-Flag).
 
 ### Restrisiko des Patches
 
@@ -210,7 +222,8 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
 - Beim Start eine Tastenkombination abfragen und dann `[0x20000028](0x0100)` + Reset aufrufen, also genau
   den Weg von `03 30`. Kosten: etwa 30–40 Bytes, plus die Tastenmatrix-Abfrage finden.
 - Nachteil: Dieser Code läuft bei jedem Start, ist also selbst ein Eingriff in den Startpfad. Sinnvoll
-  erst, wenn später größere Patches (Phase 2) folgen.
+  erst, wenn später größere Patches (Phase 2) folgen. Mit eingelötetem X13-Header und einem ST-Link
+  (SWD-Rettungsweg oben) ist er unnötig.
 
 ### Platz gewinnen
 
