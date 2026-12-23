@@ -234,3 +234,41 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
 - Lesebefehle zusammenlegen (`40 bank lo hi n` statt 40/42) und die RAM-Begrenzung weglassen:
   etwa 20–30 B weniger.
 - Zusammen ≈ 150–200 B, genug für den Notausgang oder einen kleinen Track-Schreibbefehl.
+
+### Option Phase 2: Code aus dem EEPROM nachladen (Overlay)
+
+Idee: Im Flash liegt nur ein kleiner Lader. Die eigentlichen Befehle (Track schreiben, Transpose setzen
+usw.) liegen im externen EEPROM und werden bei Bedarf ins RAM geladen und dort ausgeführt
+(Cortex-M4, SRAM ist ausführbar).
+
+- **Lader im Flash (~30–40 B):** Bei einem eigenen SysEx-Befehl `ee_read(ee_addr, buf, n)` (0x08003AE8),
+  dann `blx buf|1`. Register wie am Hook (r7 = &msg[7], r5 = Quelle, sl = Header-Zeiger).
+- **Wo im RAM:** 8 KB sind fast voll. rv0 belegt auch Bereiche oberhalb des Stacks
+  (Struktur ab 0x20001A44, außerdem 0x20001F00 mit Magic 0x7D3A0001 bei 0x08005E90). Ein sicher freier,
+  fester Bereich ist noch nicht gefunden.
+  → Den Code in den **0x12C-Byte-Stackrahmen des Dispatchers** laden. Der liegt bei jedem SysEx-Aufruf
+  ohnehin brach. Pro Overlay grob 100–150 B Code, der Rest bleibt für Puffer.
+- **Code positionsunabhängig schreiben** (PC-relativ, Aufrufe der Firmware über absolute Adressen
+  per `blx rX`), weil die Stackadresse nicht fest ist.
+- **EEPROM-Bereich:** einen freien Bereich festlegen und vorher prüfen. Belegt sind 0x0000–0x17FF
+  (Patterns, Tracks) und 0x3000–0x31FF (Config); bei 0x3FC0 liegt der Selbsttest. Ob die Firmware 16
+  oder 32 KB annimmt, ist offen.
+  Hineinschreiben braucht einmal einen EEPROM-Schreibbefehl im Flash; der wird für Tracks ohnehin
+  gebraucht. Er sollte auf erlaubte Bereiche begrenzt sein (Tracks und Overlay, nie Config).
+- **Overlay mit Prüfsumme/Magic** ablegen. Der Lader springt nur, wenn sie stimmt; sonst verwirft er
+  den Befehl.
+- **Eigenschaften:**
+  - Der Code läuft nur auf Anforderung, nie beim Start. Ein defektes Overlay lässt höchstens diesen
+    Befehl abstürzen; nach Aus- und Einschalten ist alles normal.
+  - Laden über I²C dauert einige ms: gut für SysEx-Befehle, ungeeignet für zeitkritische Sequencer-Arbeit.
+  - Der knappe Flash-Platz ist damit kaum noch die Grenze.
+
+### SWD-Adapter für den Rettungsweg
+
+Jeder von OpenOCD unterstützte SWD-Adapter geht, ein Raspberry Pi ist nicht nötig:
+- ST-Link-V2-Klon (`interface/stlink.cfg`, laut rv0 die einfachste Variante);
+- Raspberry Pi Pico mit Debugprobe-Firmware oder andere CMSIS-DAP-Adapter (`interface/cmsis-dap.cfg`);
+- J-Link (braucht die 3V3-Referenz).
+
+In rv0s `td3.cfg` nur die Adapter-Zeile tauschen. STM32CubeProgrammer verweigert GD32-Chips in der Regel,
+daher OpenOCD benutzen. Nur 3,3-V-Signale; den TD-3 über das eigene Netzteil versorgen.
