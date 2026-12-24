@@ -859,9 +859,11 @@ for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.va
 // ---------- take the running pattern ----------
 // Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
 // its slot in the background; at 100 % writing is switched on.
-$('takeBtn').onclick = () => {
+$('takeBtn').onclick = async () => {
   if (S.scanning) return;
   if (S.editDirty && !confirm('Replace your edits in the editor with the running pattern?')) return;
+  if (await takeFromRam()) return;      // v2, plus firmware: ask the TD-3 which slot plays
+
   const playing = cap.running;
   cap.reset();
   S.liveRaw = TD3.emptyPattern(16); S.liveRawPos = -1; S.liveInfo = null;
@@ -874,6 +876,7 @@ $('takeBtn').onclick = () => {
 S.writeGraceUntil = 0;
 function autoLoadCheck() {
   if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower) return;   // a song changes the pattern all the time
+  if (window.TD3CFG && TD3CFG.state.feats.ramRead && S.codec.calibrated) return;   // v2 plus: followed by RAM instead
   if (!S.liveInfo || !S.liveInfo.confirmed || Date.now() < S.writeGraceUntil) return;
   const m = S.ref && S.ref.length === S.liveRaw.length ? TD3.matchRotated(S.liveRaw, S.ref) : { score: 0 };
   if (m.score >= 0.75) return;
@@ -885,6 +888,44 @@ $('autoLoad').checked = load('td3.autoLoad') === true;
 // is sure (found at 100 % / fetched) and the choice is on; without a slot it only shows the choice.
 S.awPref = load('td3.autoWrite') !== false;
 $('autoLoad').onchange = () => { save('td3.autoLoad', $('autoLoad').checked); if ($('autoLoad').checked) autoLoadCheck(); };
+// v2, plus firmware: the TD-3 says which slot plays (RAM via 40), that slot is fetched (77) –
+// no capture, no slot search, step 1 is the slot's own. Needs a calibrated codec (from one
+// ordinary Take); without it, the ordinary Take runs.
+async function takeFromRam(quiet) {
+  if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) return false;
+  const rs = await TD3CFG.runningSlot();
+  if (!rs) return false;
+  try {
+    S.scanning = true;
+    const d = await fetchSlot(rs.g, rs.p);
+    cachePut(d);
+    S.lastDump = Array.from(d); S.lastDumpSlot = { g: rs.g, p: rs.p }; S.fetchedOk = true;
+    S.chain = null;
+    setTarget(d);
+    const dec = TD3.decodeDump(d, S.codec).pattern;
+    setEdit(dec, 'sysex'); setRef(dec);
+    if (S.awPref) $('autoWrite').checked = true;
+    updateTarget();
+    $('info').textContent = `running slot ${slotName(rs.g, rs.p)} (read from the TD-3)`;
+    $('sysState').textContent = `took ${slotName(rs.g, rs.p)} from the TD-3's RAM`;
+    S.runSlot = rs;
+    return true;
+  } catch (e) { if (!quiet) $('sysState').textContent = 'take from RAM: ' + e.message; return false; }
+  finally { S.scanning = false; }
+}
+// Auto with plus: follow the slot the TD-3 plays (RAM, about once a second) instead of comparing captures
+setInterval(async () => {
+  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower || S.ramPoll) return;
+  if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated) return;
+  S.ramPoll = true;
+  try {
+    const rs = await TD3CFG.runningSlot();
+    if (rs && !(S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p)) {
+      if (!S.editDirty || !S.target) await takeFromRam(true);
+      else $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
+    }
+  } finally { S.ramPoll = false; }
+}, 1000);
 async function doTake() {
   S.pendingTake = false;
   $('autoWrite').checked = false;          // back on only when the slot is found at 100 %
@@ -1088,6 +1129,7 @@ async function writeTarget(ask) {
     }
     const out = TD3.encodeDump(x.pat, x.sl.g, x.sl.p, S.codec, x.sl.extra, x.sl.backup);
     S.output.send(out);
+    if (window.TD3CFG) TD3CFG.log('→', out, 'editor: write pattern ' + slotName(x.sl.g, x.sl.p) + ' (78)');
     cachePut(out);
     if (S.chain) x.sl.sig = sigOf(x.pat);
     if (parts.length > 1) await new Promise(r => setTimeout(r, 40));   // one dump after the other
@@ -1095,6 +1137,13 @@ async function writeTarget(ask) {
   setRef(S.edit);
   S.writeGraceUntil = Date.now() + 6000;   // the TD-3 may need a loop or two before it plays it
   $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
+  // v2 plus: is the written slot the one that plays? Only then the TD-3 plays it at once.
+  if (!S.chain && window.TD3CFG && TD3CFG.state.feats.ramRead && Date.now() - (S.runCheckT || 0) > 1500) {
+    S.runCheckT = Date.now();
+    const rs = await TD3CFG.runningSlot();
+    if (rs && (rs.g !== t.g || rs.p !== t.p))
+      $('sysState').textContent = `${names} written – but the TD-3 plays ${slotName(rs.g, rs.p)}: not heard until that slot is chosen (↓ Take picks the playing one)`;
+  }
 }
 $('writeBtn').onclick = () => writeTarget(true);
 // Restore: the slot as it was when first fetched / taken in this session, back into the editor and the TD-3

@@ -223,6 +223,17 @@
     return lines.join('\n');
   }
 
+  // the running slot (NOTES.md, measured on the device): group 0x3F8 (u32, 0..3; a group chosen on
+  // the switch counts only after a pattern key, 0x3F8 is what plays), A/B 0xBF4 (u8), slot 0xBE8
+  // (u32, 0..7), loaded pattern 0x404 (u16 EEPROM address, >>6 = index, 0xFFFF = reload)
+  const RUN_READS = [{ addr: 0x03F8, n: 4 }, { addr: 0x0BE8, n: 4 }, { addr: 0x0BF4, n: 1 }, { addr: 0x0404, n: 2 }];
+  function decodeRunningSlot(mem) {
+    const u32 = a => (mem[a] | (mem[a + 1] << 8) | (mem[a + 2] << 16) | (mem[a + 3] << 24)) >>> 0;
+    if ([0x3F8, 0xBE8, 0xBF4, 0x404].some(a => mem[a] == null)) return null;
+    const g = u32(0x3F8), slot = u32(0xBE8), ab = mem[0xBF4] ? 1 : 0, loaded = mem[0x404] | (mem[0x405] << 8);
+    if (g > 3 || slot > 7) return null;
+    return { g, ab, slot, p: ab * 8 + slot, loaded: loaded === 0xFFFF ? null : loaded >> 6 };   // p as 77 / 78 number it
+  }
   const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
   // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
   // what the plus controls show: visible only when detected; locked only with a reason
@@ -240,7 +251,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -283,7 +294,10 @@
     const r = parse(d); if (!r) return false;
     const known = { 0x01: 'ack', 0x03: 'poly state', 0x09: 'version', 0x76: 'settings', 0x7E: 'poly settings', 0x41: 'RAM', 0x43: 'EEPROM' };
     if (!(r.cmd in known)) return false;          // pattern dumps (78) etc. stay with the editor
-    if (!waiter && r.cmd === 0x01) return false;  // an ack nobody here waits for (pattern write)
+    if (!waiter && r.cmd === 0x01) {              // an ack nobody here waits for (pattern write): log only
+      log('←', d, 'ack' + (r.data[0] === 0x00 ? ' ok' : ' ERROR ' + hx(r.data)), r.data[0] === 0x00 ? 'ok' : 'bad');
+      return false;
+    }
     const ok = r.cmd !== 0x01 || r.data[0] === 0x00;
     log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
     if (waiter && waiter.cmds.has(r.cmd)) { const w = waiter; waiter = null; clearTimeout(w.to); w.resolve(r); }
@@ -796,5 +810,11 @@
   // first time the tab is shown: read like SynthTribe does on connect (harmless queries only)
   function shown() { if (!st.read && io && io.out()) readAll(); }
 
-  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st });
+  // for the editor (plus only): which slot plays right now, read from RAM; null = not available
+  async function runningSlot() {
+    if (!st.feats.ramRead) return null;
+    const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
+    return m ? decodeRunningSlot(m) : null;
+  }
+  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st, runningSlot, log });
 })(typeof window !== 'undefined' ? window : this);

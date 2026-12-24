@@ -164,5 +164,16 @@ test('hidden rows really disappear (.row display:flex must not override [hidden]
   assert.ok(!/id="tcIw"/.test(js));
 });
 
+test('running slot from RAM (group 0x3F8, A/B 0xBF4, slot 0xBE8, loaded 0x404)', () => {
+  const reads = C.RUN_READS.map(q => C.hx(C.B.ramRead(q.addr, q.n)).slice(21, -3));
+  assert.deepStrictEqual(reads, ['40 78 07 04', '40 68 17 04', '40 74 17 01', '40 04 08 02']);
+  const mem = { 0x3F8: 2, 0x3F9: 0, 0x3FA: 0, 0x3FB: 0, 0xBE8: 4, 0xBE9: 0, 0xBEA: 0, 0xBEB: 0, 0xBF4: 1, 0x404: 0x00, 0x405: 0x0B };
+  // group III, B, slot 5 -> 77/78 numbering g 2, p 8 + 4 = 12; loaded 0x0B00 >> 6 = 44 = 2*16 + 8 + 4
+  assert.deepStrictEqual(C.decodeRunningSlot(mem), { g: 2, ab: 1, slot: 4, p: 12, loaded: 44 });
+  assert.strictEqual(C.decodeRunningSlot(Object.assign({}, mem, { 0x404: 0xFF, 0x405: 0xFF })).loaded, null);
+  assert.strictEqual(C.decodeRunningSlot(Object.assign({}, mem, { 0x3F8: 7 })), null);   // implausible
+  assert.strictEqual(C.decodeRunningSlot({}), null);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
