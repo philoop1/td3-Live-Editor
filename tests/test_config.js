@@ -186,5 +186,15 @@ test('fast follow: 0x0404 loaded pattern (2 bytes), 0xFFFF = reload', () => {
   assert.strictEqual(C.decodeLoaded([0x00, 0x20]), null);            // 0x2000 >> 6 = 128: not a pattern
 });
 
+test('editor: plus detection without the config tab, capture-based Auto off with plus', () => {
+  const fs = require('fs'), path = require('path');
+  const html = fs.readFileSync(path.join(__dirname, '../web/v2/index.html'), 'utf8');
+  const bind = html.slice(html.indexOf('function bindPorts()'), html.indexOf('// raw log of everything'));
+  assert.ok(/TD3CFG\.portsChanged\(\)/.test(bind), 'bindPorts starts the detection');
+  assert.ok(/ids !== S\.boundIds/.test(bind), 'only when the ports really changed');
+  const alc = html.slice(html.indexOf('function autoLoadCheck()'), html.indexOf("$('autoLoad').checked = load"));
+  assert.ok(/TD3CFG\.state\.feats\.ramRead && S\.codec\.calibrated\) return;/.test(alc), 'no capture-based take with plus');
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

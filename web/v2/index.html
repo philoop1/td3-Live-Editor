@@ -992,6 +992,10 @@ function bindPorts() {
   S.input = S.midi.inputs.get($('inSel').value) || null;
   S.output = S.midi.outputs.get($('outSel').value) || null;
   if (S.input) S.input.onmidimessage = onMidi;
+  // v2: detect the plus firmware right away – only when the ports really changed (Chrome also fires
+  // statechange when a port merely opens, which must not restart the detection)
+  const ids = (S.input ? S.input.id : '') + '|' + (S.output ? S.output.id : '');
+  if (ids !== S.boundIds) { S.boundIds = ids; if (window.TD3CFG && TD3CFG.portsChanged) TD3CFG.portsChanged(); }
 }
 // raw log of everything except clock (clock is counted), for the diagnosis file
 const rawLog = []; let clockCount = 0;

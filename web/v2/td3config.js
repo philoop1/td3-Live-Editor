@@ -817,6 +817,15 @@
   }
   // first time the tab is shown: read like SynthTribe does on connect (harmless queries only)
   function shown() { if (!st.read && io && io.out()) readAll(); }
+  // MIDI ports bound or changed (also replugged): forget the old state and detect again – the
+  // editor needs the plus detection without anyone opening this tab (fast follow, Take from RAM)
+  let portTimer = null;
+  function portsChanged() {
+    clearTimeout(portTimer);
+    st.read = false; st.feats = {}; st.ver = null;
+    if (document.getElementById('tcPatchList')) renderPatch();
+    portTimer = setTimeout(() => { if (io && io.out() && (!io.in || io.in())) readAll(); }, 400);
+  }
 
   // for the editor (plus only): which slot plays right now, read from RAM; null = not available
   // fast follow (editor, plus only): one 2-byte read of 0x0404, silent. Returns the loaded pattern
@@ -841,5 +850,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st, runningSlot, readLoaded, readNextSlot, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readNextSlot, log });
 })(typeof window !== 'undefined' ? window : this);
