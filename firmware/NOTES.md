@@ -172,9 +172,8 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
   bleibt der TD-3 im Update-Modus und man flasht das Original neu.
 - Startet die App nicht (sollte nicht passieren, der Handler läuft nur bei Befehl 40/42), muss der
   Update-Modus ohne App erreichbar sein. Eine Tastenkombination ist nicht dokumentiert (s. Abschnitt 6).
-- Phase 2 (Track zurückschreiben, Befehl 44) braucht mehr Platz: EEPROM-Seiten (64 B) beachten,
-  RAM-Kopie 0x20000D8C nachladen, nur bei gestopptem Sequencer. Passt nicht mehr in die 4 Rest-Bytes →
-  Platz im Stock-Code freimachen (Abschnitt 6).
+- Phase 2 (Track zurückschreiben, Befehl 44): über rv0s `track_set` 0x080094B4, ~25–30 B (Abschnitt 6).
+  Passt nicht mehr in die 4 Rest-Bytes → toten Block 0x080035FC nutzen.
 
 ## 6. Update-Modus, Notausgang, Platz
 
@@ -250,8 +249,25 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
   - Folge: Das EEPROM hat 32 KB, und rv0 benutzt 0x6000–0x63FF (16 B Zusatzdaten pro Pattern).
 - Lesebefehle zusammenlegen (`40 bank lo hi n` statt 40/42) und die RAM-Begrenzung weglassen:
   etwa 20–30 B weniger.
-- **Zusammen also ≈ 110 B statt 150–200 B.** Das reicht für den Overlay-Lader (~30–40 B) und einen
-  RAM-Schreibbefehl (~40–60 B). Ein Track-Schreibbefehl gehört dann ins Overlay.
+- **Zusammen also ≈ 110 B statt 150–200 B.** Das reicht für einen RAM-Schreibbefehl (~40–60 B) und
+  den Track-Schreibbefehl (~25–30 B, siehe unten). Das Overlay ist damit nur noch Reserve.
+
+### Track schreiben (Befehl 44): fertige rv0-Funktion nutzen
+
+- rv0 hat die Funktion schon: **`track_set(track, index, wert)` bei 0x080094B4**. Sie vergleicht mit der
+  RAM-Kopie `[0x20000D8C+index]`; nur wenn der Wert anders ist, schreibt sie RAM-Kopie **und** genau
+  dieses eine Byte ins EEPROM (`(0x10+track)<<8 + index`, über 0x0800DCA8). Das ist derselbe Weg wie
+  beim Track-Editieren am Gerät (Aufrufer 0x08005978, 0x080059BC, 0x0800E9A0).
+- Aktueller Track: `ldrb [0x20001A44+6]` (so übergeben ihn alle rv0-Aufrufer).
+- Index 0..249 = Takte (`Transpose<<4 | AB<<3 | Slot`), 0xFA = Länge−1 (rv0 begrenzt auf 1..250,
+  0x08003C84), 0xFB = weiteres rv0-Byte (0x0800E92C, Bedeutung offen; nicht anfassen).
+- Vorschlag: `44 i1 i0 v1 v0` (Index und Wert als Nibbles, weil Werte bis 0xCF > 0x7F sind) →
+  `track_set([0x20001A44+6], i, v)`. Teilt sich die Nibble-Dekodierung mit 40/42, ~25–30 B.
+- Nur der **aktuell gewählte** Track (die RAM-Kopie gehört zu ihm). Index > 0xFA ablehnen.
+- Wirkung sofort: Der Sequencer liest die RAM-Kopie, ein geänderter Takt gilt beim nächsten Erreichen.
+- Pro Byte ein EEPROM-Schreibzyklus (~5 ms) im SysEx-Handler. Der Editor schickt nur geänderte Takte
+  und wartet zwischen den Nachrichten (oder prüft per Befehl 42). 16 Takte ≈ 0,1–0,2 s.
+- Unverändert geschriebene Bytes kosten nichts (Vergleich zuerst) → kein EEPROM-Verschleiß.
 
 ### Option Phase 2: Code aus dem EEPROM nachladen (Overlay)
 
