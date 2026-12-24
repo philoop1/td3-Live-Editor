@@ -372,7 +372,7 @@ Format: `F0 00 20 32 00 01 0A <cmd> <daten> F7`.
 
 | Byte in 0x76 | RAM | Setzen | Bereich | EEPROM | SynthTribe-Name (abgeglichen mit Screenshot) | Wert im Mitschnitt |
 |---|---|---|---|---|---|---|
-| 0 | 0x200004BC | `0E xx v0 v1` (setzt 0 und 1) | 0–15 | 0x3082 | MIDI OUT Channel (0 = Kanal 1) | 00 → 1 |
+| 0 | 0x200004BC | `0E 01 v0 v1` (setzt 0 und 1) | 0–15 | 0x3082 | MIDI OUT Channel (0 = Kanal 1) | 00 → 1 |
 | 1 | 0x200004A8 | (mit 0E) | 0–16 | 0x3081 | MIDI IN Channel (16 = omni?) | 01 → 2 |
 | 2 | 0x200004C0 | `0F v` | 0–24 | 0x3083 | MIDI In Transpose −12…+12 | 0C → 0 |
 | 3 | 0x200004C1 | `11 v` | 0–12 | 0x3084 | Pitch Bend (Halbtöne) | 02 → 2 |
@@ -412,3 +412,8 @@ Dritter Mitschnitt (synthtribemulti.pcapng) bestätigt: SynthTribe sendet Setz-B
 `<cmd> <wert> 00`, z. B. `F0 00 20 32 00 01 0A 14 01 00 F7` (Multiple Trigger) und
 `0A 11 03 00` (Pitch Bend 3). Korrektur: Pitch Bend wird mit `11` gesetzt, nicht `10`
 (Tabelle beim Lesen um eins verrutscht; `10` ist unbelegt). Antwort jeweils `0A 01 00 F7`.
+
+Vierter Mitschnitt (MIDI-Kanäle): `F0 00 20 32 00 01 0A 0E 01 <OUT> <IN> F7`, Kanal
+0-basiert (00 = Kanal 1), das erste Byte ist immer 01, kein angehängtes 00. Beispiel
+`0E 01 00 02` → 0x76 liefert `00 02` (OUT 1, IN 3). SynthTribe liest nach jeder Änderung
+mit 0x75 zurück.
