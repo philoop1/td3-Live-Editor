@@ -82,6 +82,10 @@
       if (!Number.isInteger(v) || v < 0 || v > (i === 0xFA ? 0xF9 : 0xFF)) throw new Error('track value out of range');
       return msg(0x44, (i >> 4) & 15, i & 15, (v >> 4) & 15, v & 15);
     },
+    // 48 t on plus stage 2 = transpose at once, t 0..12 (> 12 counts as 0 in the firmware), no reply.
+    // Sets 0x200003CC (chosen) and 0x20000444 (effective). On stage 1 it is silently dropped
+    // (unknown byte), which the read-back of 0x0444 shows.
+    transpose: t => msg(0x48, clamp(t, 0, 12)),
     // 58 on "plus" = randomize the ACTIVE pattern (length and triplets stay), no reply.
     // On stock / n0nx0xed 58 overwrites all 64 patterns, so this refuses unless patched === true.
     randomize(patched) {
@@ -142,6 +146,8 @@
     { key: 'trackWrite', name: 'Track write (44)', needs: ['ramRead', 'eepromRead'] },
     { key: 'randomize', name: 'Randomize current pattern (58)', needs: ['ramRead', 'eepromRead'] },
     { key: 'ramInspect', name: 'RAM inspector (40, read only)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'transpose', name: 'Transpose at once (48, stage 2)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'instantWrite', name: 'Editor writes at once (78 plays at once, stage 2)', needs: ['ramRead', 'eepromRead'] },
     { key: 'ramWrite', name: 'RAM write', needs: null,
       todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
     { key: 'progChange', name: 'Program change receive on/off', needs: null,
@@ -217,11 +223,15 @@
     return lines.join('\n');
   }
 
+  const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
+  // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
+  const transposeOk = (t, readBack) => readBack != null && readBack === clamp(t, 0, 12);
+
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -286,8 +296,9 @@
         probed[key] = probeMatches(key, a);
       }
     }
-    st.probed = mayProbe(st.ver); st.feats = patchFeatures(probed);
+    st.probed = mayProbe(st.ver); st.feats = patchFeatures(probed); st.no48 = false;
     renderPatch();
+    if (st.feats.transpose) await trLoad();
   }
   async function readGlobals() {
     const r = await xfer(B.readGlobals(), 'read settings', [0x76]);
@@ -486,6 +497,32 @@
     await xfer(B.randomize(st.feats.randomize === true), 'randomize current pattern (58, plus firmware)');
   }
 
+  // ---- transpose (48) and instant write (stage 2) ----
+  async function readByte(addr, label) {
+    const m = await readBlocks(0x40, [{ addr, n: 1 }], label);
+    return m ? m[addr] : null;
+  }
+  async function trLoad() {
+    const v = await readByte(TRANSPOSE_SEL_ADDR, 'RAM chosen transpose');
+    if (v != null && v <= 12) { $('tcTr').value = v; $('tcTrVal').textContent = v ? '+' + v : '0'; }
+  }
+  async function trSet(t) {
+    if (!st.feats.transpose || st.no48) return;
+    await xfer(B.transpose(t), `transpose ${t} (48)`);
+    const back = await readByte(TRANSPOSE_EFF_ADDR, 'RAM effective transpose');
+    if (transposeOk(t, back)) { $('tcTrState').textContent = `effective transpose ${back}`; return; }
+    st.no48 = true;
+    $('tcTrState').textContent = '48 not supported by this build (stage 1)' + (back == null ? ' – no reply' : ` – 0x20000444 = ${back}`);
+    renderPatch();
+  }
+  function iwSet(on) {
+    const ok = !!st.feats.instantWrite;
+    const v = ok && on;
+    if (io && io.setInstantWrite) io.setInstantWrite(v);
+    $('tcIw').checked = v; $('tcIw').disabled = !ok;
+    try { localStorage.setItem('td3.instantWrite', JSON.stringify(!!on)); } catch (e) {}
+  }
+
   // ---- RAM inspector (40 only, nothing is written) ----
   // base = the last Snapshot: a Snapshot marks what changed since the one before; Live marks what
   // differs from the last Snapshot (stays coloured while it differs)
@@ -556,6 +593,11 @@
     $('tcPlus').hidden = !(st.feats.trackWrite || st.feats.randomize);
     $('tcTrkLoad').disabled = !st.feats.trackWrite; $('tcRnd').disabled = !st.feats.randomize;
     if (!st.feats.trackWrite) { st.trk = null; }
+    $('tcTrBox').hidden = !st.feats.transpose;
+    $('tcIwRow').hidden = !st.feats.instantWrite;
+    $('tcTr').disabled = !st.feats.transpose || !!st.no48;
+    { let pref = false; try { pref = JSON.parse(localStorage.getItem('td3.instantWrite')) === true; } catch (e) {}
+      const ok = !!st.feats.instantWrite; if (io && io.setInstantWrite) io.setInstantWrite(ok && pref); $('tcIw').checked = ok && pref; $('tcIw').disabled = !ok; }
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     trkRender();
   }
@@ -660,6 +702,13 @@
           <span class="muted">Only changed bars are sent (44, ~25 ms apart), then read back with 42. Writes always go to the track selected on the TD-3.</span></div>
         <div id="tcTrkBars"></div>
       </div>
+      <div id="tcTrBox" hidden class="row" style="margin-top:10px">
+        <label title="48 t: transpose at once (0–12); read back from 0x20000444">Transpose <input id="tcTr" type="range" min="0" max="12" step="1" value="0" style="width:180px"></label>
+        <b id="tcTrVal">0</b> <span id="tcTrState" class="muted"></span>
+      </div>
+      <div id="tcIwRow" hidden class="row" style="margin-top:8px">
+        <label title="The editor sends every change at once (78) instead of 300 ms later; at most one write per 60 ms. The plus firmware stage 2 plays it at once, also while running."><input id="tcIw" type="checkbox" disabled> Editor: write changes at once (plus)</label>
+      </div>
       <div id="tcInsp" hidden style="margin-top:12px">
         <h2>RAM inspector</h2>
         <div class="row"><button id="tcInspSnap" title="Reads the areas once (40, max. 32 bytes per request)">Snapshot</button>
@@ -721,6 +770,9 @@
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
+    $('tcTr').oninput = e => { const v = Number(e.target.value); $('tcTrVal').textContent = v ? '+' + v : '0'; };
+    $('tcTr').onchange = e => trSet(Number(e.target.value));
+    $('tcIw').onchange = e => iwSet(e.target.checked);
     $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
     $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
     $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };

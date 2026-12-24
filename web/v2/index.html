@@ -1137,11 +1137,17 @@ async function setLength(len, trip) {
 }
 $('backupSw').checked = load('td3.backup') !== false;
 $('backupSw').onchange = () => save('td3.backup', $('backupSw').checked);
-let autoTimer = null;
+let autoTimer = null, lastAutoWrite = 0;
+// v2: S.instantWrite (TD-3 Config tab, only with the plus firmware, which plays a written pattern at
+// once): no 300 ms wait – the first change goes out at once, then at most one write per 60 ms
+// (the last change always follows), so a drag does not flood the EEPROM.
+S.instantWrite = false;
 function scheduleAutoWrite() {
   if (!$('autoWrite').checked || !S.target || !S.codec.calibrated || S.scanning || !S.aligned) return;
   clearTimeout(autoTimer);
-  autoTimer = setTimeout(() => writeTarget(false), 300);
+  if (!S.instantWrite) { autoTimer = setTimeout(() => writeTarget(false), 300); return; }
+  const wait = Math.max(0, lastAutoWrite + 60 - Date.now());
+  autoTimer = setTimeout(() => { lastAutoWrite = Date.now(); writeTarget(false); }, wait);
 }
 $('autoWrite').onchange = () => {
   if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + targetName() + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
@@ -1337,7 +1343,7 @@ $('tabEditor').onclick = () => showView('editor');
 $('tabOver').onclick = () => showView('over');
 $('tabConfig').onclick = () => showView('config');
 $('tabTd3').onclick = () => showView('td3');
-TD3CFG.init({ out: () => S.output });
+TD3CFG.init({ out: () => S.output, setInstantWrite: on => { S.instantWrite = !!on; } });
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);

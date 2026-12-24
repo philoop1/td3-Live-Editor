@@ -67,11 +67,11 @@ test('replies', () => {
   assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
   assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
   assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
-  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramInspect: false, ramWrite: false, progChange: false });
+  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramInspect: false, transpose: false, instantWrite: false, ramWrite: false, progChange: false });
   const p = C.patchFeatures({ ramRead: true, eepromRead: true, ramWrite: true, progChange: true });
-  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && p.ramInspect && !p.ramWrite && !p.progChange);
+  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && p.ramInspect && p.transpose && p.instantWrite && !p.ramWrite && !p.progChange);
   const half = C.patchFeatures({ ramRead: true, eepromRead: false });   // one probe only: no writing
-  assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize && !half.ramInspect);
+  assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize && !half.ramInspect && !half.transpose && !half.instantWrite);
   assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
   assert.deepStrictEqual(C.decodeNibbles([0x74, 0x07, 2, 0x0A, 0x05, 0x0F, 0x00]), { addr: 0x03F4, n: 2, bytes: [0xA5, 0xF0] });
 });
@@ -132,6 +132,18 @@ test('reads longer than 32 bytes are split (running pattern 0x0420 × 0x28)', ()
   assert.ok(parts.some(q => q.addr <= 0x0444 && q.addr + q.n >= 0x0448), 'effective transpose 0x20000444 is read');
   assert.deepStrictEqual(parts.map(q => C.hx(C.B.ramRead(q.addr, q.n)).slice(21, -3)),
     ['40 74 07 0C', '40 64 17 14', '40 04 08 02', '40 20 08 20', '40 40 08 08', '40 4C 07 04']);
+});
+
+test('transpose 48 t and its read-back', () => {
+  eq(C.B.transpose(0), '48 00');
+  eq(C.B.transpose(7), '48 07');
+  eq(C.B.transpose(12), '48 0C');
+  eq(C.B.transpose(13), '48 0C');                                  // clamped, never > 12
+  eq(C.B.ramRead(C.TRANSPOSE_EFF_ADDR, 1), '40 44 08 01');          // 0x20000444
+  eq(C.B.ramRead(C.TRANSPOSE_SEL_ADDR, 1), '40 4C 07 01');          // 0x200003CC
+  assert.ok(C.transposeOk(5, 5));
+  assert.ok(!C.transposeOk(5, 0));                                 // stage 1 ignores 48
+  assert.ok(!C.transposeOk(5, null));                              // no reply
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
