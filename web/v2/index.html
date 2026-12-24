@@ -21,7 +21,7 @@
   select, input, button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
   button { cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--note); }
-  button:disabled { color: var(--dim); opacity: 1; border-style: dashed; cursor: default; }   /* readable; dashed = not available now */
+  button:disabled { color: var(--text); opacity: 1; border-style: dashed; cursor: default; }   /* readable; dashed = not available now */
   button.on { background: #1d4450; border-color: var(--note); }
   .tabs button { padding: 6px 14px; }
   .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); font-size: 12px; }
@@ -223,7 +223,7 @@
       <span id="sysState" class="muted"></span>
     </div>
     <div class="row" style="margin-top:6px">
-      <span id="targetInfo" class="muted"></span>
+      <span id="targetInfo" class="muted" hidden></span>
     </div>
 
     <div class="row" style="margin-top:14px">
