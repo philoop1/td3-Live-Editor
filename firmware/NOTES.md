@@ -476,3 +476,13 @@ Kalibrierwerte und Notentabelle:
 - Nach Start gibt die TD-3 Punkt 0 (1 V) aus, erst ein Klick schaltet auf den gewählten Punkt.
 - Am Gerät bestätigt (Nutzer, 1.3.7): alle 5 Punkte über SynthTribe eingestellt und gespeichert,
   Stimmung danach korrekt. „Bewegt sich nicht“ lag an den kleinen Schritten (≈ 11 mV Coarse).
+
+### Flash-Versuch über rv0s Flasher (flash.pcapng, misslungen, Gerät unbeschädigt)
+
+- Normalbetrieb: USB VID 0x1397 PID 0x1226. Update-Modus: PID 0x1227 (neues USB-Gerät).
+- Ablauf im Mitschnitt: Modus `02` → `03 00`, 64× Pattern lesen (`77 g p` → `78 …`, Backup),
+  Version `08 00` → 1.3.7, dann `03 30` → Ack, TD-3 startet nach ~0,7 s als PID 0x1227 neu.
+- Danach ging KEIN einziges Byte an das Update-Gerät (84 s lang). Der Browser hat das neue
+  MIDI-Gerät nicht gefunden (Web-MIDI unter Windows sieht neu angesteckte Geräte oft erst nach
+  Neuladen der Seite / Browser-Neustart). Nach Aus/Ein startete die TD-3 einmal erneut im
+  Update-Modus, beim nächsten Mal normal mit 1.3.7, Patterns erhalten.
