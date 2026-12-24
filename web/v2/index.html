@@ -848,12 +848,57 @@ function ramPos() {
   if (!R.running) return -1;
   const total = S.chain && S.chain.ram ? S.chain.slots.reduce((a, x) => a + x.len, 0) : S.edit.length;
   if (!(total > 0) || R.abs == null) return null;
-  const clock = S.stepT && performance.now() - S.stepT < 500;
-  if (!clock || R.phase == null) return R.abs % total;
-  return (((S.stepCount || 0) + R.phase) % total + total) % total;
+  const now = performance.now(), clock = S.lastClockT != null && now - S.lastClockT < 300 && S.stepT && now - S.stepT < 500;
+  if (clock && R.phase != null) return (((S.stepCount || 0) + R.phase) % total + total) % total;
+  return noClockPos(total, now);
+}
+// Without MIDI clock (trigger): the tempo is estimated from the reads (steps over time, least
+// squares over the last reads) and the locator moves on by time between them; it never goes back
+// one step (it waits instead) and jumps only when the reads clearly say so.
+function noClockPos(total, now) {
+  const T = S.ramTrack;
+  if (!T || T.total !== total || !T.hist.length) return S.ramPos ? S.ramPos.abs % total : null;
+  const last = T.hist[T.hist.length - 1];
+  let u = last.u;
+  if (T.msps) u += Math.min((now - last.t) / T.msps, 2);   // at most two steps ahead of the last read
+  const want = Math.floor(u + 1e-6);
+  if (T.shown == null) T.shown = want;
+  else if (want > T.shown) T.shown = want;                // forward (also a jump forward)
+  else if (want < T.shown - 1) T.shown = want;            // clearly elsewhere (restart): follow
+  // one behind: hold
+  return ((T.shown % total) + total) % total;
+}
+function ramTrackRead(abs, total, now) {
+  let T = S.ramTrack;
+  if (!T || T.total !== total) T = S.ramTrack = { total, hist: [], msps: null, shown: null, pending: null };
+  const last = T.hist[T.hist.length - 1];
+  const predAt = (p) => p.u + (T.msps ? (now - p.t) / T.msps : 0);
+  const near = (x) => abs + total * Math.round((x - abs) / total);   // the unwrapped value next to x
+  if (last) {
+    const pred = predAt(last), u = near(pred);
+    if (Math.abs(u - pred) >= 2.5) {
+      // far from where it should be: at a pattern boundary slot and step may come from either side
+      // (two requests) – taken only when the next read agrees (restart, a jump on the TD-3)
+      const P = T.pending, pu = P ? near(predAt(P)) : null;
+      if (P && Math.abs(pu - predAt(P)) < 2.5) { T.hist = [{ t: now, u: pu }]; T.shown = null; T.pending = null; }
+      else T.pending = { t: now, u: abs };
+      return;
+    }
+    T.pending = null;
+    if (u === last.u) return;   // same step again
+    T.hist.push({ t: now, u });
+  } else T.hist.push({ t: now, u: abs });
+  if (T.hist.length > 10) T.hist.shift();
+  const h = T.hist;
+  if (h.length >= 4) {
+    let n = h.length, St = 0, Su = 0, Stt = 0, Stu = 0;
+    for (const p of h) { const t = p.t - h[0].t; St += t; Su += p.u; Stt += t * t; Stu += t * p.u; }
+    const den = n * Stt - St * St, k = den ? (n * Stu - St * Su) / den : 0;   // steps per ms
+    if (k > 1 / 1000 && k < 1 / 25) T.msps = 1 / k;
+  }
 }
 // called at every read: where the TD-3 is (abs, 0..total-1) → phase against the clock step count
-function ramPosRead(idx, step, running) {
+function ramPosRead(idx, step, running, readT) {
   let off = 0, total = S.edit.length;
   if (S.chain && S.chain.ram) {
     const sl = S.chain.slots.find(x => x.g * 16 + x.p === idx);
@@ -880,6 +925,7 @@ function ramPosRead(idx, step, running) {
     else { R.jump = null; R.disagree = 0; }
   }
   S.ramPos = R;
+  ramTrackRead(abs, total, readT || R.at);
 }
 function autoAlign() {
   if (!S.ref || !S.liveInfo || !S.liveInfo.confirmed || S.ref.length !== S.liveRaw.length) return;
@@ -971,7 +1017,7 @@ async function ramFollow() {
         S.ramChain = Object.assign({}, pl.chain, { next: keepNext });
       }
       if (i !== S.lastLoaded) { S.lastLoaded = i; S.switchT = now; }
-      if (pl.pos) { ramPosRead(i, pl.pos.step, pl.pos.running); applyRotPos(); draw(); }
+      if (pl.pos) { ramPosRead(i, pl.pos.step, pl.pos.running, pl.pos.t); applyRotPos(); draw(); }
       // what the editor should show: the whole chain the playing pattern belongs to, else that pattern
       const c = pl.chain, g = i >> 4;
       let want = c && c.first !== c.last ? TD3CFG.chainIdx(g, c) : [i];
@@ -1026,6 +1072,10 @@ function showNext() {
   el.textContent += ' · next: ' + (n.first === n.last ? nm(n.first) : `${nm(n.first)} … ${nm(n.last)}`);
 }
 setTimeout(ramFollow, 1000);
+setInterval(() => {   // without clock nothing else moves the locator between reads
+  if (!S.ramPos || S.lastClockT != null && performance.now() - S.lastClockT < 300) return;
+  const before = S.livePos; applyRotPos(); if (S.livePos !== before) draw();
+}, 15);
 async function doTake() {
   S.pendingTake = false;
   $('autoWrite').checked = false;          // back on only when the slot is found at 100 %

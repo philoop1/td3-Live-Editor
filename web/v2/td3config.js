@@ -944,13 +944,18 @@
     if (!st.feats.ramRead) return null;
     const mem = {};
     const reqs = [{ addr: 0x03F8, n: 16 }, { addr: 0x0BE4, n: 32 }, { addr: 0x0420, n: 12 }].concat(full ? [{ addr: 0x0C04, n: 8 }] : []);
+    let stepT = null;
     for (const q of reqs) {
+      const t0 = performance.now();
       const r = await xfer(B.ramRead(q.addr, q.n), 'RAM playing', [0x41], 300, true, true);
+      if (q.addr === 0x0420) stepT = (t0 + performance.now()) / 2;   // when the step was read: about halfway
       const d = r && decodeNibbles(r.data);
       if (!d || d.addr !== q.addr) return null;
       d.bytes.forEach((v, k) => { mem[q.addr + k] = v; });
     }
-    return decodePlaying(mem);
+    const pl = decodePlaying(mem);
+    if (pl && pl.pos) pl.pos.t = stepT;
+    return pl;
   }
   // song position (silent, one request)
   async function readSongPos() {
