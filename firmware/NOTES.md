@@ -435,3 +435,15 @@ Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
 - 0x7E-Antwort `00 <total> <mode> <wert> <prio>`: <wert> ist die interne Größe aus
   Offset 0x10 (Poly → 01, Unisono → 02, Mono → gesendete Nummer), nicht nur die Mono-Nummer.
 - Beim Unisono-Enable sendete SynthTribe `7A 01` (Total Device 1), bei Poly `7A 02`.
+
+### CV-Kalibrierung (SynthTribe-Mitschnitt, Gerät auf 1.3.7)
+
+| Befehl | Bedeutung |
+|---|---|
+| `03 10` | Kalibriermodus an (Handler 0x0800AB54: Sequencer stoppen, 5 Kalibrierwerte aus RAM 0x20000CE0 nach 0x20001478+0x10 kopieren, PWM-Wert nach TIMER1 CH0CV 0x40000034) |
+| `0D c v a0 a1 a2 d` | Schritt (Handler 0x0800AB20, nur im Kalibriermodus): c = Kanal (00 = VCO, 01 = zweiter Kanal „LFO“, 40 beim Umschalten gesehen), v = Spannungspunkt 0–4 (1 V … 5 V; >4 → alles 0), a = Schrittweite 21 Bit in 7-Bit-Gruppen (Coarse 0x23 = 35, Fine 0x01), d = 01 Decrement, 02 Increment, 00 nur auswählen |
+| `03 00` | Kalibriermodus aus (Exit) |
+
+`0D` wird nicht bestätigt. Save und Default nicht mitgeschnitten (absichtlich).
+Der Kalibrier-Code (03 10, 0D) ist in n0nx0xed unverändert; rv0s Änderungen betreffen
+`50` Unterbefehl 06 (Werkstest) und `58` (bei Behringer: Chip-ID auslesen), nicht die Kalibrierung.
