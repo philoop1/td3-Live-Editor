@@ -474,3 +474,5 @@ Kalibrierwerte und Notentabelle:
 - Richtung 01 erhöht den PWM-Wert (= höhere Spannung), 02 senkt ihn. SynthTribe „Increment“
   schickte 02 → senkt vermutlich die Spannung (am Gerät zu prüfen).
 - Nach Start gibt die TD-3 Punkt 0 (1 V) aus, erst ein Klick schaltet auf den gewählten Punkt.
+- Am Gerät bestätigt (Nutzer, 1.3.7): alle 5 Punkte über SynthTribe eingestellt und gespeichert,
+  Stimmung danach korrekt. „Bewegt sich nicht“ lag an den kleinen Schritten (≈ 11 mV Coarse).
