@@ -566,3 +566,24 @@ danach Patterns per Restore. Zurück: dieselbe Seite mit rv0s 30.3.0 (eingebaut)
   Reglern für Wahrscheinlichkeit von Slide, Accent, Tonumfang usw. (braucht keine Firmware).
 - Stufe 2 Vorbereitung: RAM-Inspektor in web/v2 (40-Lesen von 0x200003C8–0x2000044F, 0x20000BE4–BFF,
   0x20001A44–AA3) → Nutzer macht Snapshots beim Pattern-/Gruppen-/A/B-Wechsel (gestoppt und laufend).
+
+### RAM-Messung am Gerät (plus, 24.12.2026, Dumps in firmware/ramdumps/01–07)
+
+| Bedeutung | Behringer-Variable | rv0-Kopien (0x20001A44 + …) |
+|---|---|---|
+| Gruppe am Schalter (nur vorgewählt) | 0x20000400 | – |
+| aktive Gruppe (beim Laden gesetzt) | 0x200003F8 | +0x18, +0x56 |
+| A/B | 0x20000BF4 | +0x0A, +0x0D |
+| Slot | 0x20000BE8, BEC, BF0, BFC | +0x07, +0x19, +0x4D, +0x5B, +0x5C |
+| geladenes Pattern (idx·64) | 0x20000404 (u16) | – |
+| gewählter Transpose | 0x200003CC | +0x0F, +0x54 |
+| wirksamer Transpose (beim Spielen) | 0x20000444 | – |
+| läuft | 0x20000428 | – |
+| Schritt | 0x20000420 | +0x1B (Schritt?), +0x11 |
+| Schalterstellung (roh) | 0x200003FC, 0x200003E0, 0x200003EE | – |
+| LED-Muster? | – | 0x20001A7C, 0x20001A80 |
+
+n0n: Gruppenschalter wählt nur vor, geladen wird erst mit der Pattern-Taste (neu in n0n).
+Transpose bleibt nach dem Loslassen gesetzt (0x3CC = 3 in Dump 06 und 07).
+Folgerung für Stufe 2: Kein rohes RAM-Schreiben, sondern Pattern-Wahl über dieselbe Funktion wie
+die Pattern-Taste (setzt alle Kopien selbst) und Transpose über die Funktion der Transpose-Taste.
