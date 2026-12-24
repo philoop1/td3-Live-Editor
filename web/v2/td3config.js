@@ -325,9 +325,12 @@
       (s ? ` · devices ${s.total} · ${s.modeName} · value ${s.value} · priority ${['Low', 'High', 'Last'][s.prio] || s.prio}` : '');
     $('tcPolyState').className = 'pill' + (a && a.data[0] === 0x20 ? ' good' : '');
   }
-  async function readAll() {
-    await readVersion(); await readGlobals(); await readPoly();
+  let reading = null;     // one read at a time: tab opening and the button must not interleave
+  function readAll() {
+    if (reading) return reading;
     st.read = true;
+    reading = (async () => { try { await readVersion(); await readGlobals(); await readPoly(); } finally { reading = null; } })();
+    return reading;
   }
   async function setSetting(s, v) {
     const bytes = s.key === 'out' || s.key === 'in'
