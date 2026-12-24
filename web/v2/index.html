@@ -891,9 +891,9 @@ $('autoLoad').onchange = () => { save('td3.autoLoad', $('autoLoad').checked); if
 // v2, plus firmware: the TD-3 says which slot plays (RAM via 40), that slot is fetched (77) –
 // no capture, no slot search, step 1 is the slot's own. Needs a calibrated codec (from one
 // ordinary Take); without it, the ordinary Take runs.
-async function takeFromRam(quiet) {
+async function takeFromRam(quiet, known) {
   if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) return false;
-  const rs = await TD3CFG.runningSlot();
+  const rs = known || await TD3CFG.runningSlot();
   if (!rs) return false;
   try {
     S.scanning = true;
@@ -913,19 +913,41 @@ async function takeFromRam(quiet) {
   } catch (e) { if (!quiet) $('sysState').textContent = 'take from RAM: ' + e.message; return false; }
   finally { S.scanning = false; }
 }
-// Auto with plus: follow the slot the TD-3 plays (RAM, about once a second) instead of comparing captures
-setInterval(async () => {
-  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower || S.ramPoll) return;
-  if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated) return;
-  S.ramPoll = true;
+// Auto with plus: follow the pattern the TD-3 has loaded. The TD-3 does not report a change by
+// itself, so 0x0404 (2 bytes) is read about every 120 ms – one request at a time, the next only
+// after the last one finished, silent in the log. Every 4th round also 0x0BEC (next slot) for the
+// "next" hint. A pending auto-write is sent first, so no edit is lost on a switch.
+S.nextSlot = null;
+async function ramFollow() {
+  let wait = 120;
   try {
-    const rs = await TD3CFG.runningSlot();
-    if (rs && !(S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p)) {
-      if (!S.editDirty || !S.target) await takeFromRam(true);
-      else $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
+    if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower) { wait = 250; return; }
+    if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) { wait = 500; return; }
+    const i = await TD3CFG.readLoaded();
+    if (typeof i === 'number') {
+      const rs = TD3CFG.loadedToSlot(i);
+      const same = S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p;
+      if (!same) {
+        if (S.editDirty && S.target && !$('autoWrite').checked) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
+        else {
+          if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; await writeTarget(false); }   // flush the last edit
+          await takeFromRam(true, rs);
+        }
+      }
     }
-  } finally { S.ramPoll = false; }
-}, 1000);
+    if ((S.followN = (S.followN || 0) + 1) % 4 === 0) {
+      const n = await TD3CFG.readNextSlot();
+      if (n !== S.nextSlot) { S.nextSlot = n; showNext(); }
+    }
+  } finally { setTimeout(ramFollow, wait); }
+}
+function showNext() {
+  const t = S.target, n = S.nextSlot;
+  const el = $('info');
+  if (!t || S.chain || n == null || n === (t.p & 7) || !cap.running) { el.title = ''; el.textContent = el.textContent.replace(/ · next: .*$/, ''); return; }
+  el.textContent = el.textContent.replace(/ · next: .*$/, '') + ` · next: ${slotName(t.g, (t.p & 8) + n)}`;
+}
+setTimeout(ramFollow, 1000);
 async function doTake() {
   S.pendingTake = false;
   $('autoWrite').checked = false;          // back on only when the slot is found at 100 %
@@ -1196,9 +1218,9 @@ S.instantWrite = false;
 function scheduleAutoWrite() {
   if (!$('autoWrite').checked || !S.target || !S.codec.calibrated || S.scanning || !S.aligned) return;
   clearTimeout(autoTimer);
-  if (!S.instantWrite) { autoTimer = setTimeout(() => writeTarget(false), 300); return; }
+  if (!S.instantWrite) { autoTimer = setTimeout(() => { autoTimer = null; writeTarget(false); }, 300); return; }
   const wait = Math.max(0, lastAutoWrite + 60 - Date.now());
-  autoTimer = setTimeout(() => { lastAutoWrite = Date.now(); writeTarget(false); }, wait);
+  autoTimer = setTimeout(() => { autoTimer = null; lastAutoWrite = Date.now(); writeTarget(false); }, wait);
 }
 $('autoWrite').onchange = () => {
   if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + targetName() + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;

@@ -175,5 +175,16 @@ test('running slot from RAM (group 0x3F8, A/B 0xBF4, slot 0xBE8, loaded 0x404)',
   assert.strictEqual(C.decodeRunningSlot({}), null);
 });
 
+test('fast follow: 0x0404 loaded pattern (2 bytes), 0xFFFF = reload', () => {
+  eq(C.B.ramRead(0x0404, 2), '40 04 08 02');
+  eq(C.B.ramRead(0x0BEC, 4), '40 6C 17 04');
+  assert.strictEqual(C.decodeLoaded([0x00, 0x0B]), 44);             // 0x0B00 >> 6
+  assert.deepStrictEqual(C.loadedToSlot(44), { g: 2, p: 12 });       // III / 5 / B
+  assert.deepStrictEqual(C.loadedToSlot(0), { g: 0, p: 0 });
+  assert.deepStrictEqual(C.loadedToSlot(63), { g: 3, p: 15 });
+  assert.strictEqual(C.decodeLoaded([0xFF, 0xFF]), 'reload');
+  assert.strictEqual(C.decodeLoaded([0x00, 0x20]), null);            // 0x2000 >> 6 = 128: not a pattern
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

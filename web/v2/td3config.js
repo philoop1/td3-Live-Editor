@@ -234,6 +234,13 @@
     if (g > 3 || slot > 7) return null;
     return { g, ab, slot, p: ab * 8 + slot, loaded: loaded === 0xFFFF ? null : loaded >> 6 };   // p as 77 / 78 number it
   }
+  // 0x0404 (u16 LE): EEPROM address of the loaded pattern; >>6 = index 0..63, 0xFFFF = being reloaded
+  function decodeLoaded(bytes) {
+    const v = bytes[0] | (bytes[1] << 8);
+    if (v === 0xFFFF) return 'reload';
+    const i = v >> 6; return i <= 63 ? i : null;
+  }
+  const loadedToSlot = i => ({ g: i >> 4, p: i & 15 });   // 77 / 78 numbering (p = AB*8 + slot)
   const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
   // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
   // what the plus controls show: visible only when detected; locked only with a reason
@@ -251,7 +258,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -277,13 +284,14 @@
     box.scrollTop = box.scrollHeight;
   }
   // one message out; expect = reply command bytes to wait for (or null = no reply expected)
-  function xfer(bytes, note, expect, timeout = 800, quiet = false) {
+  // silent: nothing in the log (the fast polls of the editor would flood it)
+  function xfer(bytes, note, expect, timeout = 800, quiet = false, silent = false) {
     const run = () => new Promise(resolve => {
       const out = io && io.out();
-      if (!out) { log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
-      if (expect) waiter = { cmds: new Set(expect), resolve, to: setTimeout(() => { waiter = null; log('…', null, note + ': no reply', quiet ? '' : 'bad'); resolve(null); }, timeout) };
+      if (!out) { if (!silent) log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
+      if (expect) waiter = { cmds: new Set(expect), resolve, silent, to: setTimeout(() => { waiter = null; if (!silent) log('…', null, note + ': no reply', quiet ? '' : 'bad'); resolve(null); }, timeout) };
       try { out.send(bytes); } catch (e) { if (waiter) { clearTimeout(waiter.to); waiter = null; } log('→', bytes, note + ' – send failed: ' + e.message, 'bad'); return resolve(null); }
-      log('→', bytes, note);
+      if (!silent) log('→', bytes, note);
       if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
     });
     const p = chain.then(run, run);
@@ -299,7 +307,7 @@
       return false;
     }
     const ok = r.cmd !== 0x01 || r.data[0] === 0x00;
-    log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
+    if (!(waiter && waiter.silent && waiter.cmds.has(r.cmd))) log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
     if (waiter && waiter.cmds.has(r.cmd)) { const w = waiter; waiter = null; clearTimeout(w.to); w.resolve(r); }
     return true;
   }
@@ -811,10 +819,27 @@
   function shown() { if (!st.read && io && io.out()) readAll(); }
 
   // for the editor (plus only): which slot plays right now, read from RAM; null = not available
+  // fast follow (editor, plus only): one 2-byte read of 0x0404, silent. Returns the loaded pattern
+  // index 0..63 (= group*16 + AB*8 + slot), 'reload' for 0xFFFF, or null (no reply / not plus).
+  async function readLoaded() {
+    if (!st.feats.ramRead) return null;
+    const r = await xfer(B.ramRead(0x0404, 2), 'RAM loaded pattern', [0x41], 300, true, true);
+    const d = r && decodeNibbles(r.data);
+    return d && d.addr === 0x0404 && d.bytes.length === 2 ? decodeLoaded(d.bytes) : null;
+  }
+  // the slot chosen next while running (0x0BEC, u32 0..7), silent
+  async function readNextSlot() {
+    if (!st.feats.ramRead) return null;
+    const r = await xfer(B.ramRead(0x0BEC, 4), 'RAM next slot', [0x41], 300, true, true);
+    const d = r && decodeNibbles(r.data);
+    if (!d || d.addr !== 0x0BEC || d.bytes.length !== 4) return null;
+    const v = (d.bytes[0] | (d.bytes[1] << 8) | (d.bytes[2] << 16) | (d.bytes[3] << 24)) >>> 0;
+    return v <= 7 ? v : null;
+  }
   async function runningSlot() {
     if (!st.feats.ramRead) return null;
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st, runningSlot, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st, runningSlot, readLoaded, readNextSlot, log });
 })(typeof window !== 'undefined' ? window : this);
