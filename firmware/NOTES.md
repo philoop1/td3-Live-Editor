@@ -307,3 +307,30 @@ Jeder von OpenOCD unterstützte SWD-Adapter geht, ein Raspberry Pi ist nicht nö
 
 In rv0s `td3.cfg` nur die Adapter-Zeile tauschen. STM32CubeProgrammer verweigert GD32-Chips in der Regel,
 daher OpenOCD benutzen. Nur 3,3-V-Signale; den TD-3 über das eigene Netzteil versorgen.
+
+### Program Change empfangen (Idee, nicht gebaut)
+
+- **Stand n0n:** Program Change wird empfangen, aber verworfen. Der MIDI-Ereignis-Handler 0x080061F0
+  verzweigt über eine tbb-Tabelle bei 0x080062A0 nach USB-MIDI-CIN−4:
+  | CIN | Ziel |
+  |---|---|
+  | 8 Note Off | 0x080062B4 |
+  | 9 Note On | 0x0800630C |
+  | B CC | 0x08006380 |
+  | E Pitch Bend | 0x080063DC |
+  | A, **C (Program Change)**, D | 0x080062AE = Rücksprung, nichts passiert |
+  Kanal-Filter davor: `[0x200012FC+0xC]` (Config-RAM, MIDI-Kanal).
+- **Einhängen:** wie beim SysEx-Hook ein `bl` auf 0x0800628E (dort `ldr r3,[pc,#0x268]; subs r0,#4`),
+  neuer Code führt die zwei Befehle nach und prüft CIN == 0xC.
+- **Zuordnung:** Programm 0–63 → Gruppe = p>>4, A/B = (p>>3)&1, Slot = p&7 (gleiche Reihenfolge wie die
+  EEPROM-Adressen). 64–127 ignorieren.
+- **Umschalten:** Gruppe `0x200003F8`, A/B `0x20000BF4`, vorgemerkter Slot `0x20000BEC` setzen; bei
+  laufendem Sequencer wechselt n0n am Pattern-Ende (Vergleich bei Schritt 0), sonst Reload über
+  `0x20000404 = 0xFFFF`. Offen: ob ein reiner Gruppen-/A/B-Wechsel ohne Slot-Änderung neu lädt, und ob
+  die LEDs mitziehen. Sauberer wäre, die Funktion der Pattern-Tasten aufzurufen (noch nicht gefunden).
+- **An/Aus als Einstellung:** Flag in einem freien Byte der Config (RAM 0x200012FC, 0x24 Bytes, beim
+  Start aus EEPROM 0x3000 geladen, gespeichert über 0x08007218). Gesetzt vom Editor per RAM-Schreiben +
+  Config speichern. Ein Menüpunkt am Gerät wäre zu groß. Offen: welches Config-Byte wirklich frei ist.
+- **Größe:** ~50–60 B. Mit RAM-Schreiben (40–60) und Track-Schreiben (25–30) zusammen 115–150 B, also
+  mehr als die ~110 B → weiteren toten Code suchen oder einen Teil ins Overlay.
+- **Program Change senden:** nicht geplant.
