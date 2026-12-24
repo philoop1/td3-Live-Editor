@@ -425,4 +425,5 @@ Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
 - `7C m …`: Voice Mode m = 1, 2, 3 oder 4 (anderes → 0). SynthTribe kennt Mono, Poly,
   Unisono. Aus Mitschnitt sicher: 3 = Mono. Nur Modus 3 liest zwei weitere Bytes:
   Stimmenzahl/Nummer (begrenzt auf Total Device) und Priority 0–2 (>2 → 0).
-  Welche Zahl Poly und Unisono sind (1, 2 oder 4), ist offen.
+  SynthTribe-Reihenfolge ist Poly, Mono, Unisono; mit Mono = 3 sehr wahrscheinlich
+  Poly = 2, Mono = 3, Unisono = 4 (1 unbenutzt?). Unbestätigt für Poly/Unisono.
