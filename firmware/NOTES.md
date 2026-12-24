@@ -629,3 +629,12 @@ der Zahl der Noten vor dem Schritt entsprechen) (3) `48` hörbar sofort, bleibt 
   (Editor schreibt per 78 in den laufenden Slot, Änderung sofort hörbar). Wichtig: Der Flasher
   verliert nach Neuladen der Seite die Dateiauswahl und flasht dann rv0s eingebaute 30.3.0 –
   vor dem Flash muss „Unknown TD-3 firmware (sha256 …)“ dastehen.
+
+### Pattern-Kette (verlinkte Patterns), aus dem Code (Stock, von n0n unverändert)
+
+Aktiv (Basis 0x20000BE4): 0xBE8 aktueller Slot, 0xBEC erster, 0xBF0 letzter (je 0–7, u32),
+0xBF4 A/B (u8, gilt für die ganze Kette), Gruppe 0x3F8. Vorgemerkt (Basis 0x20000BF8): 0xBF8 Flag,
+0xBFC aktueller, 0xC00 erster, 0xC04 letzter, 0xC08 A/B. Pattern-Ende (0x0800814A → 0x080077D0):
+aktueller < letzter → +1; sonst vorgemerkt? → Block übernehmen, Flag löschen; sonst aktueller = erster.
+n0n: Kettenlänge = letzter + 1 − erster (0x0800E012). Am Gerät mit echter Kette noch zu prüfen.
+Korrektur zu §4: 0x20000BEC ist der Kettenanfang, nicht „nächster Slot“.
