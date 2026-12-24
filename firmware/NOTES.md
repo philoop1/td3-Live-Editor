@@ -514,3 +514,5 @@ Kalibrierwerte und Notentabelle:
   Schreiben je Pattern). Aufrufer in beiden Firmwares: 0x0800AD12 beim Start NUR wenn der
   Einstellungsblock EEPROM 0x3080 keine Kennung 0xA5 hat (fabrikneu/gelöscht), und SysEx-Befehl
   `58` (0x0800A23A) → **`58` löscht/überschreibt alle Patterns, nie senden.**
+- **Entscheidung Nutzer (24.12.2026):** Patch-Paket bekommt „Start+Clear würfelt nur das aktive
+  Pattern, Länge und Triolen bleiben“ (~50–60 B). Kein „musikalischerer“ Generator.
