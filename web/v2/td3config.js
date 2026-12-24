@@ -141,6 +141,7 @@
     { key: 'eepromRead', name: 'EEPROM read (42 → 43)', needs: ['eepromRead'] },
     { key: 'trackWrite', name: 'Track write (44)', needs: ['ramRead', 'eepromRead'] },
     { key: 'randomize', name: 'Randomize current pattern (58)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'ramInspect', name: 'RAM inspector (40, read only)', needs: ['ramRead', 'eepromRead'] },
     { key: 'ramWrite', name: 'RAM write', needs: null,
       todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
     { key: 'progChange', name: 'Program change receive on/off', needs: null,
@@ -181,11 +182,40 @@
     return { len, bars };
   }
 
+  // RAM inspector: the areas n0n may use for the pattern choice (offsets from 0x20000000, end incl.)
+  const INSPECT_RANGES = [
+    { from: 0x03C8, to: 0x03FF }, { from: 0x0400, to: 0x044F }, { from: 0x0BE4, to: 0x0BFF }, { from: 0x1A44, to: 0x1AA3 },
+  ];
+  function inspectRequests(ranges = INSPECT_RANGES) {     // 40 reads, at most 32 bytes each
+    const out = [];
+    for (const r of ranges) for (let a = r.from; a <= r.to; a += 32) out.push({ addr: a, n: Math.min(32, r.to - a + 1) });
+    return out;
+  }
+  const ramName = a => '0x' + (0x20000000 + a).toString(16).toUpperCase();
+  // rows of 16 bytes per range; changed = address differs from prev (prev null = nothing marked)
+  function inspectRows(mem, prev, ranges = INSPECT_RANGES) {
+    return ranges.map(r => {
+      const rows = [];
+      for (let a = r.from; a <= r.to; a += 16) {
+        const cells = [];
+        for (let i = a; i <= Math.min(a + 15, r.to); i++) cells.push({ addr: i, v: mem[i], changed: !!(prev && prev[i] != null && mem[i] != null && prev[i] !== mem[i]) });
+        rows.push({ addr: a, cells });
+      }
+      return { range: r, rows };
+    });
+  }
+  function inspectText(label, mem, ranges = INSPECT_RANGES) {
+    const lines = ['# ' + (label || '(no label)')];
+    for (const g of inspectRows(mem, null, ranges)) for (const row of g.rows)
+      lines.push(ramName(row.addr) + '  ' + row.cells.map(c => c.v == null ? '··' : hx([c.v])).join(' '));
+    return lines.join('\n');
+  }
+
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -450,6 +480,46 @@
     await xfer(B.randomize(st.feats.randomize === true), 'randomize current pattern (58, plus firmware)');
   }
 
+  // ---- RAM inspector (40 only, nothing is written) ----
+  // base = the last Snapshot: a Snapshot marks what changed since the one before; Live marks what
+  // differs from the last Snapshot (stays coloured while it differs)
+  const insp = { mem: null, base: null, cmp: null, live: false, busy: false, timer: null };
+  async function inspRead(snapshot) {
+    if (insp.busy || !st.feats.ramInspect) return null;
+    insp.busy = true;
+    const mem = await readBlocks(0x40, inspectRequests(), 'RAM');
+    insp.busy = false;
+    if (!mem) { $('tcInspState').textContent = 'no reply'; return false; }
+    if (snapshot || !insp.base) { insp.cmp = insp.base; insp.base = mem; } else insp.cmp = insp.base;
+    insp.mem = mem;
+    inspRender(); $('tcInspState').textContent = (snapshot ? 'snapshot ' : 'live ') + new Date().toTimeString().slice(0, 8);
+    return true;
+  }
+  const inspSnap = () => inspRead(true);
+  function inspRender() {
+    const box = $('tcInspOut'); if (!insp.mem) { box.innerHTML = ''; return; }
+    box.innerHTML = inspectRows(insp.mem, insp.cmp).map(g =>
+      `<div class="muted">${ramName(g.range.from)} – ${ramName(g.range.to)}</div>` +
+      g.rows.map(row => ramName(row.addr) + '  ' + row.cells.map(c => `<span${c.changed ? ' class="chg"' : ''}>${c.v == null ? '··' : hx([c.v])}</span>`).join(' ')).join('\n')
+    ).join('\n');
+  }
+  function inspLive(on) {
+    insp.live = on; clearTimeout(insp.timer);
+    $('tcInspLive').classList.toggle('on', on); $('tcInspLive').textContent = on ? '● Live' : 'Live';
+    const loop = async () => {             // next read 300 ms after the last one finished: never overlapping
+      if (!insp.live || !st.feats.ramInspect) return inspLive(false);
+      const ok = await inspRead(false);
+      if (ok === false) return inspLive(false);
+      if (insp.live) insp.timer = setTimeout(loop, 300);
+    };
+    if (on) loop();
+  }
+  function inspCopy() {
+    if (!insp.mem) return;
+    const t = inspectText($('tcInspLabel').value.trim(), insp.mem);
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => { $('tcInspState').textContent = 'copied'; }, () => { $('tcInspState').textContent = 'copy failed'; });
+  }
+
   // ---------- rendering ----------
   function renderVersion() {
     const v = st.ver;
@@ -480,6 +550,7 @@
     $('tcPlus').hidden = !(st.feats.trackWrite || st.feats.randomize);
     $('tcTrkLoad').disabled = !st.feats.trackWrite; $('tcRnd').disabled = !st.feats.randomize;
     if (!st.feats.trackWrite) { st.trk = null; }
+    $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     trkRender();
   }
 
@@ -504,6 +575,8 @@
   .tcBar { display: flex; gap: 3px; align-items: center; font-size: 12px; }
   .tcBar span { width: 26px; text-align: right; color: var(--dim); }
   .tcBar.ch select { border-color: var(--slide); }
+  #tcInspOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; color: var(--text); }
+  #tcInspOut .chg { color: #0b0e13; background: var(--slide); border-radius: 2px; }
   #tcPOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 260px; color: var(--text); }
   `;
   function html() {
@@ -581,6 +654,16 @@
           <span class="muted">Only changed bars are sent (44, ~25 ms apart), then read back with 42. Writes always go to the track selected on the TD-3.</span></div>
         <div id="tcTrkBars"></div>
       </div>
+      <div id="tcInsp" hidden style="margin-top:12px">
+        <h2>RAM inspector</h2>
+        <div class="row"><button id="tcInspSnap" title="Reads the areas once (40, max. 32 bytes per request)">Snapshot</button>
+          <button id="tcInspLive" title="Reads again about every 300 ms">Live</button>
+          <input id="tcInspLabel" placeholder="label, e.g. group 2, B, slot 5, stopped" style="flex:1;min-width:220px">
+          <button id="tcInspCopy" title="Label line + address and hex of all areas">Copy as text</button>
+          <span id="tcInspState" class="muted"></span></div>
+        <p class="muted">Read only. Coloured: Snapshot = changed since the previous snapshot; Live = differs from the last snapshot.</p>
+        <div id="tcInspOut"></div>
+      </div>
     </div>
 
     <div class="tcSec"><h2>MIDI log <button id="tcLogCopy">Copy</button> <button id="tcLogClear">Clear</button></h2>
@@ -632,6 +715,7 @@
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
+    $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
     $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
     $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };
     $('tcLogClear').onclick = () => { $('tcLog').innerHTML = ''; };

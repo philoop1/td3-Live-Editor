@@ -67,11 +67,11 @@ test('replies', () => {
   assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
   assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
   assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
-  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramWrite: false, progChange: false });
+  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramInspect: false, ramWrite: false, progChange: false });
   const p = C.patchFeatures({ ramRead: true, eepromRead: true, ramWrite: true, progChange: true });
-  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && !p.ramWrite && !p.progChange);
+  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && p.ramInspect && !p.ramWrite && !p.progChange);
   const half = C.patchFeatures({ ramRead: true, eepromRead: false });   // one probe only: no writing
-  assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize);
+  assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize && !half.ramInspect);
   assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
   assert.deepStrictEqual(C.decodeNibbles([0x74, 0x07, 2, 0x0A, 0x05, 0x0F, 0x00]), { addr: 0x03F4, n: 2, bytes: [0xA5, 0xF0] });
 });
@@ -104,6 +104,24 @@ test('track: current track address, diff sends only changed bytes', () => {
   const ed = dev.slice(); ed[1] = 0x2B; ed[0xFA] = 7;
   assert.deepStrictEqual(C.trackDiff(dev, ed).map(C.hx), [H + '44 00 01 02 0B F7', H + '44 0F 0A 00 07 F7']);
   assert.deepStrictEqual(C.trackDiff(dev, dev.slice()), []);
+});
+
+test('RAM inspector: 40 reads of max. 32 bytes cover exactly the four areas', () => {
+  const q = C.inspectRequests();
+  assert.ok(q.every(r => r.n >= 1 && r.n <= 32));
+  const covered = new Set(); for (const r of q) for (let i = 0; i < r.n; i++) covered.add(r.addr + i);
+  let want = 0; for (const r of C.INSPECT_RANGES) for (let a = r.from; a <= r.to; a++) { want++; assert.ok(covered.has(a), a.toString(16)); }
+  assert.strictEqual(covered.size, want);                       // 0x38 + 0x50 + 0x1C + 0x60
+  assert.strictEqual(want, 0x38 + 0x50 + 0x1C + 0x60);
+  eq(C.B.ramRead(q[0].addr, q[0].n), '40 48 07 20');               // 0x03C8, 32 bytes
+  assert.deepStrictEqual(q.map(r => r.addr), [0x03C8, 0x03E8, 0x0400, 0x0420, 0x0440, 0x0BE4, 0x1A44, 0x1A64, 0x1A84]);
+});
+test('RAM inspector: changed bytes and text copy', () => {
+  const r = [{ from: 0x0BE4, to: 0x0BE7 }];
+  const prev = { 0xBE4: 1, 0xBE5: 2, 0xBE6: 3, 0xBE7: 4 }, mem = { 0xBE4: 1, 0xBE5: 9, 0xBE6: 3, 0xBE7: 4 };
+  assert.deepStrictEqual(C.inspectRows(mem, prev, r)[0].rows[0].cells.map(c => c.changed), [false, true, false, false]);
+  assert.deepStrictEqual(C.inspectRows(mem, null, r)[0].rows[0].cells.map(c => c.changed), [false, false, false, false]);
+  assert.strictEqual(C.inspectText('Gruppe 2, B, Slot 5, gestoppt', mem, r), '# Gruppe 2, B, Slot 5, gestoppt\n0x20000BE4  01 09 03 04');
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
