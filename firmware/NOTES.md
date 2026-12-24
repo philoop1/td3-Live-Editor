@@ -362,3 +362,26 @@ Firmwares aus Sicht von SynthTribe ist damit nur die Versionsnummer (Konstante b
 0x0800A06D). Option für den Patch: dort `01 03 07` melden (0 Byte Code), dann zeigt
 rv0s Web-App aber „Original“. Ob SynthTribe Patterns danach korrekt schreibt, ist
 ungeprüft (rv0-Zusatzdaten ab EEPROM 0x6000).
+
+### Globale Einstellungen: Lesen (0x75) und Setzen (je ein Befehl pro Wert)
+
+Gilt für 1.3.7 und n0nx0xed gleich (Code unverändert). Jeder Setz-Befehl prüft den
+Bereich, schreibt sofort 1 Byte ins EEPROM (bleibt nach Aus/Ein erhalten) und
+antwortet über 0x0800A000 (r0=0 ok, r0=1 Fehler; Antwortformat noch nicht geprüft).
+Format: `F0 00 20 32 00 01 0A <cmd> <daten> F7`.
+
+| Byte in 0x76 | RAM | Setzen | Bereich | EEPROM | Bedeutung (Vermutung, aus Bereich + Mitschnitt-Wert) | Wert im Mitschnitt |
+|---|---|---|---|---|---|---|
+| 0 | 0x200004BC | `0E xx v0 v1` (setzt 0 und 1) | 0–15 | 0x3082 | MIDI-Kanal (A) | 00 |
+| 1 | 0x200004A8 | (mit 0E) | 0–16 | 0x3081 | MIDI-Kanal (B), 16 = aus/omni? | 01 |
+| 2 | 0x200004C0 | `0F v` | 0–24 | 0x3083 | Transpose −12…+12 (12 = 0) | 0C |
+| 3 | 0x200004C1 | `10 v` | 0–12 | 0x3084 | Pitch-Bend-Bereich (Halbtöne) | 02 |
+| 4 | 0x200004C4 | `12 v` | 0–2 | 0x3085 | 3 Stufen (Clock-Quelle oder Key-Priority) | 02 |
+| 5 | 0x200004D4 | `14 v` | 0–2 | 0x3087 | 3 Stufen (das andere von beiden) | 00 |
+| 6 | 0x20001420+0x47 | `19 v` | 0–1 | 0x3088 | An/Aus (Multi-Trigger oder Clock-Flanke) | 01 |
+| 7 | 0x20001420+0x45 | `1A v` | 0–3 | 0x308A | 4 Stufen (Clock-Trigger-Rate?) | 00 |
+| 8 | 0x20001420+0x44 | `1B v` | 0–3 | 0x308B | 4 Stufen, ≠0 startet Timer 0x40002000 | 03 |
+| 9 | 0x200004E8 | `1C v` | 0–127 (keine Prüfung) | 0x3089 | Accent-Velocity-Schwelle? | 60 |
+
+Offen: genaue Bedeutung von Byte 4–8 und das Füllbyte `xx` bei 0x0E. Sicher klärt das
+ein zweiter SynthTribe-Mitschnitt, in dem jede Einstellung einmal geändert wird.
