@@ -375,15 +375,15 @@ Format: `F0 00 20 32 00 01 0A <cmd> <daten> F7`.
 | 0 | 0x200004BC | `0E xx v0 v1` (setzt 0 und 1) | 0–15 | 0x3082 | MIDI OUT Channel (0 = Kanal 1) | 00 → 1 |
 | 1 | 0x200004A8 | (mit 0E) | 0–16 | 0x3081 | MIDI IN Channel (16 = omni?) | 01 → 2 |
 | 2 | 0x200004C0 | `0F v` | 0–24 | 0x3083 | MIDI In Transpose −12…+12 | 0C → 0 |
-| 3 | 0x200004C1 | `10 v` | 0–12 | 0x3084 | Pitch Bend (Halbtöne) | 02 → 2 |
+| 3 | 0x200004C1 | `11 v` | 0–12 | 0x3084 | Pitch Bend (Halbtöne) | 02 → 2 |
 | 4 | 0x200004C4 | `12 v` | 0–2 | 0x3085 | Key Priority: Low / High / Last | 02 → Last |
-| 5 | 0x200004D4 | `14 v` | 0–2 | 0x3087 | Multiple Trigger + Mode (Vermutung: 0 = Off, 1/2 = On Slide/Legato) | 00 → Off, Slide |
+| 5 | 0x200004D4 | `14 v` | 0–2 | 0x3087 | Multiple Trigger + Mode: 0 = Off, 1 = On/Slide, 2 = On/Legato (Mitschnitt 3) | 00 → Off |
 | 6 | 0x20001420+0x47 | `19 v` | 0–1 | 0x3088 | Polarity: Fall / Rise | 01 → Rise |
 | 7 | 0x20001420+0x45 | `1A v` | 0–3 | 0x308A | Rate: 1 PPS / 2 PPQ / 24 PPQ / 48 PPQ | 00 → 1 PPS |
 | 8 | 0x20001420+0x44 | `1B v` | 0–3 | 0x308B | Clock Source: Internal / MIDI DIN / MIDI USB / TRIG | 03 → TRIG |
 | 9 | 0x200004E8 | `1C v` | 0–127 (keine Prüfung) | 0x3089 | Accent Velocity threshold | 60 → 96 |
 
-Bis auf Byte 5 passen alle Werte eindeutig zum SynthTribe-Screenshot. Offen: Kodierung
+Alle Werte passen eindeutig zum SynthTribe-Screenshot. Offen: Kodierung
 von Byte 5 (Multiple Trigger/Mode), das Füllbyte `xx` bei 0x0E und das Format der
 Bestätigung. „Restore Factory Settings“ ist vermutlich 0x7D (setzt Config zurück, nie
 testweise senden).
@@ -407,3 +407,8 @@ Bestätigung der TD-3 auf jeden Setz-Befehl: `F0 00 20 32 00 01 0A 01 00 F7` (00
 Ungeklärt: Unterschied 03 21 / 03 20, Bedeutung von 79, Kodierung der Voice-Mode-Werte
 (Poly/Mono/…). Klärt ein Mitschnitt, in dem nur Voice Mode umgestellt wird.
 `7D` (zwischen 7C und 7E) ist Restore Factory Settings: nie testweise senden.
+
+Dritter Mitschnitt (synthtribemulti.pcapng) bestätigt: SynthTribe sendet Setz-Befehle als
+`<cmd> <wert> 00`, z. B. `F0 00 20 32 00 01 0A 14 01 00 F7` (Multiple Trigger) und
+`0A 11 03 00` (Pitch Bend 3). Korrektur: Pitch Bend wird mit `11` gesetzt, nicht `10`
+(Tabelle beim Lesen um eins verrutscht; `10` ist unbelegt). Antwort jeweils `0A 01 00 F7`.
