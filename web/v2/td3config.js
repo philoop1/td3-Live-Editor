@@ -242,6 +242,22 @@
   }
   const loadedToSlot = i => ({ g: i >> 4, p: i & 15 });   // 77 / 78 numbering (p = AB*8 + slot)
 
+  // Linked patterns: the TD-3 changes the loaded pattern (0x0404) at every loop end and comes
+  // back to the first one. hist = loaded pattern indices in the order they changed. When the
+  // newest one closes a cycle of 2..4 different ones, returns them in play order starting with
+  // the lowest slot (the TD-3 plays a chain upwards), else null.
+  function ramCycle(hist, max = 4) {
+    const h = hist, last = h[h.length - 1];
+    for (let n = 2; n <= max && n < h.length; n++) {
+      if (h[h.length - 1 - n] !== last) continue;
+      const cyc = h.slice(h.length - 1 - n, h.length - 1);
+      if (new Set(cyc).size !== n) return null;
+      const lo = cyc.indexOf(Math.min(...cyc));
+      return cyc.slice(lo).concat(cyc.slice(0, lo));
+    }
+    return null;
+  }
+
   // ---------- song by RAM position (plus, stage 2) ----------
   // One read of 0x0420..0x042B: step being played (u32 0x420), running (u32 0x428 ≠ 0).
   const SONG_POS_READ = { addr: 0x0420, n: 12 };
@@ -329,7 +345,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, ramCycle, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;

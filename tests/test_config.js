@@ -302,5 +302,16 @@ test('editor: plus shows one Live switch, backup in the editor bar, one Config t
   assert.ok(/S\.backedUp\.has\(bk\)/.test(html), 'backup once per slot per session');
 });
 
+test('linked patterns from the loaded-pattern history (ramCycle)', () => {
+  assert.strictEqual(C.ramCycle([5]), null);
+  assert.strictEqual(C.ramCycle([5, 6]), null);
+  assert.deepStrictEqual(C.ramCycle([5, 6, 5]), [5, 6]);
+  assert.deepStrictEqual(C.ramCycle([6, 5, 6]), [5, 6]);               // play order from the lowest slot
+  assert.deepStrictEqual(C.ramCycle([1, 2, 3, 1]), [1, 2, 3]);
+  assert.deepStrictEqual(C.ramCycle([9, 3, 4, 5, 6, 3]), [3, 4, 5, 6]);
+  assert.strictEqual(C.ramCycle([1, 2, 3, 4, 5, 1]), null);           // more than 4: not a chain
+  assert.strictEqual(C.ramCycle([1, 2, 1, 3]), null);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -917,13 +917,24 @@ async function ramFollow() {
     if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) { wait = 500; return; }
     const i = await TD3CFG.readLoaded();
     if (typeof i === 'number') {
-      const rs = TD3CFG.loadedToSlot(i);
-      const same = S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p;
+      const rs = TD3CFG.loadedToSlot(i), now = performance.now();
+      // linked patterns: remember the order of changes and how long each one stayed
+      const H = S.ramHist;
+      if (H.idx[H.idx.length - 1] !== i) {
+        if (H.idx.length) H.dwell.push(now - H.t); H.idx.push(i); H.t = now;
+        if (H.idx.length > 12) { H.idx.shift(); H.dwell.shift(); }
+      }
+      const inChain = S.chain && S.chain.ram && S.chain.slots.some(sl => sl.g === rs.g && sl.p === rs.p);
+      // a chain that stopped alternating (one pattern stays much longer than a loop): back to one slot
+      const stale = inChain && now - H.t > 2.5 * Math.max(...H.dwell.slice(-S.chain.slots.length), 500);
+      const same = (S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p) || (inChain && !stale);
       if (!same) {
         if (S.editDirty && S.target && !awOn()) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
         else {
           if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; await writeTarget(false); }   // flush the last edit
-          await takeFromRam(true, rs);
+          const cyc = !stale && TD3CFG.ramCycle(H.idx);
+          if (!(cyc && await takeChainFromRam(cyc))) await takeFromRam(true, rs);
+          if (stale) { H.idx = [i]; H.dwell = []; }
         }
       }
     }
@@ -932,6 +943,31 @@ async function ramFollow() {
       if (n !== S.nextSlot) { S.nextSlot = n; showNext(); }
     }
   } finally { setTimeout(ramFollow, wait); }
+}
+S.ramHist = { idx: [], dwell: [], t: 0 };
+// the TD-3 alternates between linked patterns: fetch them all and show them side by side, like a
+// chain found from the capture (each edit goes to its own slot)
+async function takeChainFromRam(cyc) {
+  const slots = cyc.map(TD3CFG.loadedToSlot);
+  try {
+    S.scanning = true;
+    const dumps = [];
+    for (const x of slots) { const d = await fetchSlot(x.g, x.p); cachePut(d); dumps.push(Array.from(d)); }
+    const pieces = dumps.map(d => TD3.decodeDump(d, S.codec).pattern);
+    if (pieces.reduce((a, p) => a + p.length, 0) > TD3.MAX_CHAIN) return false;
+    let off = 0;
+    S.chain = { ram: true, n: slots.length, slots: dumps.map((d, k) => { const sl = { g: d[8], p: d[9], off, len: pieces[k].length, extra: [d[10], d[11]], backup: d, backedUp: false, sig: sigOf(pieces[k]) }; off += pieces[k].length; return sl; }) };
+    S.target = S.chain.slots[0];
+    const big = TD3.joinChain(pieces);
+    S.lastDump = dumps[0]; S.fetchedOk = true;
+    setEdit(big, 'sysex'); setRef(big);
+    if (S.awPref || liveOn()) $('autoWrite').checked = true;
+    updateTarget();
+    $('info').textContent = `linked ${chainName()} (read from the TD-3)`;
+    $('sysState').textContent = `took the linked patterns ${chainName()} from the TD-3's RAM`;
+    return true;
+  } catch (e) { $('sysState').textContent = 'linked patterns: ' + e.message; return false; }
+  finally { S.scanning = false; }
 }
 function showNext() {
   const t = S.target, n = S.nextSlot;
