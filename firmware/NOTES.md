@@ -447,3 +447,17 @@ Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
 `0D` wird nicht bestätigt. Save und Default nicht mitgeschnitten (absichtlich).
 Der Kalibrier-Code (03 10, 0D) ist in n0nx0xed unverändert; rv0s Änderungen betreffen
 `50` Unterbefehl 06 (Werkstest) und `58` (bei Behringer: Chip-ID auslesen), nicht die Kalibrierung.
+
+Kalibrier-Schritt im Detail (0x0800ABA8, in 1.3.7 und n0n gleich):
+- Es gibt nur EINE Tabelle mit 5 PWM-Werten (Punkt 0–4 = 1–5 V) und einen Ausgang
+  (TIMER1 CH0, 0x40000034). Kanal 00 (VCO) und 01 (LFO) werden NICHT unterschieden.
+- Kanal 0x40 = Save: 5 Werte in die aktive Tabelle 0x20000CE0 und als 12 Byte
+  (0x6A + 5 Halbworte) ins EEPROM 0x3100. Kanal 0x20 = Werte neu laden (Default/Verwerfen?).
+- Richtung 01 = Wert + Schritt (max 0x419F), 02 = Wert − Schritt (≤ 35 → 0), 00 = nur ausgeben.
+  SynthTribe „Increment“ schickt 02, d. h. kleinerer PWM-Wert = höhere Spannung (vermutlich).
+- Nach jedem Schritt gibt die TD-3 den Wert des gesendeten Punkts aus.
+- Auffällig im Mitschnitt: SynthTribe schickte bei allen Increment/Decrement-Klicks Punkt 04
+  (5 V), obwohl 1 V gewählt sein sollte; das Anklicken der Spannungs-Kästchen sendet nichts.
+  Erklärt das Symptom „nur 5 V reagiert“, falls SynthTribe den Punkt falsch schickt.
+  Noch zu bestätigen mit einem Mitschnitt: nur 1 V wählen, einmal Increment, einmal Decrement.
+- Im Mitschnitt kam einmal `0D 40 …` = Save (Werte waren unverändert).
