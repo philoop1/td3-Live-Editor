@@ -516,3 +516,12 @@ Kalibrierwerte und Notentabelle:
   `58` (0x0800A23A) → **`58` löscht/überschreibt alle Patterns, nie senden.**
 - **Entscheidung Nutzer (24.12.2026):** Patch-Paket bekommt „Start+Clear würfelt nur das aktive
   Pattern, Länge und Triolen bleiben“ (~50–60 B). Kein „musikalischerer“ Generator.
+- Platzsparende Variante (Vorschlag Nutzer): Behringers Generator 0x08006E98 ist in n0n schon weg
+  (rv0 hat dort einen Sprung + eigene Funktion 0x08006E9C hineingeschrieben, die lebt). Stattdessen
+  rv0s Würfel 0x08003B88–0x08003C70 (232 B) **an Ort und Stelle umschreiben**: vor dem Würfeln alte
+  16 B lesen, L/Triolen merken, Nibble > 12 → 0x0F, Schritt L = 0x0E, Schritt 16 = alter
+  Triolen-Zustand. Platz durch Straffen des Codes, notfalls LED-Blinken während des Würfelns
+  (0x08003C4A–0x08003C68, ~32 B) weglassen. Für „nur aktives Pattern“ bei 0x0800DE94 einen
+  ~12-B-Stub aufrufen: idx = 0x0800E524(), Anzahl 1, b.w 0x08003B88.
+  Nebenwirkung: auch Init bei leerem EEPROM / `58` erzeugt dann 16-Schritt-Patterns (alte Daten
+  0xFF → keine Ende-Marke). Netto ca. 12–20 B statt 50–60 B.
