@@ -8,3 +8,4 @@ firmware/out/
 firmware/**/*.bin
 firmware/**/*.syx
 firmware/**/*.hex
+*.pcapng

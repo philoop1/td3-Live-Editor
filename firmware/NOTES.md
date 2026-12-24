@@ -347,3 +347,18 @@ daher OpenOCD benutzen. Nur 3,3-V-Signale; den TD-3 über das eigene Netzteil ve
   Config speichern. Ein Menüpunkt am Gerät wäre zu groß. Offen: welches Config-Byte wirklich frei ist.
 - **Größe:** ~50–60 B. Passt nach der Platzsuche (≈ 326 B, siehe „Platz gewinnen“).
 - **Program Change senden:** nicht geplant.
+
+### SynthTribe-Mitschnitt (USBPcap, Gerät mit Original-Firmware 1.3.7)
+
+SynthTribe schickt beim Verbinden nur zwei SysEx-Anfragen:
+
+| Anfrage | Antwort | Bedeutung |
+|---|---|---|
+| `F0 00 20 32 00 01 0A 08 00 F7` | `… 0A 09 00 01 03 07 F7` | Firmware-Version (n0nx0xed: `1E 03 00`) |
+| `F0 00 20 32 00 01 0A 75 F7` | `… 0A 76 00 01 0C 02 02 00 01 00 03 60 F7` | globale Einstellungen, 10 Bytes aus RAM (0x08009E94) |
+
+Der 0x75-Handler ist in 1.3.7 und n0nx0xed byte-gleich. Unterschied zwischen beiden
+Firmwares aus Sicht von SynthTribe ist damit nur die Versionsnummer (Konstante bei
+0x0800A06D). Option für den Patch: dort `01 03 07` melden (0 Byte Code), dann zeigt
+rv0s Web-App aber „Original“. Ob SynthTribe Patterns danach korrekt schreibt, ist
+ungeprüft (rv0-Zusatzdaten ab EEPROM 0x6000).
