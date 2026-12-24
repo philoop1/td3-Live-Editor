@@ -525,3 +525,8 @@ Kalibrierwerte und Notentabelle:
   ~12-B-Stub aufrufen: idx = 0x0800E524(), Anzahl 1, b.w 0x08003B88.
   Nebenwirkung: auch Init bei leerem EEPROM / `58` erzeugt dann 16-Schritt-Patterns (alte Daten
   0xFF → keine Ende-Marke). Netto ca. 12–20 B statt 50–60 B.
+- Idee Nutzer: SysEx `58` umwidmen → „aktives Pattern würfeln“. Umsetzung: bei 0x0800A23A
+  `bl 0x08006E98` → `bl rand_current_stub` (gleicher Stub wie Start+Clear, 0 B extra, nur die
+  4 Byte des Aufrufs). `58` antwortet nicht (danach b 0x0800A9B0, kein Ack). Init bei leerem
+  EEPROM (0x0800AD12) ruft weiter 0x08006E98 → alle 64, wie nötig.
+  Editor: `58` NUR senden, wenn die gepatchte Firmware erkannt ist; auf Stock/n0n bleibt es gesperrt.
