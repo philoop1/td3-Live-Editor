@@ -625,3 +625,7 @@ Keystone-Falle: bedingtes `b.w` auf absolute Adressen wird falsch codiert (Ziel 
 Offen am Gerät: (1) Note im laufenden Pattern ändern → sofort hörbar? (2) Pause↔Note vor dem
 aktuellen Schritt → Tonhöhen danach richtig? (mit `40` 0x20000420/0x2000042C mitlesen: Index muss
 der Zahl der Noten vor dem Schritt entsprechen) (3) `48` hörbar sofort, bleibt nach Stopp/Start.
+- 24.12.2026 am Gerät bestätigt (Nutzer): Stufe 2 läuft. Transpose `48` geht, Live-Editieren geht
+  (Editor schreibt per 78 in den laufenden Slot, Änderung sofort hörbar). Wichtig: Der Flasher
+  verliert nach Neuladen der Seite die Dateiauswahl und flasht dann rv0s eingebaute 30.3.0 –
+  vor dem Flash muss „Unknown TD-3 firmware (sha256 …)“ dastehen.
