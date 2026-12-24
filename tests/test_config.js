@@ -43,8 +43,8 @@ test('calibration steps (capture poly.2)', () => {
   eq(C.B.calStep(2, 35, C.CAL_UP), '0D 00 02 23 00 00 01');
   eq(C.B.calStep(4, 1, C.CAL_SHOW), '0D 00 04 01 00 00 00');
   eq(C.B.calStep(0, 600, C.CAL_UP), '0D 00 00 58 04 00 01');   // 600 = 4·128 + 88
-  eq(C.B.calSave(2, 35), '0D 40 02 23 00 00 00');
-  eq(C.B.calDefault(2, 35), '0D 20 02 23 00 00 00');
+  eq(C.B.calSave(), '0D 40 00 00 00 00 00');      // as in the first calibration capture
+  eq(C.B.calDefault(), '0D 20 00 00 00 00 00');
   eq(C.B.calExit(), '03 00');
 });
 test('dangerous commands are refused', () => {
@@ -62,11 +62,24 @@ test('replies', () => {
   assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
   assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
   assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
-  assert.deepStrictEqual(C.patchFeatures(C.decodeVersion([0, 0x1E, 3, 0])), { ramRead: false, eepromRead: false, trackWrite: false, ramWrite: false, progChange: false });
-  const p = C.patchFeatures(C.decodeVersion([0, 0x1E, 3, 0x40]));
+  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, ramWrite: false, progChange: false });
+  const p = C.patchFeatures({ ramRead: true, eepromRead: true, trackWrite: true, ramWrite: true, progChange: true });
   assert.ok(p.ramRead && p.eepromRead && !p.trackWrite && !p.ramWrite && !p.progChange);
   assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
   assert.deepStrictEqual(C.decodeNibbles([0x74, 0x07, 2, 0x0A, 0x05, 0x0F, 0x00]), { addr: 0x03F4, n: 2, bytes: [0xA5, 0xF0] });
+});
+
+test('patch probe: only on n0nx0xed 30.3.x, matching 1-byte reply only', () => {
+  assert.strictEqual(C.mayProbe(C.decodeVersion([0, 1, 3, 7])), false);      // stock: never probed
+  assert.strictEqual(C.mayProbe(null), false);
+  assert.strictEqual(C.mayProbe(C.decodeVersion([0, 0x1E, 3, 0])), true);
+  eq(C.B.ramRead(C.PROBES.ramRead.addr, 1), '40 74 07 01');
+  eq(C.B.eepromRead(C.PROBES.eepromRead.addr, 1), '42 00 00 01');
+  assert.ok(C.probeMatches('ramRead', { cmd: 0x41, data: [0x74, 0x07, 1, 0x0A, 0x05] }));
+  assert.ok(!C.probeMatches('ramRead', { cmd: 0x41, data: [0x00, 0x00, 1, 0x0A, 0x05] }));   // other address
+  assert.ok(!C.probeMatches('ramRead', { cmd: 0x01, data: [0x01, 0x00] }));                  // error ack
+  assert.ok(!C.probeMatches('eepromRead', null));                                             // no reply
+  assert.ok(C.probeMatches('eepromRead', { cmd: 0x43, data: [0, 0, 1, 0x0F, 0x0F] }));
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

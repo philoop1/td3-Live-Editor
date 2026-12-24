@@ -11,8 +11,8 @@ MIDI + SysEx when the browser asks, pick the TD-3 as In and Out.
 **v2 (beta):** https://philoop1.github.io/td3-Live-Editor/web/v2/ (source `web/v2/`) – the same
 editor plus a **🎛 TD-3 Config** tab instead of SynthTribe: global settings, poly chain, CV
 calibration and firmware version, with a log of every SysEx message. Byte details:
-`firmware/NOTES.md`. Functions for a patched firmware unlock only when the version query
-reports it. Locally: `python serve.py`, then http://127.0.0.1:8303/v2/.
+`firmware/NOTES.md`. Functions for a patched firmware unlock only when a 1-byte read probe
+answers; it is sent only to n0nx0xed 30.3.x, never to stock 1.3.7. Locally: `python serve.py`, then http://127.0.0.1:8303/v2/.
 
 **Plugin for Ableton Live (Windows VST3; macOS VST3 + AU, beta):** the same editor inside Ableton Live, with Live's tempo, clock, the
 12 / 16 switch by CC and projects per machine. Download it from

@@ -60,17 +60,18 @@
     polyDisable: () => msg(0x03, 0x00),
     calStart: () => msg(0x03, 0x10),
     calStep: (point, step, dir) => msg(0x0D, 0x00, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), dir & 0x03),
-    // ASSUMPTION: Save / Default are sent in the shape of a step (same 7 bytes, channel 40 / 20,
-    // direction 00). NOTES.md only has "0D 40 …" from the capture and the handler's channel test;
-    // the remaining bytes of SynthTribe's save were not recorded. Check against a capture.
-    calSave: (point, step) => msg(0x0D, 0x40, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), CAL_SHOW),
-    calDefault: (point, step) => msg(0x0D, 0x20, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), CAL_SHOW),
+    // Save / Default: handler 0x0800AB20 reads 0D c v a0 a1 a2 d and sets c = 0 when v > 4, so the
+    // point byte must stay valid; the rest is ignored. SynthTribe sent exactly 0D 40 00 00 00 00 00.
+    // Save writes all 5 values (EEPROM 0x3100); Default loads the factory table (0x3180) into the
+    // working memory only – stored only by a following Save.
+    calSave: () => msg(0x0D, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00),
+    calDefault: () => msg(0x0D, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00),
     calExit: () => msg(0x03, 0x00),
-    // ---- patched firmware (NOTES.md §5, phase 1, read only; only after the version probe) ----
+    // ---- patched firmware (NOTES.md §5, phase 1, read only; unlocked only by the read probe) ----
     ramRead: (addr, n) => msg(0x40, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),      // -> 41 lo hi n' nibbles
     eepromRead: (addr, n) => msg(0x42, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),   // -> 43 lo hi n' nibbles
     // PROPOSAL (NOTES.md "Track schreiben (Befehl 44)"), not in any firmware yet: index and value as
-    // nibbles, high first. Locked in the UI until a firmware version for phase 2 is defined.
+    // nibbles, high first. Locked in the UI until phase 2 and how to detect it are defined.
     trackWrite(i, v) {
       if (i < 0 || i > 0xFA) throw new Error('track index 0..0xFA');
       return msg(0x44, (i >> 4) & 15, i & 15, (v >> 4) & 15, v & 15);
@@ -95,7 +96,6 @@
     const v = { a, b, c, text: `${a}.${b}.${c}` };
     v.kind = a === 1 && b === 3 && c === 7 ? 'Behringer 1.3.7' :
       a === 0x1E && b === 3 && c === 0 ? 'n0nx0xed 30.3.0' :
-      a === 0x1E && b === 3 && c === 0x40 ? 'n0nx0xed 30.3.64 (patched: read commands)' :
       a === 0x1E ? 'n0nx0xed (unknown build)' : 'unknown';
     return v;
   }
@@ -111,22 +111,30 @@
     return { addr, n, bytes };
   }
 
-  // Patched firmware: features and the version that brings them. The probe is the harmless,
-  // known version query 08 00 (NOTES.md §5: version 30.3.64 marks the read commands); unknown
-  // commands are never sent to find out.
+  // Patched firmware: the version number stays 30.3.0 (maybe 1.3.7 later, for SynthTribe), so the
+  // patch is found by a probe of the read commands themselves: RAM read and EEPROM read of 1 byte
+  // (read only, nothing is written). The probe is sent ONLY when 08 00 reports n0nx0xed 30.3.x –
+  // stock 1.3.7 never gets a command it does not know. A matching 41 / 43 reply = patch present;
+  // no reply or an error ack = not present.
+  const PROBES = { ramRead: { cmd: 0x40, addr: 0x03F4 }, eepromRead: { cmd: 0x42, addr: 0x0000 } };
+  const mayProbe = ver => !!(ver && ver.a === 0x1E && ver.b === 3);
+  function probeMatches(key, r) {           // r: parsed reply or null
+    const p = PROBES[key]; if (!r || r.cmd !== p.cmd + 1) return false;
+    const d = decodeNibbles(r.data); return !!(d && d.addr === p.addr && d.n === 1 && d.bytes.length === 1);
+  }
   const PATCH_FEATURES = [
-    { key: 'ramRead', name: 'RAM read (40 → 41)', version: [0x1E, 3, 0x40] },
-    { key: 'eepromRead', name: 'EEPROM read (42 → 43)', version: [0x1E, 3, 0x40] },
-    { key: 'trackWrite', name: 'Track write (44, proposal)', version: null,
-      todo: 'TODO: phase-2 firmware and its version marker are not defined in NOTES.md yet.' },
-    { key: 'ramWrite', name: 'RAM write', version: null,
+    { key: 'ramRead', name: 'RAM read (40 → 41)', probe: true },
+    { key: 'eepromRead', name: 'EEPROM read (42 → 43)', probe: true },
+    { key: 'trackWrite', name: 'Track write (44, proposal)', probe: false,
+      todo: 'TODO: phase-2 firmware and how to detect it are not defined in NOTES.md yet.' },
+    { key: 'ramWrite', name: 'RAM write', probe: false,
       todo: 'TODO: command byte and format not defined in NOTES.md (only the size estimate 40–60 B).' },
-    { key: 'progChange', name: 'Program change receive on/off', version: null,
+    { key: 'progChange', name: 'Program change receive on/off', probe: false,
       todo: 'TODO: which config byte is free is still open (NOTES.md "Program Change empfangen").' },
   ];
-  function patchFeatures(ver) {
+  function patchFeatures(probed) {          // probed: {ramRead: true/false, eepromRead: …}
     const out = {};
-    for (const f of PATCH_FEATURES) out[f.key] = !!(ver && f.version && ver.a === f.version[0] && ver.b === f.version[1] && ver.c >= f.version[2]);
+    for (const f of PATCH_FEATURES) out[f.key] = !!(f.probe && probed && probed[f.key]);
     return out;
   }
 
@@ -152,8 +160,8 @@
 
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
-  const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, LIVE_READS, B, msg, forbidden, s7, parse,
-    decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, decodeLive, decodeTrack, hx };
+  const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
+    decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -179,11 +187,11 @@
     box.scrollTop = box.scrollHeight;
   }
   // one message out; expect = reply command bytes to wait for (or null = no reply expected)
-  function xfer(bytes, note, expect, timeout = 800) {
+  function xfer(bytes, note, expect, timeout = 800, quiet = false) {
     const run = () => new Promise(resolve => {
       const out = io && io.out();
       if (!out) { log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
-      if (expect) waiter = { cmds: new Set(expect), resolve, to: setTimeout(() => { waiter = null; log('…', null, note + ': no reply', 'bad'); resolve(null); }, timeout) };
+      if (expect) waiter = { cmds: new Set(expect), resolve, to: setTimeout(() => { waiter = null; log('…', null, note + ': no reply', quiet ? '' : 'bad'); resolve(null); }, timeout) };
       try { out.send(bytes); } catch (e) { if (waiter) { clearTimeout(waiter.to); waiter = null; } log('→', bytes, note + ' – send failed: ' + e.message, 'bad'); return resolve(null); }
       log('→', bytes, note);
       if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
@@ -208,8 +216,18 @@
   async function readVersion() {
     const r = await xfer(B.version(), 'firmware version', [0x09]);
     st.ver = r ? decodeVersion(r.data) : null;
-    st.feats = patchFeatures(st.ver);
-    renderVersion(); renderPatch();
+    renderVersion();
+    const probed = {};
+    if (mayProbe(st.ver)) {
+      for (const key of Object.keys(PROBES)) {
+        const p = PROBES[key];
+        const bytes = p.cmd === 0x40 ? B.ramRead(p.addr, 1) : B.eepromRead(p.addr, 1);
+        const a = await xfer(bytes, `probe patched firmware: ${key === 'ramRead' ? 'RAM' : 'EEPROM'} read, 1 byte`, [p.cmd + 1, 0x01], 400, true);
+        probed[key] = probeMatches(key, a);
+      }
+    }
+    st.probed = mayProbe(st.ver); st.feats = patchFeatures(probed);
+    renderPatch();
   }
   async function readGlobals() {
     const r = await xfer(B.readGlobals(), 'read settings', [0x76]);
@@ -265,7 +283,7 @@
     $('tcCalOffs').textContent = c.offs.map((o, i) => `${i + 1} V: ${o > 0 ? '+' : ''}${o}`).join('   ');
   }
   async function calStart() {
-    await xfer(B.calStart(), 'calibration start (03 10)', [0x01], 500);   // ack not confirmed for 03 10: a timeout is fine
+    await xfer(B.calStart(), 'calibration start (03 10)', [0x01], 600);   // acked with 01 00 (capture); 0D steps are not acked
     st.cal.on = true; st.cal.offs = [0, 0, 0, 0, 0];
     // after start the TD-3 outputs point 0; switch to the chosen point at once (direction 00 = output only)
     await xfer(B.calStep(st.cal.point, st.cal.step, CAL_SHOW), `point ${st.cal.point + 1} V (output only)`);
@@ -282,13 +300,13 @@
   }
   async function calSave() {
     if (!confirm('Save all 5 calibration values to the TD-3 (EEPROM)?')) return;
-    await xfer(B.calSave(st.cal.point, st.cal.step), 'SAVE calibration (0D 40 …)');
+    await xfer(B.calSave(), 'SAVE calibration (0D 40 00 00 00 00 00)');
     st.cal.offs = [0, 0, 0, 0, 0]; calRender();
   }
   async function calDefault() {
     if (!confirm('⚠ FACTORY CALIBRATION\n\nThis loads the factory values (EEPROM 0x3180) into the working memory and throws away the values you set since Start.\n' +
       'Nothing is stored until you press Save – but if you then press Save, YOUR OWN CALIBRATION IS OVERWRITTEN for good.\n\nLoad the factory values?')) return;
-    await xfer(B.calDefault(st.cal.point, st.cal.step), 'DEFAULT calibration (0D 20 …) – not saved yet');
+    await xfer(B.calDefault(), 'DEFAULT calibration (0D 20 00 00 00 00 00) – not saved yet');
     st.cal.offs = [0, 0, 0, 0, 0]; calRender();
   }
   async function calExit() {
@@ -361,8 +379,9 @@
     }
     const any = st.feats.ramRead || st.feats.eepromRead;
     $('tcPatchTools').hidden = !any;
-    $('tcPatchNote').textContent = any ? 'Patched firmware detected (version probe 08 00).' :
-      'Not detected. These functions unlock only when 08 00 reports 30.3.64 (NOTES.md §5). Nothing else is probed.';
+    $('tcPatchNote').textContent = any ? 'Patched firmware detected (the read commands answered a 1-byte probe).' :
+      st.probed ? 'Not detected: the 1-byte read probe got no matching reply.' :
+      'Not probed: the read probe is sent only when 08 00 reports n0nx0xed 30.3.x (stock 1.3.7 never gets unknown commands).';
     for (const el of document.querySelectorAll('.tcRam')) el.disabled = !st.feats.ramRead;
     for (const el of document.querySelectorAll('.tcEep')) el.disabled = !st.feats.eepromRead;
   }
@@ -425,7 +444,7 @@
         <button id="tcCalSave" class="tcCalOn">💾 Save</button>
         <button id="tcCalDef" class="tcCalOn danger" title="Loads the factory table – saving afterwards overwrites your calibration">⚠ Factory default…</button>
       </div>
-      <p class="warn">Save / Default are sent as 0D 40 / 0D 20 in the shape of a step (point, step, 00): the bytes after 40 / 20 were not recorded in the capture (marked in td3config.js).</p>
+      <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
     </div>
 
     <div class="tcSec"><h2>Patched firmware</h2>
