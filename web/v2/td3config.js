@@ -1,7 +1,8 @@
 // TD-3 Config (v2): replaces SynthTribe's settings, poly chain and CV calibration pages.
 // Every byte here comes from firmware/NOTES.md (firmware 1.3.7 / n0nx0xed 30.3.0 and the
 // SynthTribe captures). Commands that are not known are never sent: msg() refuses the
-// factory reset 7D, the updater 03 30 and the test commands 50 / 5C outright.
+// factory reset 7D, the updater 03 30, the test commands 50 / 5C and 58 (regenerates and
+// stores all 64 patterns) outright.
 // Plain functions (TD3CFG.B, parse, decode…) work in node too: tests/test_config.js.
 (function (root) {
   'use strict';
