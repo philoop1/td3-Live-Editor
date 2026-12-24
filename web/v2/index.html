@@ -820,6 +820,7 @@ const cap = new TD3.Capture({
   onPattern: (p, info) => { S.liveRaw = p; S.liveInfo = info; autoAlign(); applyRot(); updateInfo(); if (S.pendingTake && info.confirmed) doTake(); else autoLoadCheck(); },
   onStep: (i) => {
     S.liveRawPos = i; S.stepCount = (S.stepCount || 0) + 1; S.stepT = performance.now();
+    (S.stepTimes = S.stepTimes || []).push(S.stepT); if (S.stepTimes.length > 16) S.stepTimes.shift();
     if (S.ramPos && S.ramPos.holdBack) { S.ramPos.phase -= 1; S.ramPos.holdBack = false; }   // stays on its step once
     applyRotPos(); draw();
   },
@@ -906,7 +907,9 @@ function ramPosRead(idx, step, running, readT) {
     off = sl.off; total = S.chain.slots.reduce((a, x) => a + x.len, 0);
   } else if (!S.target || S.target.g * 16 + S.target.p !== idx) { S.ramPos = null; return; }
   const prev = S.ramPos && S.ramPos.total === total ? S.ramPos : null;
-  const abs = (off + step) % total, ph = ((abs - (S.stepCount || 0)) % total + total) % total;
+  // phase against the clock steps counted at the moment of the read (not at the reply)
+  const cntAt = readT ? (S.stepCount || 0) - (S.stepTimes || []).filter(t => t > readT).length : (S.stepCount || 0);
+  const abs = (off + step) % total, ph = ((abs - cntAt) % total + total) % total;
   const R = { abs, total, running, at: performance.now(), phase: prev ? prev.phase : null, disagree: prev ? prev.disagree : 0, jump: prev ? prev.jump : null, holdBack: prev ? prev.holdBack : false };
   if (R.phase == null) R.phase = ph;
   else {
@@ -1003,12 +1006,26 @@ async function takeFromRam(quiet, known) {
 // itself, so 0x0404 (2 bytes) is read about every 120 ms – one request at a time, the next only
 // after the last one finished, silent in the log. Every 4th round also 0x0BEC (next slot) for the
 // "next" hint. A pending auto-write is sent first, so no edit is lost on a switch.
+// Rounds: about every 25 ms only the step (0x0420, one request); every 8th round (and right after a
+// wrap) the full read of what plays (group, chain block, step), every 16th also the chosen-next block.
 async function ramFollow() {
-  let wait = 120;
+  let wait = 25;
   try {
     if (!followOn() || S.scanning || S.pendingTake || drag || SG.follower) { wait = 250; return; }
     if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) { wait = 500; return; }
-    const full = (S.followN = (S.followN || 0) + 1) % 4 === 0;   // about twice a second also the chosen-next block
+    const n = S.followN = (S.followN || 0) + 1;
+    if (n % 8 !== 1 && !S.forceFull && S.playIdx != null) {
+      const p = await TD3CFG.readSongPos();
+      if (p) {
+        // the step went back: the next pattern of a chain began (the full read soon confirms it)
+        if (S.prevStep != null && p.step < S.prevStep) { S.playIdx = nextInChain(S.playIdx); S.forceFull = true; }
+        S.prevStep = p.step;
+        ramPosRead(S.playIdx, p.step, p.running, p.t); applyRotPos(); draw();
+      }
+      return;
+    }
+    S.forceFull = false;
+    const full = n % 16 === 1;   // the chosen-next block too
     const pl = await TD3CFG.readPlaying(full);
     if (pl) {
       const i = pl.idx, now = performance.now();
@@ -1017,7 +1034,12 @@ async function ramFollow() {
         S.ramChain = Object.assign({}, pl.chain, { next: keepNext });
       }
       if (i !== S.lastLoaded) { S.lastLoaded = i; S.switchT = now; }
-      if (pl.pos) { ramPosRead(i, pl.pos.step, pl.pos.running, pl.pos.t); applyRotPos(); draw(); }
+      // the step is read first: a slot that already changed while the step is still at the end of
+      // the old pattern is the next one – keep the old one until the step wraps (counted once)
+      const lenOf = (x) => { const c = S.chain && S.chain.ram && S.chain.slots.find(y => y.g * 16 + y.p === x); return c ? c.len : S.edit.length; };
+      const early = S.playIdx != null && i !== S.playIdx && pl.pos && pl.pos.step >= lenOf(S.playIdx) - 2 && nextInChain(S.playIdx) === i;
+      if (!early) S.playIdx = i;
+      if (pl.pos) { S.prevStep = pl.pos.step; ramPosRead(S.playIdx, pl.pos.step, pl.pos.running, pl.pos.t); applyRotPos(); draw(); }
       // what the editor should show: the whole chain the playing pattern belongs to, else that pattern
       const c = pl.chain, g = i >> 4;
       let want = c && c.first !== c.last ? TD3CFG.chainIdx(g, c) : [i];
@@ -1038,6 +1060,14 @@ async function ramFollow() {
       if (full || want.join() !== shown) showNext();
     }
   } finally { setTimeout(ramFollow, wait); }
+}
+// the pattern after idx in the chain shown (back to the first after the last); without a chain idx itself
+function nextInChain(idx) {
+  if (!(S.chain && S.chain.ram)) return idx;
+  const k = S.chain.slots.findIndex(x => x.g * 16 + x.p === idx);
+  if (k < 0) return idx;
+  const x = S.chain.slots[(k + 1) % S.chain.slots.length];
+  return x.g * 16 + x.p;
 }
 // the TD-3 alternates between linked patterns: fetch them all and show them side by side, like a
 // chain found from the capture (each edit goes to its own slot)

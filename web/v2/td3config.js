@@ -943,7 +943,9 @@
   async function readPlaying(full) {
     if (!st.feats.ramRead) return null;
     const mem = {};
-    const reqs = [{ addr: 0x03F8, n: 16 }, { addr: 0x0BE4, n: 32 }, { addr: 0x0420, n: 12 }].concat(full ? [{ addr: 0x0C04, n: 8 }] : []);
+    // the step first: if the pattern changes in between, the slot is the newer one and the pair
+    // looks far ahead (rejected until confirmed) instead of a whole pattern behind
+    const reqs = [{ addr: 0x0420, n: 12 }, { addr: 0x03F8, n: 16 }, { addr: 0x0BE4, n: 32 }].concat(full ? [{ addr: 0x0C04, n: 8 }] : []);
     let stepT = null;
     for (const q of reqs) {
       const t0 = performance.now();
@@ -960,9 +962,12 @@
   // song position (silent, one request)
   async function readSongPos() {
     if (!st.feats.ramRead) return null;
+    const t0 = performance.now();
     const r = await xfer(B.ramRead(SONG_POS_READ.addr, SONG_POS_READ.n), 'RAM song position', [0x41], 200, true, true);
     const d = r && decodeNibbles(r.data);
-    return d && d.addr === SONG_POS_READ.addr ? decodeSongPos(d.bytes) : null;
+    const pos = d && d.addr === SONG_POS_READ.addr ? decodeSongPos(d.bytes) : null;
+    if (pos) pos.t = (t0 + performance.now()) / 2;   // when the step was read: about halfway
+    return pos;
   }
   // the chain block (active + chosen next), silent: two reads (32 + 8 bytes)
   async function readChain() {
