@@ -417,3 +417,12 @@ Vierter Mitschnitt (MIDI-Kanäle): `F0 00 20 32 00 01 0A 0E 01 <OUT> <IN> F7`, K
 0-basiert (00 = Kanal 1), das erste Byte ist immer 01, kein angehängtes 00. Beispiel
 `0E 01 00 02` → 0x76 liefert `00 02` (OUT 1, IN 3). SynthTribe liest nach jeder Änderung
 mit 0x75 zurück.
+
+Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
+- `7A n` und `7C …` werden nur im Zustand 1 angenommen. `03 21` versetzt die TD-3 also
+  in den Einrichtmodus, danach folgen 79/7A/7C, `03 20` schaltet ein.
+- `7A n`: Total Device, 1–15 (0 oder ≥16 → Standardwert).
+- `7C m …`: Voice Mode m = 1, 2, 3 oder 4 (anderes → 0). SynthTribe kennt Mono, Poly,
+  Unisono. Aus Mitschnitt sicher: 3 = Mono. Nur Modus 3 liest zwei weitere Bytes:
+  Stimmenzahl/Nummer (begrenzt auf Total Device) und Priority 0–2 (>2 → 0).
+  Welche Zahl Poly und Unisono sind (1, 2 oder 4), ist offen.
