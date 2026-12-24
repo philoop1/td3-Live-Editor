@@ -389,6 +389,12 @@
 
   const CSS = `
   #td3cfgView h2 { margin-top: 4px; }
+  #tcCalBox > summary { cursor: pointer; list-style: none; }
+  #tcCalBox > summary::-webkit-details-marker { display: none; }
+  #tcCalBox > summary h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+  #tcCalBox > summary h2::before { content: '▶'; font-size: 11px; transition: transform .15s; }
+  #tcCalBox[open] > summary h2::before { transform: rotate(90deg); }
+  #tcCalBox[open] > summary { margin-bottom: 8px; }
   #td3cfgView .tcGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
   #td3cfgView .tcGrid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #td3cfgView .tcSec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
@@ -431,7 +437,7 @@
       <p class="muted">Enable sends 03 21 · 79 00 · 7A devices · 7C mode (Mono: voice, priority; otherwise 00 00) · 03 20. Disable sends 03 00.</p>
     </div>
 
-    <div class="tcSec"><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2>
+    <details class="tcSec" id="tcCalBox"><summary><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2></summary>
       <div class="row"><button id="tcCalStart">▶ Start</button> <button id="tcCalExit" class="tcCalOn">■ Exit</button>
         <span class="muted">Measure the CV OUT with a meter. Start loads the stored table; Save writes all 5 points.</span></div>
       <div class="row" style="margin-top:8px" id="tcCalPts"><span>Point</span>${[0, 1, 2, 3, 4].map(p => `<button data-p="${p}">${p + 1} V</button>`).join('')}
@@ -451,7 +457,7 @@
         <button id="tcCalDef" class="tcCalOn danger" title="Loads the factory table – saving afterwards overwrites your calibration">⚠ Factory default…</button>
       </div>
       <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
-    </div>
+    </details>
 
     <div class="tcSec"><h2>Patched firmware</h2>
       <p class="muted" id="tcPatchNote"></p>
