@@ -561,3 +561,8 @@ Flashen (macht der Nutzer): Pattern-Backup (.syx) vorhanden; rv0s Seite →
 „Use a firmware file from your computer instead“ → die -plus.syx → „Unknown TD-3 firmware …
 checksum OK“ → Flash (Ablauf wie in Abschnitt Flash-Versuch: ggf. Chrome neu, Check TD-3, „No“),
 danach Patterns per Restore. Zurück: dieselbe Seite mit rv0s 30.3.0 (eingebaut) oder 1.3.7.
+- 24.12.2026: plus am Gerät geflasht, läuft; Randomize (aktives Pattern) funktioniert.
+- Idee für später (Nutzer, zurückgestellt): Zufalls-Generator in der App mit wählbarer Tonleiter und
+  Reglern für Wahrscheinlichkeit von Slide, Accent, Tonumfang usw. (braucht keine Firmware).
+- Stufe 2 Vorbereitung: RAM-Inspektor in web/v2 (40-Lesen von 0x200003C8–0x2000044F, 0x20000BE4–BFF,
+  0x20001A44–AA3) → Nutzer macht Snapshots beim Pattern-/Gruppen-/A/B-Wechsel (gestoppt und laufend).
