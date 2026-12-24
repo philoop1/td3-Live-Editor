@@ -461,3 +461,7 @@ Kalibrier-Schritt im Detail (0x0800ABA8, in 1.3.7 und n0n gleich):
   Erklärt das Symptom „nur 5 V reagiert“, falls SynthTribe den Punkt falsch schickt.
   Noch zu bestätigen mit einem Mitschnitt: nur 1 V wählen, einmal Increment, einmal Decrement.
 - Im Mitschnitt kam einmal `0D 40 …` = Save (Werte waren unverändert).
+- Nutzerbefund: Der Spannungspunkt, der beim Start angehakt ist, lässt sich verstellen;
+  ein Wechsel des Kästchens nach Start kommt nicht an (SynthTribe-Fehler). Umweg: pro Punkt
+  Exit → Punkt anhaken → Start → einstellen → Save. Start lädt die gespeicherte Tabelle,
+  Save schreibt alle 5 Werte, früher gespeicherte Punkte bleiben also erhalten.
