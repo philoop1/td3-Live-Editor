@@ -175,6 +175,7 @@
   <div class="panel" id="editMain">
     <div class="row" style="justify-content: space-between">
       <div class="row">
+        <button id="clearBtn" title="Empties the pattern in the editor (Undo brings it back)">Clear</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
         <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
@@ -201,12 +202,9 @@
 
   <div class="panel" id="editPanel">
     <div class="row">
-      <button id="playBtn">▶ Play</button>
+      <button id="playBtn" title="Starts the TD-3 (MIDI Start) – with Send clock also the clock at the BPM (TD-3 on external / MIDI clock); again: Stop">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
-      <label><input id="sendClock" type="checkbox"> Send clock</label>
-      <label>Velocity normal <input id="velN" type="number" min="1" max="127" value="80" style="width:60px"></label>
-      <label>Accent <input id="velA" type="number" min="1" max="127" value="127" style="width:60px"></label>
-      <button id="clearBtn">Clear</button>
+      <label title="Send MIDI clock at the BPM with Start (the TD-3 must be set to external / MIDI clock)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
@@ -214,7 +212,6 @@
         <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
       </span>
     </div>
-    <p class="muted">Plays the pattern as MIDI notes to the TD-3 (keep the TD-3 sequencer stopped). Changes take effect from the next loop.</p>
 
     <div class="row" style="margin-top:14px">
       <label>Group <select id="grpSel"></select></label>
@@ -228,11 +225,9 @@
       <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
       <span id="targetInfo" class="muted"></span>
     </div>
-    <p class="muted">“↓ Take” finds the slot by itself. Fetch/Write here are for manual use only.</p>
 
     <div class="row" style="margin-top:14px">
       <button id="saveBtn">Save pattern (.json)</button>
-      <button id="diagBtn" title="Captured notes, raw MIDI and all fetched dumps in one file (for troubleshooting)">Save diagnosis</button>
       <label><input id="loadFile" type="file" accept=".json,.syx" style="max-width:240px"></label>
     </div>
   </div>
@@ -348,7 +343,7 @@ function fsOn() { return document.fullscreenElement || document.webkitFullscreen
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
-  const pos = player ? S.playPos : (S.ref || cap.phaseKnown) ? S.livePos : -1;
+  const pos = player && $('sendClock').checked ? S.playPos : (S.ref || cap.phaseKnown) ? S.livePos : -1;
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
   // so the drawing is not stretched; on a wide screen the width follows the element
@@ -1050,23 +1045,18 @@ function startPlay() {
     if (player) {
       const p = S.edit, dur = stepMs(p);
       const pos = Math.floor((now - (player.loopStart - p.length * dur)) / dur);
-      if (pos !== S.playPos && pos >= 0 && pos < p.length) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+      // the play head only when the app sends the clock (otherwise the TD-3's own tempo is not known)
+      if ($('sendClock').checked && pos !== S.playPos && pos >= 0 && pos < p.length) { S.playPos = pos; if (S.mode === 'edit') draw(); }
     }
   };
   player.timer = setInterval(tick, 20); tick();
 }
 function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
 function scheduleLoop() {
-  const p = TD3.clonePattern(S.edit), dur = stepMs(p), t0 = player.loopStart, ch = S.channel;
-  if ($('sendClock').checked) {
-    if (!player.clockStarted) { send([0xFA], t0); player.clockStarted = true; }
-    for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
-  }
-  const ev = TD3.playEvents(p, { velNormal: Number($('velN').value), velAccent: Number($('velA').value) });
-  for (const e of ev) {
-    const t = t0 + (e.step + e.frac) * dur;
-    send(e.type === 'on' ? [0x90 | ch, e.note, e.vel] : [0x80 | ch, e.note, 0], t);
-  }
+  // Play starts the TD-3 itself (MIDI Start, with Send clock also the clock) – no notes are sent
+  const p = S.edit, dur = stepMs(p), t0 = player.loopStart;
+  if (!player.started) { send([0xFA], t0); player.started = true; }
+  if ($('sendClock').checked) for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
   player.loopStart = t0 + p.length * dur;
 }
 function stopPlay() {
@@ -1074,8 +1064,7 @@ function stopPlay() {
   clearInterval(player.timer);
   if (S.output) {
     if (S.output.clear) S.output.clear();
-    if ($('sendClock').checked) send([0xFC]);
-    send([0xB0 | S.channel, 123, 0]);
+    send([0xFC]);
   }
   player = null; S.playPos = -1;
   $('playBtn').textContent = '▶ Play'; $('playBtn').classList.remove('on');
@@ -1383,17 +1372,7 @@ function found(best, others) {
   }
 }
 
-// ---------- diagnosis ----------
-const scanDumps = {};
-$('diagBtn').onclick = () => {
-  if (S.lastDump) scanDumps['last'] = hex(S.lastDump);
-  download('td3-diagnose.json', {
-    time: new Date().toISOString(),
-    input: S.input && S.input.name, output: S.output && S.output.name,
-    live: S.live, liveRaw: S.liveRaw, liveRot: S.liveRot, liveInfo: S.liveInfo, notes: cap.notes, clocks: cap.clocks, phaseKnown: cap.phaseKnown,
-    edit: S.edit, codec: S.codec, target: S.target, chain: S.chain, status: $('sysState').textContent, dumps: scanDumps, cache: S.slotCache, rawLog,
-  });
-};
+const scanDumps = {};   // fetched dumps of the last slot search
 
 // ---------- files ----------
 function download(name, data) {
@@ -2186,9 +2165,8 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '#playBtn': ['Play', 'Plays the pattern as MIDI notes to the TD-3.'],
+  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop); with Send clock the app also sends the clock at the BPM.'],
   '#saveBtn': ['Save pattern', 'Saves the editor pattern as a .json file.'],
-  '#diagBtn': ['Save diagnosis', 'Captured notes, raw MIDI and fetched dumps in one file, for troubleshooting.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
