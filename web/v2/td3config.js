@@ -256,6 +256,18 @@
     act.next = mem[0xBF8] != null && u32(0xBF8) !== 0 && mem[0xC08] != null ? blk(u32(0xBFC), u32(0xC00), u32(0xC04), mem[0xC08]) : null;
     return act;
   }
+  // what plays: the sequencer's own block (group 0x3F8, A/B, current slot) – it changes at the pattern
+  // end; 0x0404 (loaded pattern) is only the fallback when the block is not plausible
+  function decodePlaying(mem) {
+    const u32 = a => (mem[a] | (mem[a + 1] << 8) | (mem[a + 2] << 16) | (mem[a + 3] << 24)) >>> 0;
+    const loaded = mem[0x404] == null ? null : decodeLoaded([mem[0x404], mem[0x405]]);
+    const g = mem[0x3F8] == null ? null : u32(0x3F8);
+    const chain = decodeChain(mem);
+    const pos = mem[0x420] == null ? null : decodeSongPos(Array.from({ length: 12 }, (_, k) => mem[0x420 + k] | 0));   // step + running
+    if (chain && g != null && g <= 3) return { idx: g * 16 + chain.ab * 8 + chain.cur, loaded, g, chain, pos };
+    if (typeof loaded === 'number') return { idx: loaded, loaded, g: loaded >> 4, chain: null, pos };
+    return null;
+  }
   // the pattern indices (group*16 + AB*8 + slot) of a chain block in group g
   const chainIdx = (g, c) => { const out = []; for (let k = c.first; k <= c.last; k++) out.push(g * 16 + c.ab * 8 + k); return out; };
 
@@ -346,7 +358,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -925,6 +937,21 @@
     const d = r && decodeNibbles(r.data);
     return d && d.addr === 0x0404 && d.bytes.length === 2 ? decodeLoaded(d.bytes) : null;
   }
+  // what the sequencer plays (fast follow, silent): 0x03F8 × 16 (group u32 at 0x3F8, loaded pattern
+  // u16 at 0x404) and 0x0BE4 × 32 (current / first / last slot, A/B, chosen-next flag + slot + first);
+  // with full = true also 0x0C04 × 8 (chosen-next last + A/B). Returns { idx, loaded, g, chain } or null.
+  async function readPlaying(full) {
+    if (!st.feats.ramRead) return null;
+    const mem = {};
+    const reqs = [{ addr: 0x03F8, n: 16 }, { addr: 0x0BE4, n: 32 }, { addr: 0x0420, n: 12 }].concat(full ? [{ addr: 0x0C04, n: 8 }] : []);
+    for (const q of reqs) {
+      const r = await xfer(B.ramRead(q.addr, q.n), 'RAM playing', [0x41], 300, true, true);
+      const d = r && decodeNibbles(r.data);
+      if (!d || d.addr !== q.addr) return null;
+      d.bytes.forEach((v, k) => { mem[q.addr + k] = v; });
+    }
+    return decodePlaying(mem);
+  }
   // song position (silent, one request)
   async function readSongPos() {
     if (!st.feats.ramRead) return null;
@@ -949,5 +976,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readSongPos, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log });
 })(typeof window !== 'undefined' ? window : this);

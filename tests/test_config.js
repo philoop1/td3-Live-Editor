@@ -318,5 +318,20 @@ test('linked patterns from RAM (chain block 0x0BE4..0x0C0B)', () => {
   assert.strictEqual(C.decodeChain(mem), null);
 });
 
+test('fast follow: what plays comes from the sequencer block, with the step for the locator', () => {
+  const mem = {}, put32 = (a, v) => { for (let k = 0; k < 4; k++) mem[a + k] = (v >> (8 * k)) & 255; };
+  for (let a = 0x3F8; a < 0x408; a++) mem[a] = 0;
+  for (let a = 0xBE4; a < 0xC04; a++) mem[a] = 0;
+  for (let a = 0x420; a < 0x42C; a++) mem[a] = 0;
+  put32(0x3F8, 1); put32(0xBE8, 2); put32(0xBEC, 1); put32(0xBF0, 3); mem[0xBF4] = 0;   // II, A2..A4, playing A3
+  mem[0x404] = (17 << 6) & 255; mem[0x405] = (17 << 6) >> 8;                            // 0x0404 still says A2
+  put32(0x420, 5); put32(0x428, 1);
+  const pl = C.decodePlaying(mem);
+  assert.strictEqual(pl.idx, 18); assert.strictEqual(pl.loaded, 17);
+  assert.deepStrictEqual(pl.pos, { step: 5, running: true });
+  put32(0xBF0, 9);                                                     // block not plausible: 0x0404
+  assert.strictEqual(C.decodePlaying(mem).idx, 17);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
