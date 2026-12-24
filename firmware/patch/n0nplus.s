@@ -6,7 +6,12 @@
 @   40 lo hi n         -> 41 lo hi n' <2n' nibbles hi first>   read RAM 0x20000000+(lo|hi<<7)&0x1FFF, n<=32
 @   42 lo hi n         -> 43 lo hi n' <2n' nibbles hi first>   read external EEPROM addr lo|hi<<7 (0..0x3FFF), n<=32
 @   44 i1 i0 v1 v0     (no reply)  track_set(current track, i, v), i<=0xFA (0xFA = length-1, v<=0xF9)
+@   48 t               (no reply)  transpose now: t = 0..12 semitones (selected 0x200003CC, effective 0x20000444,
+@                                  rv0 copies +0x0F/+0x54); t > 12 counts as 0
 @   58                 (no reply)  CHANGED: randomize the active pattern only, keep its length and triplet flag
+@   78 (pattern write, stock)      CHANGED: if it is the loaded pattern and the sequencer runs, the data goes into
+@                                  the play buffer at once (stock: only at the next pattern start); the note index
+@                                  0x2000042C is then recounted for the current step, so edits are heard at once
 @ Start+Clear on the device: same as 58 (was: randomize all 64 patterns).
 @ Entry at hook: r0 = command byte, r7 = &msg[7], r4 = 1, r6 = 0x20000504, sl = 0x0800D7A7 (header),
 @ sp = unused 0x12C dispatcher frame. Exit for handled commands: b.w 0x0800A9B0.
@@ -15,6 +20,10 @@
 @ hook: replaces "ldr.w r8, [pc, #0x364]" at 0x0800A1EC (bl hook)
 hook:
     ldr.w   r8, lit_12fc
+    cmp     r0, #0x48
+    bne     not48
+    b.w     0x080075BC          @ (keystone mis-encodes conditional b.w to absolute targets: avoid them)
+not48:
     cmp     r0, #0x44
     beq     trk
     and     ip, r0, #0xFD
@@ -107,11 +116,12 @@ fin:
     bl      0x080099C0
     b.w     0x0800A9B0
 
-@@ region RF 0x08003B88 248
+@@ region RF 0x08003B88 200
 @ Replaces rv0's rand_fill(r0 = first pattern offset (index*16), r1 = count) in place (same entry,
 @ same callers: 0x08003568 "all 64" for blank EEPROM, 0x0800FCFE). New: every pattern keeps its old
 @ length (first step with low nibble 0xE) and its triplet flag (step 16 low nibble 0xD); random steps
 @ never become an end marker. No LED blinking. Ends with a reload like the original.
+@ The PRNG is seeded once from SysTick (the original also mixed in RAM words; dropped for space).
 rf:
     push    {r4, r5, r6, r7, r8, sb, lr}
     sub     sp, #20
@@ -121,20 +131,7 @@ rf:
     ldrh    r2, [r4, #0x2a]
     cbnz    r2, seeded
     mov.w   r3, #0xE000E000
-    ldr.w   r1, [r4, #0x25c]
     ldr     r3, [r3, #0x18]
-    add     r3, r1
-sd:
-    lsrs    r1, r3, #15
-    eor.w   r3, r1, r3, lsl #1
-    lsls    r1, r2, #1
-    add.w   r1, r1, #0x20000000
-    adds    r2, #1
-    ldrh.w  r1, [r1, #0xcf4]
-    cmp     r2, #0x18
-    uxth    r1, r1
-    eor.w   r3, r3, r1
-    bne     sd
     strh    r3, [r4, #0x2e]
     movw    r3, #0x3bb5
     strh    r3, [r4, #0x2a]
@@ -205,4 +202,64 @@ rnd_cur:
     b       rf
     .align 2
 lit_1a44r:
+    .word   0x20001A44
+
+@@ region RC 0x08003C50 48
+@ end of the 0x78 pattern write (from LV): r1 = play buffer 0x20000D54, already copied, IRQs off.
+@ note index = number of note steps (bit set in +0x34 and not in +0x36) before the current step,
+@ exactly what the step code (0x08008004) would have counted itself.
+rc:
+    ldrh    r0, [r1, #0x34]
+    ldrh    r2, [r1, #0x36]
+    bics    r0, r2
+    mov.w   r2, #0x20000000
+    ldr.w   r1, [r2, #0x420]
+    movs    r3, #1
+    lsls    r3, r1
+    subs    r3, #1
+    ands    r0, r3
+    movs    r1, #0
+rc1:
+    cbz     r0, rc2
+    subs    r3, r0, #1
+    ands    r0, r3
+    adds    r1, #1
+    b       rc1
+rc2:
+    str.w   r1, [r2, #0x42c]
+    cpsie   i
+    b.w     0x0800A9B0
+
+@@ region LV 0x0800A8D4 20
+@ in the 0x78 handler, after "running: 0x20000404 = 0xFFFF" (kept, so the pattern start still reloads
+@ from EEPROM as before) and at the stopped-path target 0x0800A8D6: copy the decoded pattern
+@ (r8 = 0x20000EFA, 56 bytes) into the play buffer, then recount the note index (RC).
+    cpsid   i
+    ldr     r1, [pc, #0x120]
+    movs    r0, #0x37
+lv1:
+    ldrb.w  r2, [r8, r0]
+    strb    r2, [r1, r0]
+    subs    r0, #1
+    bpl     lv1
+    b.w     0x08003C50
+
+@@ region T48A 0x080075BC 24
+@ 48 t: r7 = &msg[7]
+t48:
+    ldrb    r1, [r7, #1]
+    cmp     r1, #12
+    it      hi
+    movhi   r1, #0
+    mov.w   r2, #0x20000000
+    str.w   r1, [r2, #0x3cc]
+    str.w   r1, [r2, #0x444]
+    b.w     0x080086A2
+
+@@ region T48B 0x080086A2 18
+    ldr     r3, [pc, #12]
+    strb    r1, [r3, #0xf]
+    strb.w  r1, [r3, #0x54]
+    b.w     0x0800A9B0
+    nop
     .word   0x20001A44

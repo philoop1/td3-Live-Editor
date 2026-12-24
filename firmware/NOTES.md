@@ -587,3 +587,41 @@ n0n: Gruppenschalter wählt nur vor, geladen wird erst mit der Pattern-Taste (ne
 Transpose bleibt nach dem Loslassen gesetzt (0x3CC = 3 in Dump 06 und 07).
 Folgerung für Stufe 2: Kein rohes RAM-Schreiben, sondern Pattern-Wahl über dieselbe Funktion wie
 die Pattern-Taste (setzt alle Kopien selbst) und Transpose über die Funktion der Transpose-Taste.
+
+## 8. Build „plus“ Stufe 2: Live-Editieren (24.12.2026, gebaut, am Gerät noch nicht getestet)
+
+Ausgabe `firmware/out/td-3-n0nx0xed_30.3.0-plus.syx`, Image 55 292 B, Summe 0x560CCF,
+sha256 `ed10fef334b6…`, Re-Encode byte-genau. Version weiter 30.3.0.
+
+**Kernidee:** Der Stock-Befehl `78` (Pattern schreiben) kopiert die Daten schon heute sofort in den
+Abspielpuffer 0x20000D54, aber nur bei gestopptem Sequencer (0x0800A8C2…). Bei laufendem setzte er nur
+0x20000404 = 0xFFFF (Neuladen am Pattern-Anfang). Jetzt kopiert er in beiden Fällen sofort; das
+0xFFFF-Setzen bleibt (Pattern-Anfang lädt wie bisher aus dem EEPROM, auch rv0s Zusatzdaten).
+Danach wird der Notenindex 0x2000042C neu gezählt. **Der Editor braucht dafür keinen neuen Befehl:**
+jedes normale Speichern des gerade geladenen Patterns ist sofort hörbar.
+
+Abspielweg (0x08008004, je Schritt s = [0x20000420]): Bit s in +0x36 (Pause) → Gate aus;
+sonst Bit s in +0x34 (Note) → Tonhöhe/Accent/Slide aus Puffer +1/+0x11/+0x21 [Index 0x2000042C],
+Index + 1; sonst (Tie) nichts. Note = (Tonhöhe & 0x7F) + [0x20000444]. Also Index vor Schritt s
+= popcount((+0x34 & ~+0x36) & ((1 << s) − 1)) – genau das rechnet RC aus, mit gesperrten IRQs
+(cpsid/cpsie), damit kein Schritt-Interrupt dazwischenfunkt.
+
+| Teil | Ort | Größe |
+|---|---|---|
+| LV: Kopierschleife + Sprung nach RC | 0x0800A8D4 (im 0x78-Handler, statt „laufend → später“ + Kopierschleife) | 20 / 20 B |
+| RC: Index neu zählen | 0x08003C50 (Ende von rv0s rand_fill-Bereich) | 44 / 48 B |
+| RF: rand_fill (Seed jetzt nur aus SysTick) | 0x08003B88 | 188 / 200 B |
+| `48 t` Teil A | 0x080075BC (toter Zweig) | 24 / 24 B |
+| `48 t` Teil B | 0x080086A2 (toter LED-Zweig) | 18 / 18 B |
+| Hook (+ Verteiler für 48) | 0x0800FF58 | 164 / 168 B |
+
+`48 t` (keine Antwort): Transpose sofort, t = 0..12 (> 12 zählt als 0). Setzt 0x200003CC (gewählt),
+0x20000444 (wirksam, sofort hörbar), rv0s 0x20001A44+0x0F (Quelle, wird im Stopp nach 0x3CC kopiert)
+und +0x54 (LED-Anzeige, Track-Aufnahme).
+
+Keystone-Falle: bedingtes `b.w` auf absolute Adressen wird falsch codiert (Ziel 0x0801751E statt
+0x080075BC). build.py prüft jetzt alle Sprungziele der Patch-Bereiche (müssen im Image liegen).
+
+Offen am Gerät: (1) Note im laufenden Pattern ändern → sofort hörbar? (2) Pause↔Note vor dem
+aktuellen Schritt → Tonhöhen danach richtig? (mit `40` 0x20000420/0x2000042C mitlesen: Index muss
+der Zahl der Noten vor dem Schritt entsprechen) (3) `48` hörbar sofort, bleibt nach Stopp/Start.

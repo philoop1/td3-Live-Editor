@@ -22,9 +22,12 @@ EXPECT = {
     0x0800DE94: "f5f768fb",          # bl 0x08003568 (Start+Clear)   -> bl rnd_cur
     0x0800A23A: "fcf72dfe",          # bl 0x08006E98 (SysEx 58)      -> bl rnd_cur
 }
-REGION_SHA = {                       # sha256 prefix of the original bytes of in-image regions
-    (0x080035FC, 88): "9e5d154c33809602",    # dead stock block (gate/accent test pulse)
-    (0x08003B88, 248): "f84530dd2e6fb13c",   # rv0 rand_fill + its literal pool
+REGION_SHA = {                       # sha256 prefix of the original bytes of in-image areas
+    (0x080035FC, 88): "9e5d154c33809602",    # dead stock block (gate/accent test pulse)       -> D1
+    (0x08003B88, 248): "f84530dd2e6fb13c",   # rv0 rand_fill + its literal pool                -> RF, RC
+    (0x080075BC, 24): "0d9e274ab95c772b",    # dead branch (rv0 made bls at 0x080075BA a b)    -> T48A
+    (0x080086A2, 18): "fdbac46fde63b735",    # dead LED-mode branch (rv0 cbz->b at 0x080086A0) -> T48B
+    (0x0800A8D4, 20): "90be9ac6322dad45",    # 0x78 pattern write: "running -> reload later" + copy loop -> LV
 }
 
 
@@ -77,10 +80,12 @@ def main(src_syx, out_syx):
         addr[name] = (a, code)
         print("region %-3s %08X %3d / %3d bytes" % (name, a, len(code), size))
 
-    # in-image regions: fill whole region with code, pad with 0xBF00-style nops (00 BF)
-    for name in ("D1", "RF"):
-        a, code = addr[name]
-        size = [s for n, x, s, c in regs if n == name][0]
+    # in-image regions: must lie inside a checked area; fill with code, pad with nops (00 BF)
+    for name, a, size, code in regs:
+        if name == "END":
+            continue
+        assert any(x <= a and a + size <= x + n for (x, n) in REGION_SHA), name + " outside checked areas"
+        assert size % 2 == 0 or len(code) == size
         pad = bytes(code) + b"\x00\xbf" * ((size - len(code)) // 2)
         img[a - BASE:a - BASE + size] = pad
     # END region: append
@@ -109,7 +114,14 @@ def main(src_syx, out_syx):
           hex(info2["sum"]), "sha256", hashlib.sha256(img).hexdigest()[:12])
 
     md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A):
+    # every branch target inside a patched region must stay inside the image (keystone once
+    # mis-encoded conditional b.w to absolute targets)
+    for name, a, size, code in regs:
+        for i in md.disasm(bytes(img[a - BASE:a - BASE + len(code)]), a):
+            if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
+                t = int(i.op_str[1:], 16)
+                assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 
