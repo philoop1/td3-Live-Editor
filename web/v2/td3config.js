@@ -186,6 +186,12 @@
   const INSPECT_RANGES = [
     { from: 0x03C8, to: 0x03FF }, { from: 0x0400, to: 0x044F }, { from: 0x0BE4, to: 0x0BFF }, { from: 0x1A44, to: 0x1AA3 },
   ];
+  // the firmware answers at most 32 bytes per 40 / 42: longer reads are split into 32-byte pieces
+  function splitReads(reqs) {
+    const out = [];
+    for (const q of reqs) for (let o = 0; o < q.n; o += 32) out.push({ addr: q.addr + o, n: Math.min(32, q.n - o) });
+    return out;
+  }
   function inspectRequests(ranges = INSPECT_RANGES) {     // 40 reads, at most 32 bytes each
     const out = [];
     for (const r of ranges) for (let a = r.from; a <= r.to; a += 32) out.push({ addr: a, n: Math.min(32, r.to - a + 1) });
@@ -215,7 +221,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -371,7 +377,7 @@
   // patched firmware
   async function readBlocks(cmd, reqs, label) {
     const mem = {};
-    for (const q of reqs) {
+    for (const q of splitReads(reqs)) {
       const bytes = cmd === 0x40 ? B.ramRead(q.addr, q.n) : B.eepromRead(q.addr, q.n);
       const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1]);
       const d = r && decodeNibbles(r.data);

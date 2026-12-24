@@ -124,5 +124,15 @@ test('RAM inspector: changed bytes and text copy', () => {
   assert.strictEqual(C.inspectText('Gruppe 2, B, Slot 5, gestoppt', mem, r), '# Gruppe 2, B, Slot 5, gestoppt\n0x20000BE4  01 09 03 04');
 });
 
+test('reads longer than 32 bytes are split (running pattern 0x0420 × 0x28)', () => {
+  assert.deepStrictEqual(C.splitReads([{ addr: 0x0420, n: 0x28 }]), [{ addr: 0x0420, n: 32 }, { addr: 0x0440, n: 8 }]);
+  assert.deepStrictEqual(C.splitReads([{ addr: 0x03F4, n: 12 }]), [{ addr: 0x03F4, n: 12 }]);
+  const parts = C.splitReads(C.LIVE_READS);
+  assert.ok(parts.every(q => q.n <= 32));
+  assert.ok(parts.some(q => q.addr <= 0x0444 && q.addr + q.n >= 0x0448), 'effective transpose 0x20000444 is read');
+  assert.deepStrictEqual(parts.map(q => C.hx(C.B.ramRead(q.addr, q.n)).slice(21, -3)),
+    ['40 74 07 0C', '40 64 17 14', '40 04 08 02', '40 20 08 20', '40 40 08 08', '40 4C 07 04']);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
