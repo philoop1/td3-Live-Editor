@@ -146,5 +146,23 @@ test('transpose 48 t and its read-back', () => {
   assert.ok(!C.transposeOk(5, null));                              // no reply
 });
 
+test('plus controls: hidden without detection, usable after it, locked only with a reason', () => {
+  const none = C.plusUi(C.patchFeatures({}), false);
+  assert.deepStrictEqual(none, { trShown: false, trEnabled: false, trMsg: '', iwShown: false });
+  const plus = C.patchFeatures({ ramRead: true, eepromRead: true });
+  assert.deepStrictEqual(C.plusUi(plus, false), { trShown: true, trEnabled: true, trMsg: '', iwShown: true });
+  const st1 = C.plusUi(plus, true);
+  assert.ok(st1.trShown && !st1.trEnabled && /stage 1/.test(st1.trMsg) && st1.iwShown);
+});
+test('hidden rows really disappear (.row display:flex must not override [hidden])', () => {
+  const fs = require('fs'), path = require('path');
+  const js = fs.readFileSync(path.join(__dirname, '../web/v2/td3config.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/v2/index.html'), 'utf8');
+  assert.ok(/#td3cfgView \[hidden\] \{ display: none !important; \}/.test(js));
+  assert.ok(/\[hidden\] \{ display: none !important; \}/.test(html));
+  assert.ok(/id="instantWrap" hidden/.test(html) && /id="instantSw"/.test(html));   // "at once" sits in the editor bar
+  assert.ok(!/id="tcIw"/.test(js));
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -225,13 +225,22 @@
 
   const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
   // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
+  // what the plus controls show: visible only when detected; locked only with a reason
+  function plusUi(feats, no48) {
+    const f = feats || {};
+    return {
+      trShown: !!f.transpose, trEnabled: !!f.transpose && !no48,
+      trMsg: !f.transpose ? '' : no48 ? '48 not supported by this build (stage 1)' : '',
+      iwShown: !!f.instantWrite,
+    };
+  }
   const transposeOk = (t, readBack) => readBack != null && readBack === clamp(t, 0, 12);
 
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -292,11 +301,12 @@
       for (const key of Object.keys(PROBES)) {
         const p = PROBES[key];
         const bytes = p.cmd === 0x40 ? B.ramRead(p.addr, 1) : B.eepromRead(p.addr, 1);
-        const a = await xfer(bytes, `probe patched firmware: ${key === 'ramRead' ? 'RAM' : 'EEPROM'} read, 1 byte`, [p.cmd + 1, 0x01], 400, true);
+        const a = await xfer(bytes, `probe patched firmware: ${key === 'ramRead' ? 'RAM' : 'EEPROM'} read, 1 byte`, [p.cmd + 1, 0x01], 800, true);
         probed[key] = probeMatches(key, a);
       }
     }
     st.probed = mayProbe(st.ver); st.feats = patchFeatures(probed); st.no48 = false;
+    $('tcTrState').textContent = ''; delete $('tcTrState').dataset.extra;
     renderPatch();
     if (st.feats.transpose) await trLoad();
   }
@@ -512,15 +522,8 @@
     const back = await readByte(TRANSPOSE_EFF_ADDR, 'RAM effective transpose');
     if (transposeOk(t, back)) { $('tcTrState').textContent = `effective transpose ${back}`; return; }
     st.no48 = true;
-    $('tcTrState').textContent = '48 not supported by this build (stage 1)' + (back == null ? ' – no reply' : ` – 0x20000444 = ${back}`);
+    $('tcTrState').dataset.extra = back == null ? ' – no reply' : ` – 0x20000444 = ${back} (read again with ↻ to retry)`;
     renderPatch();
-  }
-  function iwSet(on) {
-    const ok = !!st.feats.instantWrite;
-    const v = ok && on;
-    if (io && io.setInstantWrite) io.setInstantWrite(v);
-    $('tcIw').checked = v; $('tcIw').disabled = !ok;
-    try { localStorage.setItem('td3.instantWrite', JSON.stringify(!!on)); } catch (e) {}
   }
 
   // ---- RAM inspector (40 only, nothing is written) ----
@@ -593,17 +596,18 @@
     $('tcPlus').hidden = !(st.feats.trackWrite || st.feats.randomize);
     $('tcTrkLoad').disabled = !st.feats.trackWrite; $('tcRnd').disabled = !st.feats.randomize;
     if (!st.feats.trackWrite) { st.trk = null; }
-    $('tcTrBox').hidden = !st.feats.transpose;
-    $('tcIwRow').hidden = !st.feats.instantWrite;
-    $('tcTr').disabled = !st.feats.transpose || !!st.no48;
-    { let pref = false; try { pref = JSON.parse(localStorage.getItem('td3.instantWrite')) === true; } catch (e) {}
-      const ok = !!st.feats.instantWrite; if (io && io.setInstantWrite) io.setInstantWrite(ok && pref); $('tcIw').checked = ok && pref; $('tcIw').disabled = !ok; }
+    const ui = plusUi(st.feats, st.no48);
+    $('tcTrBox').hidden = !ui.trShown; $('tcTr').disabled = !ui.trEnabled;
+    if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
+    $('tcIwHint').hidden = !ui.iwShown;
+    if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     trkRender();
   }
 
   const CSS = `
   #td3cfgView h2 { margin-top: 4px; }
+  #td3cfgView [hidden] { display: none !important; }   /* .row (display:flex) must not override hidden */
   #tcCalBox > summary { cursor: pointer; list-style: none; }
   #tcCalBox > summary::-webkit-details-marker { display: none; }
   #tcCalBox > summary h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
@@ -706,9 +710,7 @@
         <label title="48 t: transpose at once (0–12); read back from 0x20000444">Transpose <input id="tcTr" type="range" min="0" max="12" step="1" value="0" style="width:180px"></label>
         <b id="tcTrVal">0</b> <span id="tcTrState" class="muted"></span>
       </div>
-      <div id="tcIwRow" hidden class="row" style="margin-top:8px">
-        <label title="The editor sends every change at once (78) instead of 300 ms later; at most one write per 60 ms. The plus firmware stage 2 plays it at once, also while running."><input id="tcIw" type="checkbox" disabled> Editor: write changes at once (plus)</label>
-      </div>
+      <p id="tcIwHint" hidden class="muted">Write at once (78 plays at once on stage 2): the switch “at once” next to Auto-write in the editor.</p>
       <div id="tcInsp" hidden style="margin-top:12px">
         <h2>RAM inspector</h2>
         <div class="row"><button id="tcInspSnap" title="Reads the areas once (40, max. 32 bytes per request)">Snapshot</button>
@@ -772,7 +774,6 @@
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
     $('tcTr').oninput = e => { const v = Number(e.target.value); $('tcTrVal').textContent = v ? '+' + v : '0'; };
     $('tcTr').onchange = e => trSet(Number(e.target.value));
-    $('tcIw').onchange = e => iwSet(e.target.checked);
     $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
     $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
     $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };
