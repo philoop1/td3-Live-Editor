@@ -711,6 +711,7 @@
   }
 
   const CSS = `
+  #configView, #td3cfgView { --dim: #b3bccb; }   /* the Config tab is mostly small grey text: lighter than elsewhere */
   #td3cfgView h2 { margin-top: 4px; }
   #td3cfgView [hidden] { display: none !important; }   /* .row (display:flex) must not override hidden */
   #tcCalBox > summary { cursor: pointer; list-style: none; }
