@@ -48,7 +48,7 @@ test('calibration steps (capture poly.2)', () => {
   eq(C.B.calExit(), '03 00');
 });
 test('dangerous commands are refused', () => {
-  for (const body of [[0x7D], [0x03, 0x30], [0x50, 0x06], [0x5C]]) assert.throws(() => C.msg(...body), /refused/);
+  for (const body of [[0x7D], [0x03, 0x30], [0x50, 0x06], [0x58], [0x5C]]) assert.throws(() => C.msg(...body), /refused/);
   assert.throws(() => C.msg(0x0F, 0x80));
 });
 test('patched firmware commands', () => {

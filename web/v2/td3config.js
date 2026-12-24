@@ -10,7 +10,8 @@
   // ---------- message builders ----------
   function forbidden(body) {
     const c = body[0];
-    return c === 0x7D || c === 0x50 || c === 0x5C || (c === 0x03 && body[1] === 0x30);
+    // 0x58 regenerates all 64 patterns (overwrites them), never send
+    return c === 0x7D || c === 0x50 || c === 0x58 || c === 0x5C || (c === 0x03 && body[1] === 0x30);
   }
   function msg(...body) {
     if (forbidden(body)) throw new Error('refused: command ' + hx(body.slice(0, 2)) + ' is never sent by this app');
