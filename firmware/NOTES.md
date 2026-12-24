@@ -387,3 +387,23 @@ Bis auf Byte 5 passen alle Werte eindeutig zum SynthTribe-Screenshot. Offen: Kod
 von Byte 5 (Multiple Trigger/Mode), das Füllbyte `xx` bei 0x0E und das Format der
 Bestätigung. „Restore Factory Settings“ ist vermutlich 0x7D (setzt Config zurück, nie
 testweise senden).
+
+### Poly Chain (zweiter SynthTribe-Mitschnitt, synthtribepoly.pcapng)
+
+Bestätigung der TD-3 auf jeden Setz-Befehl: `F0 00 20 32 00 01 0A 01 00 F7` (00 = ok).
+
+| Befehl | gesendet | Antwort | Bedeutung (aus Ablauf + Screenshots) |
+|---|---|---|---|
+| `03 21` | Enable, Schritt 1 | ok | Poly Chain einrichten/vorbereiten? |
+| `79 00` | | ok | Position dieses Geräts in der Kette? (0 = erstes) |
+| `03 20` | | ok | Poly Chain an |
+| `7A 02` | | ok | Total Device = 2 |
+| `7C 03 01 02` | | ok | Voice Mode (03 = Mono?), Stimme 1, Priority 02 = Last |
+| `02` | Abfrage | `03 20` | aktueller Modus: 20 = Poly Chain an |
+| `7E` | Abfrage | `7E 00 02 03 01 02` | Poly-Einstellungen: Geräte 2, Mode 03, Stimme 1, Priority Last |
+| `03 00` | Disable | ok | Poly Chain aus (Normalbetrieb) |
+| `02` | Abfrage | `03 00` | Modus 00 = aus |
+
+Ungeklärt: Unterschied 03 21 / 03 20, Bedeutung von 79, Kodierung der Voice-Mode-Werte
+(Poly/Mono/…). Klärt ein Mitschnitt, in dem nur Voice Mode umgestellt wird.
+`7D` (zwischen 7C und 7E) ist Restore Factory Settings: nie testweise senden.
