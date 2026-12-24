@@ -486,3 +486,7 @@ Kalibrierwerte und Notentabelle:
   MIDI-Gerät nicht gefunden (Web-MIDI unter Windows sieht neu angesteckte Geräte oft erst nach
   Neuladen der Seite / Browser-Neustart). Nach Aus/Ein startete die TD-3 einmal erneut im
   Update-Modus, beim nächsten Mal normal mit 1.3.7, Patterns erhalten.
+- 24.12.2026: Flash von n0nx0xed 30.3.0 erfolgreich. Funktionierender Ablauf: Flasher bricht nach
+  `03 30` mit „did not come back in update mode“ ab → Chrome im Task-Manager ganz beenden,
+  TD-3 aus/ein (bleibt im Update-Modus), Chrome neu, Ports wählen, Check TD-3, „No“, Flash,
+  danach Patterns aus dem Flasher-Backup (.syx, 64 × 123 Byte) mit Restore zurück.
