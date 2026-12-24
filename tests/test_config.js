@@ -333,5 +333,20 @@ test('fast follow: what plays comes from the sequencer block, with the step for 
   assert.strictEqual(C.decodePlaying(mem).idx, 17);
 });
 
+test('track builder: bars <-> track bytes, bytes past the length kept, length byte = n-1', () => {
+  const base = new Array(256).fill(0x55);
+  const bars = [{ p: 0, tr: 0 }, { p: 9, tr: 5 }, { p: 15, tr: 12 }];
+  const b = C.barsToTrack(bars, base);
+  assert(b[0] === 0x00 && b[1] === ((5 << 4) | 8 | 1) && b[2] === ((12 << 4) | 8 | 7), 'bar bytes');
+  assert(b[0xFA] === 2 && b[3] === 0x55 && b[0xFB] === 0x55, 'length and rest kept');
+  assert(JSON.stringify(C.trackToBars(b)) === JSON.stringify(bars), 'round trip');
+  assert(C.trackDiff(base, b).length === 4, 'only changed bytes are sent');
+  assert(C.barsToTrack([{ p: 0, tr: 99 }])[0] === (12 << 4), 'transpose clamped to 12');
+});
+test('track builder in the Patterns tab', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../web/v2/index.html'), 'utf8');
+  assert(/id="trackView"/.test(html) && /id="tkWrite"/.test(html) && /id="tkSave"/.test(html), 'panel');
+  assert(/writeTrack/.test(fs.readFileSync(path.join(__dirname, '../web/v2/td3config.js'), 'utf8')), 'writeTrack exported');
+});
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

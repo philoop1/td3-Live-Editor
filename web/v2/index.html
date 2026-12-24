@@ -60,6 +60,19 @@
   .tile svg line { vector-effect: non-scaling-stroke; }
   .tile.stale { opacity: .6; } .tile.none { opacity: .3; }
   .tile.cur { border-color: var(--note); }
+  .ovG.sel { color: var(--note); }
+  .ovG { cursor: pointer; }
+  .tile.tkOff { opacity: .45; }
+  .tile.tkOn { border-color: #4a5a78; }
+  .tile .tkAdd { float: right; padding: 0 5px; line-height: 14px; font-size: 12px; margin: -1px -2px 0 2px; }
+  #tkBars { display: flex; flex-wrap: wrap; gap: 4px; min-height: 48px; padding: 6px; margin-top: 8px; border: 1px dashed var(--line); border-radius: 6px; }
+  #tkBars.drop { border-color: var(--slide); }
+  .tkBar { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; font-size: 12px; text-align: center; }
+  .tkBar.ins { box-shadow: -3px 0 0 var(--slide); }
+  .tkBar .tkN { cursor: pointer; }
+  .tkBar .tkX { display: flex; gap: 2px; align-items: center; margin-top: 2px; }
+  .tkBar .tkX button { padding: 0 4px; line-height: 16px; font-size: 11px; }
+  .tkBar .tkX span { min-width: 24px; color: var(--dim); }
   .tile.drop { border-color: var(--slide); box-shadow: inset 0 0 0 2px var(--slide); }
   .tile.lift { opacity: .35; }
   #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
@@ -243,6 +256,25 @@
   <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
   <div id="ovGrid"></div>
 </div>
+<div id="trackView" class="panel" hidden>
+  <h2>Track – bars from the chosen group</h2>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <label title="Click I–IV in the overview to choose. A track has no group of its own: the TD-3 plays it in the group selected there">Group <b id="tkGrp">I</b></label>
+      <label title="The track on the TD-3 (1–7). Writing needs this track selected on the TD-3">Track <select id="tkTrk"></select></label>
+      <span id="tkLen" class="muted"></span>
+      <button id="tkRead" title="Reads this track from the TD-3 (plus firmware)">↓ Read</button>
+      <button id="tkWrite" title="Writes the bars into this track on the TD-3 – only changed bars (plus firmware; the track must be selected on the TD-3)">↑ Write</button>
+      <button id="tkSave" title="Saves the track as a .json file">Save</button>
+      <button id="tkLoad" title="Loads a track .json file">Load …</button>
+      <input id="tkFile" type="file" accept=".json" hidden>
+      <button id="tkClear">Clear</button>
+    </div>
+    <span id="tkState" class="muted"></span>
+  </div>
+  <p class="muted">+ on a tile of the chosen group or drag it here = add a bar (dropped on a bar = insert before it) · − / + = transpose · × = remove · click the name = open in the editor</p>
+  <div id="tkBars"></div>
+</div>
 <div id="configView" class="panel" hidden>
   <h2>MIDI</h2>
   <div class="row" id="cfgMidi">
@@ -302,6 +334,8 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+// track builder state (Patterns tab); here so the overview can use it from the start
+const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
 const S = {
   mode: 'edit',                 // single page: always the editor
   pendingTake: false, scanning: false,
@@ -1549,12 +1583,12 @@ let ovUndo = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
-  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over';
+  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over'; $('trackView').hidden = v !== 'over';
   $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config';
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
   $('tabConfig').classList.toggle('on', v === 'config');
   if (v === 'config') TD3CFG.shown();
-  if (v === 'editor') draw(); else if (v === 'over') { renderOverview(); renderSong(); }
+  if (v === 'editor') draw(); else if (v === 'over') { renderOverview(); renderTrack(); renderSong(); }
 }
 $('tabEditor').onclick = () => showView('editor');
 $('tabOver').onclick = () => showView('over');
@@ -1633,14 +1667,15 @@ function tileHtml(g, p) {
     info = (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '');
     pic = miniSvg(pat);
   }
-  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '');
-  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}</span></div>${pic}</div>`;
+  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '') + (g === TK.g ? ' tkOn' : ' tkOff');
+  const add = g === TK.g ? `<button class="tkAdd" title="Add as a bar to the track">+</button>` : '';
+  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}${add}</span></div>${pic}</div>`;
 }
 function renderOverview() {
   if ($('overView').hidden) return;
   let h = '';
   for (let g = 0; g < 4; g++) {
-    h += `<div class="ovG">${['I', 'II', 'III', 'IV'][g]}</div>`;
+    h += `<div class="ovG${g === TK.g ? ' sel' : ''}" data-g="${g}" title="Choose group ${['I', 'II', 'III', 'IV'][g]} for the track">${['I', 'II', 'III', 'IV'][g]}</div>`;
     for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
   }
   $('ovGrid').innerHTML = h;
@@ -1716,6 +1751,7 @@ function ovEndDrag() {
   if (!ovDrag) return;
   clearTimeout(ovDrag.timer);
   if (ovDrag.ghost) ovDrag.ghost.remove();
+  tkMark(null);
   document.querySelectorAll('.tile.drop, .tile.lift').forEach(t => t.classList.remove('drop', 'lift'));
   sgMark(null);
   ovDrag = null;
@@ -1736,6 +1772,10 @@ function ovMoveGhost(x, y) {
   sgMark(x, y);
 }
 $('ovGrid').addEventListener('pointerdown', e => {
+  const gl = e.target.closest('.ovG');
+  if (gl) { tkSetGroup(+gl.dataset.g); return; }
+  const ad = e.target.closest('.tkAdd');
+  if (ad) { e.preventDefault(); const t = ad.closest('.tile'); tkAdd(+t.dataset.g, +t.dataset.p); return; }
   const t = e.target.closest('.tile');
   if (!t || !e.isPrimary || e.button > 0) return;
   e.preventDefault();                                   // no text selection while dragging
@@ -1753,6 +1793,7 @@ addEventListener('pointermove', e => {
     ovLift();
   }
   ovMoveGhost(e.clientX, e.clientY);
+  tkMark(tkAt(e.clientX, e.clientY) ? tkDropIndex(e.clientX, e.clientY) : null);
 });
 // while a tile is held, the finger does not scroll the page
 addEventListener('touchmove', e => { if (ovDrag && ovDrag.lifted) e.preventDefault(); }, { passive: false });
@@ -1761,7 +1802,9 @@ addEventListener('pointerup', e => {
   const d = ovDrag;
   if (!d.lifted) { ovEndDrag(); if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 8) ovOpen(d.g, d.p); return; }
   const t = tileAt(e.clientX, e.clientY), onSong = songAt(e.clientX, e.clientY), tg = onSong ? sgDropTarget(e.clientX, e.clientY) : null;
+  const onTrack = tkAt(e.clientX, e.clientY), tkIdx = onTrack ? tkDropIndex(e.clientX, e.clientY) : null;
   ovEndDrag();
+  if (onTrack) { tkAdd(d.g, d.p, tkIdx); return; }
   if (tg) { sgAddSlot(d.g, d.p, tg); return; }
   if (t && t !== d.tile) ovMenu(e.clientX, e.clientY, { g: d.g, p: d.p }, { g: +t.dataset.g, p: +t.dataset.p });
 });
@@ -1916,6 +1959,101 @@ function renderSongSrc() {
   $('sgSrcBox').hidden = !SG.src.length;
   $('sgSrc').innerHTML = SG.src.map((e, i) => sgTile(e.d, e.name, { attrs: `data-i="${i}"` })).join('');
 }
+// ---- track: bars of one group, read from / written to the TD-3's tracks 1–7 (plus firmware) ----
+const TK_GR = ['I', 'II', 'III', 'IV'];
+function tkStore() { localStorage.setItem('td3.track', JSON.stringify({ g: TK.g, t: TK.t, bars: TK.bars })); }
+function tkMsg(m) { $('tkState').textContent = m; }
+function tkPlus() { return !!(window.TD3CFG && TD3CFG.state && TD3CFG.state.feats && TD3CFG.state.feats.trackWrite); }
+function tkSetGroup(g) {
+  if (g === TK.g) return;
+  if (TK.bars.length && !confirm(`Build the track in group ${TK_GR[g]}?\n\nThe bars stay (A/B and slot); the TD-3 plays them from the group selected on it.`)) return;
+  TK.g = g; tkStore(); renderOverview(); renderTrack();
+}
+function tkAdd(g, p, at) {
+  if (g !== TK.g) { tkMsg(`locked: a track plays in one group – choose ${TK_GR[g]} first (click it on the left)`); return; }
+  if (TK.bars.length >= 250) { tkMsg('a track has at most 250 bars'); return; }
+  const i = at == null ? TK.bars.length : at;
+  TK.bars.splice(i, 0, { p, tr: 0 }); tkStore(); renderTrack(); tkMsg(`bar ${i + 1}: ${(p % 8) + 1}${p < 8 ? 'A' : 'B'} added`);
+}
+function tkAt(x, y) { if ($('trackView').hidden) return false; const el = document.elementFromPoint(x, y); return !!(el && el.closest && el.closest('#tkBars')); }
+function tkDropIndex(x, y) { const el = document.elementFromPoint(x, y), b = el && el.closest && el.closest('.tkBar'); return b ? +b.dataset.i : TK.bars.length; }
+function tkMark(i) {
+  $('tkBars').classList.toggle('drop', i != null);
+  document.querySelectorAll('.tkBar.ins').forEach(b => b.classList.remove('ins'));
+  if (i != null && i < TK.bars.length) { const b = document.querySelector(`.tkBar[data-i="${i}"]`); if (b) b.classList.add('ins'); }
+}
+function renderTrack() {
+  if ($('trackView').hidden) return;
+  $('tkGrp').textContent = TK_GR[TK.g];
+  if (!$('tkTrk').options.length) for (let k = 0; k < 7; k++) $('tkTrk').add(new Option(k + 1, k));
+  $('tkTrk').value = TK.t;
+  $('tkLen').textContent = `${TK.bars.length} / 250 bars`;
+  const plus = tkPlus();
+  $('tkRead').disabled = !plus; $('tkWrite').disabled = !plus || !TK.bars.length;
+  $('tkRead').title = plus ? 'Reads this track from the TD-3' : 'needs the plus firmware';
+  let h = '';
+  TK.bars.forEach((b, i) => {
+    h += `<div class="tkBar" data-i="${i}"><span class="tkN" title="Open ${TK_GR[TK.g]} ${(b.p % 8) + 1}${b.p < 8 ? 'A' : 'B'} in the editor">${i + 1}: ${(b.p % 8) + 1}${b.p < 8 ? 'A' : 'B'}</span>` +
+      `<div class="tkX"><button data-a="dn" title="transpose down">−</button><span>${b.tr ? '+' + b.tr : '0'}</span><button data-a="up" title="transpose up">+</button><button data-a="rm" title="remove">×</button></div></div>`;
+  });
+  $('tkBars').innerHTML = h || '<span class="muted">empty – add bars from the group above</span>';
+}
+$('tkBars').addEventListener('click', e => {
+  const bar = e.target.closest('.tkBar'); if (!bar) return;
+  const i = +bar.dataset.i, b = TK.bars[i], a = e.target.closest('button') && e.target.closest('button').dataset.a;
+  if (a === 'dn') b.tr = Math.max(0, b.tr - 1);
+  else if (a === 'up') b.tr = Math.min(12, b.tr + 1);
+  else if (a === 'rm') TK.bars.splice(i, 1);
+  else if (e.target.closest('.tkN')) { ovOpen(TK.g, b.p); return; }
+  else return;
+  tkStore(); renderTrack();
+});
+$('tkTrk').onchange = () => { TK.t = +$('tkTrk').value; TK.dev = null; tkStore(); tkMsg(''); };
+$('tkClear').onclick = () => { if (TK.bars.length && !confirm('Remove all bars?')) return; TK.bars = []; tkStore(); renderTrack(); };
+$('tkRead').onclick = async () => {
+  try {
+    tkMsg(`reading track ${TK.t + 1} …`);
+    const bytes = await TD3CFG.readTrackBytes(TK.t);
+    if (!bytes) { tkMsg('no reply'); return; }
+    if (TK.bars.length && !confirm(`Replace the bars here with track ${TK.t + 1} from the TD-3?`)) { tkMsg(''); return; }
+    TK.dev = { t: TK.t, bytes }; TK.bars = TD3CFG.trackToBars(bytes); tkStore(); renderTrack();
+    tkMsg(`track ${TK.t + 1} read: ${TK.bars.length} bars`);
+  } catch (e) { tkMsg(e.message); }
+};
+$('tkWrite').onclick = async () => {
+  try {
+    if (!TK.bars.length) return;
+    if (!TK.dev || TK.dev.t !== TK.t) {
+      tkMsg(`reading track ${TK.t + 1} first …`);
+      const bytes = await TD3CFG.readTrackBytes(TK.t);
+      if (!bytes) { tkMsg('no reply'); return; }
+      TK.dev = { t: TK.t, bytes };
+    }
+    const old = TK.dev.bytes, edit = TD3CFG.barsToTrack(TK.bars, old);
+    if (!confirm(`Write ${TK.bars.length} bars into track ${TK.t + 1} on the TD-3?\n\nThey play from the group selected on the TD-3 (built in ${TK_GR[TK.g]}). What track ${TK.t + 1} held is replaced.`)) return;
+    if ($('backupSw').checked) download(`td3-track${TK.t + 1}-before-${Date.now()}.json`, new TextEncoder().encode(JSON.stringify({ type: 'td3-track', track: TK.t + 1, bars: TD3CFG.trackToBars(old) }, null, 1)));
+    tkMsg(`writing track ${TK.t + 1} …`);
+    const r = await TD3CFG.writeTrack(TK.t, old, edit);
+    if (r.back) TK.dev = { t: TK.t, bytes: r.back };
+    tkMsg(r.msg);
+  } catch (e) { tkMsg(e.message); }
+};
+$('tkSave').onclick = () => {
+  if (!TK.bars.length) { tkMsg('nothing to save'); return; }
+  download(`td3-track-${TK_GR[TK.g]}-${Date.now()}.json`, new TextEncoder().encode(JSON.stringify({ type: 'td3-track', group: TK_GR[TK.g], bars: TK.bars }, null, 1)));
+};
+$('tkLoad').onclick = () => $('tkFile').click();
+$('tkFile').onchange = async () => {
+  const f = $('tkFile').files[0]; $('tkFile').value = ''; if (!f) return;
+  try {
+    const o = JSON.parse(await f.text());
+    if (!o || o.type !== 'td3-track' || !Array.isArray(o.bars)) throw new Error('not a track file');
+    TK.bars = o.bars.slice(0, 250).map(b => ({ p: Math.max(0, Math.min(15, b.p | 0)), tr: Math.max(0, Math.min(12, b.tr | 0)) }));
+    const gi = TK_GR.indexOf(o.group); if (gi >= 0) TK.g = gi;
+    tkStore(); renderOverview(); renderTrack(); tkMsg(`${f.name}: ${TK.bars.length} bars`);
+  } catch (e) { tkMsg(e.message); }
+};
+
 function renderSong() { if ($('songView').hidden) return; renderSongList(); renderSongSrc(); }
 $('sgSrcClose').onclick = () => { SG.src = []; renderSongSrc(); };
 // a tile of the overview dropped on the song: on a tile = replace it, in a gap/at the end = add.

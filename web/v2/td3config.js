@@ -182,6 +182,19 @@
     for (let i = 0; i <= 0xFA; i++) if (to[i] != null && to[i] !== from[i]) out.push(B.trackWrite(i, to[i]));
     return out;
   }
+  // the editor's bar list [{p (0..15 = AB*8+slot), tr (0..12)}] <-> the 256 track bytes (bytes past the length stay)
+  function barsToTrack(bars, base) {
+    const out = (base || new Array(256).fill(0)).slice();
+    const n = Math.max(1, Math.min(250, bars.length));
+    for (let i = 0; i < Math.min(bars.length, 250); i++) out[i] = barByte(bars[i].p >> 3, bars[i].p & 7, clamp(bars[i].tr | 0, 0, 12));
+    out[0xFA] = n - 1;
+    return out;
+  }
+  function trackToBars(bytes) {
+    const len = Math.min((bytes[0xFA] | 0), 249) + 1, bars = [];
+    for (let i = 0; i < len; i++) { const b = bytes[i] | 0; bars.push({ p: ((b >> 3) & 1) * 8 + (b & 7), tr: Math.min(b >> 4, 12) }); }
+    return bars;
+  }
   function decodeTrack(bytes) {
     const len = (bytes[0xFA] | 0) + 1, bars = [];
     for (let i = 0; i < Math.min(len, 250); i++) { const b = bytes[i]; bars.push({ ab: (b >> 3) & 1 ? 'B' : 'A', slot: (b & 7) + 1, transpose: b >> 4, raw: b }); }
@@ -358,7 +371,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -611,6 +624,19 @@
     const n = trackDiff(k.dev, k.edit).length;
     $('tcTrkWrite').textContent = n ? `Write ${n} change${n > 1 ? 's' : ''}` : 'Write';
     $('tcTrkWrite').disabled = !n || !st.feats.trackWrite;
+  }
+  // for the Patterns tab: write `edit` over `dev` into track t (only if the TD-3 has t selected)
+  async function writeTrack(t, dev, edit) {
+    if (!st.feats.trackWrite) return { ok: false, msg: 'needs the plus firmware (track write)' };
+    const cur = await readCurTrack();
+    if (cur !== t) return { ok: false, msg: cur == null ? 'no reply from the TD-3' : `select track ${t + 1} on the TD-3 first (it has track ${cur + 1} selected)` };
+    const msgs = trackDiff(dev, edit);
+    for (const m of msgs) await xfer(m, `track ${t + 1}: ${m[8] === 0xF && m[9] === 0xA ? 'length' : 'bar ' + ((m[8] << 4 | m[9]) + 1)} = ${hx([m[10] << 4 | m[11]])}`);
+    await new Promise(r => setTimeout(r, 20));
+    const back = await readTrackBytes(t);
+    if (!back) return { ok: false, msg: 'written, read back failed' };
+    let bad = 0; for (let i = 0; i <= 0xFA; i++) if (back[i] !== edit[i]) bad++;
+    return { ok: !bad, back, n: msgs.length, msg: bad ? `read back: ${bad} byte(s) differ` : msgs.length ? `${msgs.length} change(s) written to track ${t + 1}, read back ok` : `track ${t + 1} already the same` };
   }
   async function trkWrite() {
     const k = st.trk; if (!k || !st.feats.trackWrite) return;
@@ -986,5 +1012,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
 })(typeof window !== 'undefined' ? window : this);
