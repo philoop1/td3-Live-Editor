@@ -456,12 +456,21 @@ Kalibrier-Schritt im Detail (0x0800ABA8, in 1.3.7 und n0n gleich):
 - Richtung 01 = Wert + Schritt (max 0x419F), 02 = Wert − Schritt (≤ 35 → 0), 00 = nur ausgeben.
   SynthTribe „Increment“ schickt 02, d. h. kleinerer PWM-Wert = höhere Spannung (vermutlich).
 - Nach jedem Schritt gibt die TD-3 den Wert des gesendeten Punkts aus.
-- Auffällig im Mitschnitt: SynthTribe schickte bei allen Increment/Decrement-Klicks Punkt 04
-  (5 V), obwohl 1 V gewählt sein sollte; das Anklicken der Spannungs-Kästchen sendet nichts.
-  Erklärt das Symptom „nur 5 V reagiert“, falls SynthTribe den Punkt falsch schickt.
-  Noch zu bestätigen mit einem Mitschnitt: nur 1 V wählen, einmal Increment, einmal Decrement.
+- KORREKTUR: SynthTribe schickt den Punkt richtig. Mitschnitt mit 2 V/3 V zeigt `0D 00 01 …`
+  und `0D 00 02 …`; im ersten Mitschnitt war offenbar 5 V gewählt (`04`).
 - Im Mitschnitt kam einmal `0D 40 …` = Save (Werte waren unverändert).
 - Nutzerbefund: Der Spannungspunkt, der beim Start angehakt ist, lässt sich verstellen;
   ein Wechsel des Kästchens nach Start kommt nicht an (SynthTribe-Fehler). Umweg: pro Punkt
   Exit → Punkt anhaken → Start → einstellen → Save. Start lädt die gespeicherte Tabelle,
   Save schreibt alle 5 Werte, früher gespeicherte Punkte bleiben also erhalten.
+
+Kalibrierwerte und Notentabelle:
+- EEPROM 0x3100 = Nutzer-Kalibrierung, 0x3180 = Werkswerte (Default `0D 20` lädt 0x3180 in
+  den Arbeitsspeicher, gespeichert wird erst mit Save). Kennung 0x6A, Werte ≤ 0x419F.
+- Ohne gültige Daten: Punkt i = (i+1)·0xBF4 → ca. 3060 PWM-Schritte pro Volt.
+  Coarse (35) ≈ 11 mV pro Klick, Fine (1) ≈ 0,3 mV pro Klick.
+- 0x080033E0 baut daraus 49 Notenwerte: pro Oktave 12 Schritte linear zwischen Punkt i und
+  i+1, nur wenn Punkt i+1 > Punkt i (sonst ist die ganze Oktave flach).
+- Richtung 01 erhöht den PWM-Wert (= höhere Spannung), 02 senkt ihn. SynthTribe „Increment“
+  schickte 02 → senkt vermutlich die Spannung (am Gerät zu prüfen).
+- Nach Start gibt die TD-3 Punkt 0 (1 V) aus, erst ein Klick schaltet auf den gewählten Punkt.
