@@ -367,6 +367,7 @@
   function renderGlobals() {
     const g = st.globals;
     for (const s of SETTINGS) { const el = $('tcS_' + s.key); if (el && g) el.value = g[s.key]; }
+    if (g) mtRender(g.mtrig);
     $('tcGState').textContent = g ? 'read ' + new Date().toTimeString().slice(0, 8) : '';
   }
   function renderPatch() {
@@ -409,7 +410,12 @@
     </div>
 
     <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
-      <div class="tcGrid">${SETTINGS.map(s => `<label>${esc(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
+      <div class="tcGrid">${SETTINGS.map(s => s.key === 'mtrig'
+        // one byte on the TD-3 (0 off, 1 on + slide, 2 on + legato), shown as SynthTribe does: switch + mode
+        ? `<label>Multiple trigger <span class="row" style="gap:4px;flex-wrap:nowrap;white-space:nowrap"><button id="tcMtOn" title="Multiple trigger on / off">Off</button>
+             <span id="tcMtMode" class="row" style="gap:0;flex-wrap:nowrap"><button data-m="1" title="On: notes are slid (14 01 00)">Slide</button><button data-m="2" title="On: notes are legato (14 02 00)">Legato</button></span></span>
+             <select id="tcS_mtrig" hidden>${opt(s)}</select></label>`
+        : `<label>${esc(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
       <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
     </div>
 
@@ -465,6 +471,24 @@
       <div id="tcLog"></div>
     </div>`;
   }
+  // multiple trigger: switch + Slide / Legato. Off is value 0, so the mode is remembered here
+  // (the TD-3 does not keep it while off); default Slide.
+  let mtMode = 1;
+  function mtRender(v) {
+    if (v === 1 || v === 2) mtMode = v;
+    const on = v === 1 || v === 2;
+    $('tcMtOn').textContent = on ? 'On' : 'Off'; $('tcMtOn').classList.toggle('on', on);
+    for (const b of document.querySelectorAll('#tcMtMode button')) { b.classList.toggle('on', Number(b.dataset.m) === mtMode); b.style.opacity = on ? 1 : 0.55; }
+  }
+  function mtSet(v) { const s = SETTINGS.find(x => x.key === 'mtrig'); mtRender(v); setSetting(s, v); }
+  function mtInit() {
+    $('tcMtOn').onclick = () => mtSet(st.globals && st.globals.mtrig ? 0 : mtMode);
+    for (const b of document.querySelectorAll('#tcMtMode button')) b.onclick = () => {
+      mtMode = Number(b.dataset.m);
+      if (st.globals && st.globals.mtrig) mtSet(mtMode); else mtRender(0);   // off: only choose the mode, nothing sent
+    };
+    mtRender(0);
+  }
   function fillNr() {
     const n = Number($('tcPolyDev').value), sel = $('tcPolyNr'), keep = sel.value;
     sel.innerHTML = ''; for (let i = 0; i <= n; i++) sel.innerHTML += `<option value="${i}">${i}</option>`;
@@ -480,6 +504,7 @@
     const view = $('td3cfgView'); view.innerHTML = html();
     $('tcReadAll').onclick = readAll;
     for (const s of SETTINGS) $('tcS_' + s.key).onchange = e => setSetting(s, Number(e.target.value));
+    mtInit();
     $('tcPolyRead').onclick = readPoly;
     $('tcPolyDev').onchange = fillNr; $('tcPolyMode').onchange = fillNr; fillNr();
     $('tcPolyOn').onclick = polyEnable; $('tcPolyOff').onclick = polyDisable;
