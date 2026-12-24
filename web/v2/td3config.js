@@ -11,7 +11,8 @@
   // ---------- message builders ----------
   function forbidden(body) {
     const c = body[0];
-    // 0x58 regenerates all 64 patterns (overwrites them), never send
+    // 0x58 regenerates all 64 patterns on stock / n0nx0xed (overwrites them): never through msg().
+    // Only B.randomize() may send it, and only when the "plus" firmware was detected.
     return c === 0x7D || c === 0x50 || c === 0x58 || c === 0x5C || (c === 0x03 && body[1] === 0x30);
   }
   function msg(...body) {
@@ -72,11 +73,20 @@
     // ---- patched firmware (NOTES.md §5, phase 1, read only; unlocked only by the read probe) ----
     ramRead: (addr, n) => msg(0x40, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),      // -> 41 lo hi n' nibbles
     eepromRead: (addr, n) => msg(0x42, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),   // -> 43 lo hi n' nibbles
-    // PROPOSAL (NOTES.md "Track schreiben (Befehl 44)"), not in any firmware yet: index and value as
-    // nibbles, high first. Locked in the UI until phase 2 and how to detect it are defined.
+    // ---- firmware "plus" (NOTES.md §7): 40 / 42 / 44 / 58 ----
+    // 44 i1 i0 v1 v0 (nibbles, high first), no reply: bar i of the track SELECTED ON THE TD-3.
+    // i 0..249 = bars (Transpose<<4 | AB<<3 | Slot), i 0xFA = length-1 (value <= 0xF9); the
+    // firmware refuses i > 0xFA. One EEPROM write each: ~10 ms between messages.
     trackWrite(i, v) {
-      if (i < 0 || i > 0xFA) throw new Error('track index 0..0xFA');
+      if (!Number.isInteger(i) || i < 0 || i > 0xFA) throw new Error('track index 0..0xFA');
+      if (!Number.isInteger(v) || v < 0 || v > (i === 0xFA ? 0xF9 : 0xFF)) throw new Error('track value out of range');
       return msg(0x44, (i >> 4) & 15, i & 15, (v >> 4) & 15, v & 15);
+    },
+    // 58 on "plus" = randomize the ACTIVE pattern (length and triplets stay), no reply.
+    // On stock / n0nx0xed 58 overwrites all 64 patterns, so this refuses unless patched === true.
+    randomize(patched) {
+      if (patched !== true) throw new Error('refused: 58 is only sent to the detected "plus" firmware (elsewhere it overwrites all 64 patterns)');
+      return [...HEADER, 0x58, 0xF7];
     },
     // NOT DEFINED in NOTES.md: RAM write (command byte, format) and the program change switch
     // (which config byte). Deliberately no builder – see PATCH_FEATURES below.
@@ -113,7 +123,7 @@
     return { addr, n, bytes };
   }
 
-  // Patched firmware: the version number stays 30.3.0 (maybe 1.3.7 later, for SynthTribe), so the
+  // Patched firmware ("plus", NOTES.md §7): the version number stays 30.3.0 (maybe 1.3.7 later, for SynthTribe), so the
   // patch is found by a probe of the read commands themselves: RAM read and EEPROM read of 1 byte
   // (read only, nothing is written). The probe is sent ONLY when 08 00 reports n0nx0xed 30.3.x –
   // stock 1.3.7 never gets a command it does not know. A matching 41 / 43 reply = patch present;
@@ -124,19 +134,21 @@
     const p = PROBES[key]; if (!r || r.cmd !== p.cmd + 1) return false;
     const d = decodeNibbles(r.data); return !!(d && d.addr === p.addr && d.n === 1 && d.bytes.length === 1);
   }
+  // needs: probes that must ALL have answered. 44 and 58 come only in the "plus" build together
+  // with 40 / 42 (there is no read-only build), so both probes = plus.
   const PATCH_FEATURES = [
-    { key: 'ramRead', name: 'RAM read (40 → 41)', probe: true },
-    { key: 'eepromRead', name: 'EEPROM read (42 → 43)', probe: true },
-    { key: 'trackWrite', name: 'Track write (44, proposal)', probe: false,
-      todo: 'TODO: phase-2 firmware and how to detect it are not defined in NOTES.md yet.' },
-    { key: 'ramWrite', name: 'RAM write', probe: false,
-      todo: 'TODO: command byte and format not defined in NOTES.md (only the size estimate 40–60 B).' },
-    { key: 'progChange', name: 'Program change receive on/off', probe: false,
-      todo: 'TODO: which config byte is free is still open (NOTES.md "Program Change empfangen").' },
+    { key: 'ramRead', name: 'RAM read (40 → 41)', needs: ['ramRead'] },
+    { key: 'eepromRead', name: 'EEPROM read (42 → 43)', needs: ['eepromRead'] },
+    { key: 'trackWrite', name: 'Track write (44)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'randomize', name: 'Randomize current pattern (58)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'ramWrite', name: 'RAM write', needs: null,
+      todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
+    { key: 'progChange', name: 'Program change receive on/off', needs: null,
+      todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
   ];
   function patchFeatures(probed) {          // probed: {ramRead: true/false, eepromRead: …}
     const out = {};
-    for (const f of PATCH_FEATURES) out[f.key] = !!(f.probe && probed && probed[f.key]);
+    for (const f of PATCH_FEATURES) out[f.key] = !!(f.needs && probed && f.needs.every(k => probed[k] === true));
     return out;
   }
 
@@ -153,7 +165,16 @@
       pitchIndex: u32(0x042C), transpose: u32(0x0444) | 0, selTranspose: u32(0x03CC),
     };
   }
-  // track bars (NOTES.md "Track-Format"): Transpose<<4 | AB<<3 | Slot; 0xFA = length-1 (unconfirmed)
+  // track bars (NOTES.md "Track-Format"): Transpose<<4 | AB<<3 | Slot; 0xFA = length-1
+  const TRACK_CUR_ADDR = 0x1A4A;           // RAM 0x20001A44+6: track selected on the TD-3 (0..6)
+  const trackAddr = t => 0x1000 + t * 0x100;
+  const barByte = (ab, slot, tr) => ((tr & 15) << 4) | ((ab & 1) << 3) | (slot & 7);   // slot 0..7
+  // the 44 messages that turn track bytes `from` into `to` (only changed bytes; 0..0xFA)
+  function trackDiff(from, to) {
+    const out = [];
+    for (let i = 0; i <= 0xFA; i++) if (to[i] != null && to[i] !== from[i]) out.push(B.trackWrite(i, to[i]));
+    return out;
+  }
   function decodeTrack(bytes) {
     const len = (bytes[0xFA] | 0) + 1, bars = [];
     for (let i = 0; i < Math.min(len, 250); i++) { const b = bytes[i]; bars.push({ ab: (b >> 3) & 1 ? 'B' : 'A', slot: (b & 7) + 1, transpose: b >> 4, raw: b }); }
@@ -163,7 +184,8 @@
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
-    decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx };
+    decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -356,8 +378,76 @@
     if (!mem) { $('tcPOut').textContent = 'no reply'; return; }
     const bytes = []; for (let i = 0; i < 256; i++) bytes.push(mem[0x1000 + t * 0x100 + i] | 0);
     const tr = decodeTrack(bytes);
-    $('tcPOut').textContent = `track ${t + 1}: ${tr.len} bars (length byte 0xFA = length−1, unconfirmed)\n` +
+    $('tcPOut').textContent = `track ${t + 1}: ${tr.len} bars (length byte 0xFA = length−1)\n` +
       tr.bars.map((b, i) => `${String(i + 1).padStart(3)}: ${b.ab}${b.slot}${b.transpose ? ' +' + b.transpose : ''}`).join('\n');
+  }
+
+  // ---- track editor (44): always the track selected on the TD-3 ----
+  async function readCurTrack() {
+    const m = await readBlocks(0x40, [{ addr: TRACK_CUR_ADDR, n: 1 }], 'RAM current track');
+    const t = m && m[TRACK_CUR_ADDR];
+    return t != null && t <= 6 ? t : null;
+  }
+  async function readTrackBytes(t) {
+    const reqs = []; for (let k = 0; k < 8; k++) reqs.push({ addr: trackAddr(t) + k * 0x20, n: 32 });
+    const mem = await readBlocks(0x42, reqs, 'EEPROM');
+    if (!mem) return null;
+    const bytes = []; for (let i = 0; i < 256; i++) bytes.push(mem[trackAddr(t) + i] | 0);
+    return bytes;
+  }
+  async function trkLoad() {
+    const t = await readCurTrack();
+    if (t == null) { $('tcTrkState').textContent = 'could not read the current track'; return; }
+    const bytes = await readTrackBytes(t);
+    if (!bytes) { $('tcTrkState').textContent = 'no reply'; return; }
+    st.trk = { t, dev: bytes, edit: bytes.slice() };
+    trkRender(); $('tcTrkState').textContent = `track ${t + 1} read`;
+  }
+  const BAR_OPTS = (() => { let h = ''; for (let ab = 0; ab < 2; ab++) for (let sl = 0; sl < 8; sl++) h += `<option value="${ab * 8 + sl}">${ab ? 'B' : 'A'}${sl + 1}</option>`; return h; })();
+  const TR_OPTS = Array.from({ length: 13 }, (_, i) => `<option value="${i}">${i ? '+' + i : '0'}</option>`).join('');
+  function trkRender() {
+    const k = st.trk, box = $('tcTrkBars');
+    if (!k) { box.innerHTML = ''; $('tcTrkHead').hidden = true; return; }
+    $('tcTrkHead').hidden = false;
+    $('tcTrkNo').textContent = k.t + 1;
+    const len = Math.min(k.edit[0xFA], 0xF9) + 1;
+    $('tcTrkLen').value = len;
+    let h = '';
+    for (let i = 0; i < len; i++) {
+      const b = k.edit[i], ch = b !== k.dev[i];
+      h += `<div class="tcBar${ch ? ' ch' : ''}"><span>${i + 1}</span><select data-i="${i}" data-f="p">${BAR_OPTS}</select><select data-i="${i}" data-f="t">${TR_OPTS}</select></div>`;
+    }
+    box.innerHTML = h;
+    for (const el of box.querySelectorAll('select')) {
+      const i = Number(el.dataset.i), b = k.edit[i];
+      el.value = el.dataset.f === 'p' ? ((b >> 3) & 1) * 8 + (b & 7) : Math.min(b >> 4, 12);
+      el.onchange = () => {
+        const p = Number(box.querySelector(`select[data-i="${i}"][data-f="p"]`).value), tr = Number(box.querySelector(`select[data-i="${i}"][data-f="t"]`).value);
+        k.edit[i] = barByte(p >> 3, p & 7, tr); trkRender();
+      };
+    }
+    const n = trackDiff(k.dev, k.edit).length;
+    $('tcTrkWrite').textContent = n ? `Write ${n} change${n > 1 ? 's' : ''}` : 'Write';
+    $('tcTrkWrite').disabled = !n || !st.feats.trackWrite;
+  }
+  async function trkWrite() {
+    const k = st.trk; if (!k || !st.feats.trackWrite) return;
+    const t = await readCurTrack();
+    if (t !== k.t) { $('tcTrkState').textContent = `stopped: the TD-3 now has track ${t == null ? '?' : t + 1} selected, not ${k.t + 1} – read again`; return; }
+    const msgs = trackDiff(k.dev, k.edit);
+    for (const m of msgs) await xfer(m, `track ${k.t + 1}: ${m[8] === 0xF && m[9] === 0xA ? 'length' : 'bar ' + ((m[8] << 4 | m[9]) + 1)} = ${hx([m[10] << 4 | m[11]])}`);
+    await new Promise(r => setTimeout(r, 20));
+    const back = await readTrackBytes(k.t);            // read back with 42
+    if (!back) { $('tcTrkState').textContent = 'written, read back failed'; return; }
+    let bad = 0; for (let i = 0; i <= 0xFA; i++) if (back[i] !== k.edit[i]) bad++;
+    k.dev = back; if (!bad) k.edit = back.slice();
+    $('tcTrkState').textContent = bad ? `read back: ${bad} byte(s) differ` : `${msgs.length} change(s) written and read back ok`;
+    trkRender();
+  }
+  async function randomize() {
+    if (!st.feats.randomize) return;
+    if (!confirm('Randomize the pattern that is active on the TD-3?\n\nIts notes, accents and slides are replaced at once (length and triplets stay). There is no undo here – save the pattern first if you need it.')) return;
+    await xfer(B.randomize(st.feats.randomize === true), 'randomize current pattern (58, plus firmware)');
   }
 
   // ---------- rendering ----------
@@ -387,6 +477,10 @@
       'Not probed: the read probe is sent only when 08 00 reports n0nx0xed 30.3.x (stock 1.3.7 never gets unknown commands).';
     for (const el of document.querySelectorAll('.tcRam')) el.disabled = !st.feats.ramRead;
     for (const el of document.querySelectorAll('.tcEep')) el.disabled = !st.feats.eepromRead;
+    $('tcPlus').hidden = !(st.feats.trackWrite || st.feats.randomize);
+    $('tcTrkLoad').disabled = !st.feats.trackWrite; $('tcRnd').disabled = !st.feats.randomize;
+    if (!st.feats.trackWrite) { st.trk = null; }
+    trkRender();
   }
 
   const CSS = `
@@ -406,6 +500,10 @@
   #tcLog b { color: var(--text); font-weight: 500; } #tcLog i { font-style: normal; }
   #tcLog .ok b { color: var(--good); } #tcLog .bad i { color: var(--bad); } #tcLog .wr i { color: var(--slide); }
   #tcLog .t { opacity: .6; }
+  #tcTrkBars { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 4px; margin-top: 6px; max-height: 320px; overflow: auto; }
+  .tcBar { display: flex; gap: 3px; align-items: center; font-size: 12px; }
+  .tcBar span { width: 26px; text-align: right; color: var(--dim); }
+  .tcBar.ch select { border-color: var(--slide); }
   #tcPOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 260px; color: var(--text); }
   `;
   function html() {
@@ -473,6 +571,16 @@
           <button id="tcPTrk" class="tcEep">Read track</button></div>
         <div id="tcPOut" style="margin-top:6px"></div>
       </div>
+      <div id="tcPlus" hidden style="margin-top:10px">
+        <div class="row"><button id="tcRnd" class="danger" title="58: new notes, accents and slides for the active pattern; length and triplets stay">🎲 Randomize current pattern…</button></div>
+        <div class="row" style="margin-top:8px"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
+          <span id="tcTrkState" class="muted"></span></div>
+        <div id="tcTrkHead" hidden class="row" style="margin-top:6px">Track <b id="tcTrkNo"></b>
+          <label>Length <input id="tcTrkLen" type="number" min="1" max="250" style="width:64px"></label>
+          <button id="tcTrkWrite">Write</button>
+          <span class="muted">Only changed bars are sent (44, ~25 ms apart), then read back with 42. Writes always go to the track selected on the TD-3.</span></div>
+        <div id="tcTrkBars"></div>
+      </div>
     </div>
 
     <div class="tcSec"><h2>MIDI log <button id="tcLogCopy">Copy</button> <button id="tcLogClear">Clear</button></h2>
@@ -524,6 +632,8 @@
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
+    $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
+    $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };
     $('tcLogClear').onclick = () => { $('tcLog').innerHTML = ''; };
     $('tcLogCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('tcLog').innerText);
     calRender(); renderPatch();

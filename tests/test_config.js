@@ -55,6 +55,11 @@ test('patched firmware commands', () => {
   eq(C.B.ramRead(0x03F4, 12), '40 74 07 0C');
   eq(C.B.eepromRead(0x1000 + 0x100 + 0x20, 32), '42 20 22 20');
   eq(C.B.trackWrite(0xFA, 0xC9), '44 0F 0A 0C 09');
+  eq(C.B.trackWrite(0, C.barByte(1, 2, 3)), '44 00 00 03 0A');   // B3, transpose 3 = 0x3A
+  eq(C.B.trackWrite(249, 0xFF), '44 0F 09 0F 0F');
+  assert.throws(() => C.B.trackWrite(0xFB, 0));       // index > 0xFA
+  assert.throws(() => C.B.trackWrite(0xFA, 0xFA));    // length-1 <= 0xF9
+  assert.throws(() => C.B.trackWrite(3, 0x100));
 });
 test('replies', () => {
   const r = C.parse([0xF0, 0, 0x20, 0x32, 0, 1, 0x0A, 0x76, 0x00, 0x01, 0x0C, 0x02, 0x02, 0x00, 0x01, 0x00, 0x03, 0x60, 0xF7]);
@@ -62,9 +67,11 @@ test('replies', () => {
   assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
   assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
   assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
-  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, ramWrite: false, progChange: false });
-  const p = C.patchFeatures({ ramRead: true, eepromRead: true, trackWrite: true, ramWrite: true, progChange: true });
-  assert.ok(p.ramRead && p.eepromRead && !p.trackWrite && !p.ramWrite && !p.progChange);
+  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramWrite: false, progChange: false });
+  const p = C.patchFeatures({ ramRead: true, eepromRead: true, ramWrite: true, progChange: true });
+  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && !p.ramWrite && !p.progChange);
+  const half = C.patchFeatures({ ramRead: true, eepromRead: false });   // one probe only: no writing
+  assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize);
   assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
   assert.deepStrictEqual(C.decodeNibbles([0x74, 0x07, 2, 0x0A, 0x05, 0x0F, 0x00]), { addr: 0x03F4, n: 2, bytes: [0xA5, 0xF0] });
 });
@@ -80,6 +87,23 @@ test('patch probe: only on n0nx0xed 30.3.x, matching 1-byte reply only', () => {
   assert.ok(!C.probeMatches('ramRead', { cmd: 0x01, data: [0x01, 0x00] }));                  // error ack
   assert.ok(!C.probeMatches('eepromRead', null));                                             // no reply
   assert.ok(C.probeMatches('eepromRead', { cmd: 0x43, data: [0, 0, 1, 0x0F, 0x0F] }));
+});
+
+test('58 randomize: refused unless the plus firmware was detected', () => {
+  assert.throws(() => C.msg(0x58), /refused/);                         // never through msg()
+  for (const det of [undefined, false, null, 1, 'true', {}]) assert.throws(() => C.B.randomize(det), /refused/);
+  assert.throws(() => C.B.randomize(C.patchFeatures({}).randomize), /refused/);
+  assert.throws(() => C.B.randomize(C.patchFeatures({ ramRead: true }).randomize), /refused/);
+  eq(C.B.randomize(C.patchFeatures({ ramRead: true, eepromRead: true }).randomize), '58');
+});
+test('track: current track address, diff sends only changed bytes', () => {
+  assert.strictEqual(C.TRACK_CUR_ADDR, 0x1A4A);
+  assert.strictEqual(C.trackAddr(2), 0x1200);
+  eq(C.B.ramRead(C.TRACK_CUR_ADDR, 1), '40 4A 34 01');
+  const dev = new Array(256).fill(0); dev[0xFA] = 15;
+  const ed = dev.slice(); ed[1] = 0x2B; ed[0xFA] = 7;
+  assert.deepStrictEqual(C.trackDiff(dev, ed).map(C.hx), [H + '44 00 01 02 0B F7', H + '44 0F 0A 00 07 F7']);
+  assert.deepStrictEqual(C.trackDiff(dev, dev.slice()), []);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
