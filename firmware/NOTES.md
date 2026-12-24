@@ -509,3 +509,8 @@ Kalibrierwerte und Notentabelle:
   idx = 0x0800E524() (aktuelles Pattern·16), alte 16 B lesen, L = Länge, T = Triolen-Flag;
   0x08003B88(idx, 1); zurücklesen; Schritte < L mit Nibble 0x0E → 0x0F, Schritt L = 0x0E,
   Schritt 16 = alter Triolen-Zustand; zurückschreiben; Pattern neu laden (0x20000404 = 0xFFFF).
+- Klarstellung 0x0800DD10: kein normaler Startcode. rv0 ersetzt damit Behringers Funktion
+  0x08006E98 „alle 64 Patterns neu erzeugen und speichern“ (Stock: Generatorfunktionen +
+  Schreiben je Pattern). Aufrufer in beiden Firmwares: 0x0800AD12 beim Start NUR wenn der
+  Einstellungsblock EEPROM 0x3080 keine Kennung 0xA5 hat (fabrikneu/gelöscht), und SysEx-Befehl
+  `58` (0x0800A23A) → **`58` löscht/überschreibt alle Patterns, nie senden.**
