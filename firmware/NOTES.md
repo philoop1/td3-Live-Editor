@@ -249,8 +249,22 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
   - Folge: Das EEPROM hat 32 KB, und rv0 benutzt 0x6000–0x63FF (16 B Zusatzdaten pro Pattern).
 - Lesebefehle zusammenlegen (`40 bank lo hi n` statt 40/42) und die RAM-Begrenzung weglassen:
   etwa 20–30 B weniger.
-- **Zusammen also ≈ 110 B statt 150–200 B.** Das reicht für einen RAM-Schreibbefehl (~40–60 B) und
-  den Track-Schreibbefehl (~25–30 B, siehe unten). Das Overlay ist damit nur noch Reserve.
+- **Systematische Suche (Erreichbarkeitsanalyse).** Skript verfolgt alle Wege ab Vektortabelle, allen
+  Funktionszeigern in Image und RW-Daten, Sprüngen, tbb/tbh-Tabellen und IT-Blöcken. Was danach weder
+  Code noch Literal/Tabelle ist, wurde einzeln angesehen. Die meisten Lücken sind Daten (USB-Deskriptoren,
+  SysEx-Antwort-Vorlagen, rv0-Tabellen ab 0x0800FE8C, Startup-Code). Zusätzlich wirklich tot:
+  | Bereich | Größe | Herkunft |
+  |---|---|---|
+  | 0x080075BC–0x080075D3 | 24 B | rv0 hat `bls` bei 0x080075BA zu `b` gemacht; der Zweig ruft 0x080097A4/0x08004424 nicht mehr |
+  | 0x080086A2–0x080086B3 | 18 B | rv0 hat `cbz r0` bei 0x080086A0 zu `b` gemacht (LED-Modus 1/2 aus 0x20000364 wird übergangen) |
+  | 0x080086DA–0x080086E7 | 14 B | nur von 0x080086A4 angesprungen, also mit tot |
+  | 0x08002A3E–0x08002A4B | 14 B | kleine Warteschleife ohne Verweis (Startup-Rest) |
+  Je Bereich geprüft: kein Sprung, kein Literal, keine PC-relative Ladung von außen. Lücken unter 12 B
+  lohnen nicht.
+- **Neue Summe:** 168 B frei am Ende + 88 + 24 + 18 + 14 + 14 = **≈ 326 B**, verteilt auf 6 Stücke.
+  Code lässt sich über `bl` auf die Stücke verteilen (je Stück eine kleine Funktion).
+- **Bedarf:** Lesebefehl zusammengelegt (~140 B), RAM schreiben (40–60), Track schreiben (25–30),
+  Program Change (50–60) = **255–290 B**. Passt ohne Overlay; das Overlay bleibt Reserve.
 
 ### Track schreiben (Befehl 44): fertige rv0-Funktion nutzen
 
@@ -331,6 +345,5 @@ daher OpenOCD benutzen. Nur 3,3-V-Signale; den TD-3 über das eigene Netzteil ve
 - **An/Aus als Einstellung:** Flag in einem freien Byte der Config (RAM 0x200012FC, 0x24 Bytes, beim
   Start aus EEPROM 0x3000 geladen, gespeichert über 0x08007218). Gesetzt vom Editor per RAM-Schreiben +
   Config speichern. Ein Menüpunkt am Gerät wäre zu groß. Offen: welches Config-Byte wirklich frei ist.
-- **Größe:** ~50–60 B. Mit RAM-Schreiben (40–60) und Track-Schreiben (25–30) zusammen 115–150 B, also
-  mehr als die ~110 B → weiteren toten Code suchen oder einen Teil ins Overlay.
+- **Größe:** ~50–60 B. Passt nach der Platzsuche (≈ 326 B, siehe „Platz gewinnen“).
 - **Program Change senden:** nicht geplant.
