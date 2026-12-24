@@ -1,0 +1,483 @@
+// TD-3 Config (v2): replaces SynthTribe's settings, poly chain and CV calibration pages.
+// Every byte here comes from firmware/NOTES.md (firmware 1.3.7 / n0nx0xed 30.3.0 and the
+// SynthTribe captures). Commands that are not known are never sent: msg() refuses the
+// factory reset 7D, the updater 03 30 and the test commands 50 / 5C outright.
+// Plain functions (TD3CFG.B, parse, decode…) work in node too: tests/test_config.js.
+(function (root) {
+  'use strict';
+  const HEADER = [0xF0, 0x00, 0x20, 0x32, 0x00, 0x01, 0x0A];
+
+  // ---------- message builders ----------
+  function forbidden(body) {
+    const c = body[0];
+    return c === 0x7D || c === 0x50 || c === 0x5C || (c === 0x03 && body[1] === 0x30);
+  }
+  function msg(...body) {
+    if (forbidden(body)) throw new Error('refused: command ' + hx(body.slice(0, 2)) + ' is never sent by this app');
+    for (const b of body) if (!Number.isInteger(b) || b < 0 || b > 0x7F) throw new Error('data byte out of range: ' + b);
+    return [...HEADER, ...body, 0xF7];
+  }
+  const s7 = v => [v & 0x7F, (v >> 7) & 0x7F, (v >> 14) & 0x7F];   // 21 bit, low group first (Coarse 35 = 23 00 00)
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v | 0));
+
+  // the global settings: byte index in the 0x76 reply, set command, range, value names
+  const SETTINGS = [
+    { key: 'out', idx: 0, name: 'MIDI Out channel', lo: 0, hi: 15, fmt: v => 'Ch ' + (v + 1) },
+    { key: 'in', idx: 1, name: 'MIDI In channel', lo: 0, hi: 16, fmt: v => v === 16 ? '16 (omni? unconfirmed)' : 'Ch ' + (v + 1) },
+    { key: 'transpose', idx: 2, cmd: 0x0F, name: 'MIDI In transpose', lo: 0, hi: 24, fmt: v => (v > 12 ? '+' : '') + (v - 12) },
+    { key: 'bend', idx: 3, cmd: 0x11, name: 'Pitch bend range', lo: 0, hi: 12, fmt: v => v + ' semitones' },
+    { key: 'prio', idx: 4, cmd: 0x12, name: 'Key priority', lo: 0, hi: 2, names: ['Low', 'High', 'Last'] },
+    { key: 'mtrig', idx: 5, cmd: 0x14, name: 'Multiple trigger', lo: 0, hi: 2, names: ['Off', 'On · Slide', 'On · Legato'] },
+    { key: 'pol', idx: 6, cmd: 0x19, name: 'Trigger polarity', lo: 0, hi: 1, names: ['Fall', 'Rise'] },
+    { key: 'rate', idx: 7, cmd: 0x1A, name: 'Trigger rate', lo: 0, hi: 3, names: ['1 PPS', '2 PPQ', '24 PPQ', '48 PPQ'] },
+    { key: 'clock', idx: 8, cmd: 0x1B, name: 'Clock source', lo: 0, hi: 3, names: ['Internal', 'MIDI DIN', 'MIDI USB', 'TRIG'] },
+    { key: 'accent', idx: 9, cmd: 0x1C, name: 'Accent velocity', lo: 0, hi: 127, fmt: v => String(v) },
+  ];
+  const SET_CMDS = new Set(SETTINGS.filter(s => s.cmd).map(s => s.cmd));
+
+  const VOICE = { poly: 1, mono: 3, unison: 4 };          // 7C mode byte (2 is never used by SynthTribe)
+  const CAL_POINTS = 5;                                     // 0..4 = 1 V .. 5 V
+  const CAL_UP = 0x01, CAL_DOWN = 0x02, CAL_SHOW = 0x00;    // 01 = PWM value up, 02 = down, 00 = output only
+
+  const B = {
+    version: () => msg(0x08, 0x00),                         // -> 09 00 a b c
+    readGlobals: () => msg(0x75),                           // -> 76 + 10 bytes
+    setChannels: (out, inn) => msg(0x0E, 0x01, clamp(out, 0, 15), clamp(inn, 0, 16)),   // 0-based, no trailing 00
+    setValue(cmd, v) {                                      // like SynthTribe: <cmd> <value> 00 -> 01 00
+      if (!SET_CMDS.has(cmd)) throw new Error('not a known set command: ' + hx([cmd]));
+      const s = SETTINGS.find(x => x.cmd === cmd);
+      return msg(cmd, clamp(v, s.lo, s.hi), 0x00);
+    },
+    polyState: () => msg(0x02),                             // -> 03 <00 off | 20 on>
+    polySettings: () => msg(0x7E),                          // -> 7E 00 <total> <mode> <value> <prio>
+    polyEnable(devices, mode, nr, prio) {                   // 03 21, 79 00, 7A n, 7C m x y, 03 20
+      const m = mode | 0;
+      if (![VOICE.poly, VOICE.mono, VOICE.unison].includes(m)) throw new Error('voice mode must be 1, 3 or 4');
+      const n = clamp(devices, 1, 15);
+      const seven = m === VOICE.mono ? msg(0x7C, m, clamp(nr, 0, n), clamp(prio, 0, 2)) : msg(0x7C, m, 0x00, 0x00);
+      return [msg(0x03, 0x21), msg(0x79, 0x00), msg(0x7A, n), seven, msg(0x03, 0x20)];
+    },
+    polyDisable: () => msg(0x03, 0x00),
+    calStart: () => msg(0x03, 0x10),
+    calStep: (point, step, dir) => msg(0x0D, 0x00, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), dir & 0x03),
+    // ASSUMPTION: Save / Default are sent in the shape of a step (same 7 bytes, channel 40 / 20,
+    // direction 00). NOTES.md only has "0D 40 …" from the capture and the handler's channel test;
+    // the remaining bytes of SynthTribe's save were not recorded. Check against a capture.
+    calSave: (point, step) => msg(0x0D, 0x40, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), CAL_SHOW),
+    calDefault: (point, step) => msg(0x0D, 0x20, clamp(point, 0, CAL_POINTS - 1), ...s7(clamp(step, 0, 0x419F)), CAL_SHOW),
+    calExit: () => msg(0x03, 0x00),
+    // ---- patched firmware (NOTES.md §5, phase 1, read only; only after the version probe) ----
+    ramRead: (addr, n) => msg(0x40, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),      // -> 41 lo hi n' nibbles
+    eepromRead: (addr, n) => msg(0x42, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),   // -> 43 lo hi n' nibbles
+    // PROPOSAL (NOTES.md "Track schreiben (Befehl 44)"), not in any firmware yet: index and value as
+    // nibbles, high first. Locked in the UI until a firmware version for phase 2 is defined.
+    trackWrite(i, v) {
+      if (i < 0 || i > 0xFA) throw new Error('track index 0..0xFA');
+      return msg(0x44, (i >> 4) & 15, i & 15, (v >> 4) & 15, v & 15);
+    },
+    // NOT DEFINED in NOTES.md: RAM write (command byte, format) and the program change switch
+    // (which config byte). Deliberately no builder – see PATCH_FEATURES below.
+  };
+
+  // ---------- replies ----------
+  function parse(d) {
+    if (!d || d.length < 9 || d[d.length - 1] !== 0xF7) return null;
+    for (let i = 0; i < HEADER.length; i++) if (d[i] !== HEADER[i]) return null;
+    return { cmd: d[7], data: Array.from(d.slice(8, d.length - 1)) };
+  }
+  function decodeGlobals(data) {           // reply 76: 10 bytes
+    if (!data || data.length < 10) return null;
+    const o = {}; for (const s of SETTINGS) o[s.key] = data[s.idx]; return o;
+  }
+  function decodeVersion(data) {           // reply 09 00 a b c
+    if (!data || data.length < 4 || data[0] !== 0x00) return null;
+    const [a, b, c] = data.slice(1, 4);
+    const v = { a, b, c, text: `${a}.${b}.${c}` };
+    v.kind = a === 1 && b === 3 && c === 7 ? 'Behringer 1.3.7' :
+      a === 0x1E && b === 3 && c === 0 ? 'n0nx0xed 30.3.0' :
+      a === 0x1E && b === 3 && c === 0x40 ? 'n0nx0xed 30.3.64 (patched: read commands)' :
+      a === 0x1E ? 'n0nx0xed (unknown build)' : 'unknown';
+    return v;
+  }
+  function decodePolySettings(data) {      // reply 7E 00 total mode value prio
+    if (!data || data.length < 5) return null;
+    const modeName = { 1: 'Poly', 2: '2 (unused)', 3: 'Mono', 4: 'Unison' }[data[2]] || ('? ' + data[2]);
+    return { total: data[1], mode: data[2], modeName, value: data[3], prio: data[4] };
+  }
+  function decodeNibbles(data) {           // reply 41 / 43: lo hi n' <2n' nibbles, high first>
+    if (!data || data.length < 3) return null;
+    const addr = data[0] | (data[1] << 7), n = data[2], bytes = [];
+    for (let i = 0; i < n && 3 + 2 * i + 1 < data.length; i++) bytes.push(((data[3 + 2 * i] & 15) << 4) | (data[4 + 2 * i] & 15));
+    return { addr, n, bytes };
+  }
+
+  // Patched firmware: features and the version that brings them. The probe is the harmless,
+  // known version query 08 00 (NOTES.md §5: version 30.3.64 marks the read commands); unknown
+  // commands are never sent to find out.
+  const PATCH_FEATURES = [
+    { key: 'ramRead', name: 'RAM read (40 → 41)', version: [0x1E, 3, 0x40] },
+    { key: 'eepromRead', name: 'EEPROM read (42 → 43)', version: [0x1E, 3, 0x40] },
+    { key: 'trackWrite', name: 'Track write (44, proposal)', version: null,
+      todo: 'TODO: phase-2 firmware and its version marker are not defined in NOTES.md yet.' },
+    { key: 'ramWrite', name: 'RAM write', version: null,
+      todo: 'TODO: command byte and format not defined in NOTES.md (only the size estimate 40–60 B).' },
+    { key: 'progChange', name: 'Program change receive on/off', version: null,
+      todo: 'TODO: which config byte is free is still open (NOTES.md "Program Change empfangen").' },
+  ];
+  function patchFeatures(ver) {
+    const out = {};
+    for (const f of PATCH_FEATURES) out[f.key] = !!(ver && f.version && ver.a === f.version[0] && ver.b === f.version[1] && ver.c >= f.version[2]);
+    return out;
+  }
+
+  // running pattern from RAM (NOTES.md §4, static analysis – shown as "tentative")
+  const LIVE_READS = [
+    { addr: 0x03F4, n: 12 }, { addr: 0x0BE4, n: 0x14 }, { addr: 0x0404, n: 2 }, { addr: 0x0420, n: 0x28 }, { addr: 0x03CC, n: 4 },
+  ];
+  function decodeLive(mem) {               // mem: {addr: byte}
+    const u8 = a => mem[a], u16 = a => mem[a] | (mem[a + 1] << 8), u32 = a => (mem[a] | (mem[a + 1] << 8) | (mem[a + 2] << 16) | (mem[a + 3] << 24)) >>> 0;
+    const loaded = u16(0x0404);
+    return {
+      track: u8(0x03F4), group: u32(0x03F8), ab: u8(0x0BF4) ? 'B' : 'A', slot: u32(0x0BE8), nextSlot: u32(0x0BEC),
+      loadedPattern: loaded === 0xFFFF ? 'reload' : (loaded >> 6), step: u32(0x0420), running: u32(0x0428) !== 0,
+      pitchIndex: u32(0x042C), transpose: u32(0x0444) | 0, selTranspose: u32(0x03CC),
+    };
+  }
+  // track bars (NOTES.md "Track-Format"): Transpose<<4 | AB<<3 | Slot; 0xFA = length-1 (unconfirmed)
+  function decodeTrack(bytes) {
+    const len = (bytes[0xFA] | 0) + 1, bars = [];
+    for (let i = 0; i < Math.min(len, 250); i++) { const b = bytes[i]; bars.push({ ab: (b >> 3) & 1 ? 'B' : 'A', slot: (b & 7) + 1, transpose: b >> 4, raw: b }); }
+    return { len, bars };
+  }
+
+  function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
+
+  const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, LIVE_READS, B, msg, forbidden, s7, parse,
+    decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, decodeLive, decodeTrack, hx };
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+  root.TD3CFG = api;
+
+  // =====================================================================================
+  // UI (browser only)
+  // =====================================================================================
+  let io = null;            // { out: () => MIDIOutput|null }
+  let waiter = null;        // { cmds:Set, resolve, to }
+  let chain = Promise.resolve();
+  const st = { ver: null, globals: null, feats: {}, cal: { on: false, point: 0, step: 35, offs: [0, 0, 0, 0, 0] }, read: false };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function log(dir, bytes, note, cls) {
+    const box = $('tcLog'); if (!box) return;
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    const t = new Date().toTimeString().slice(0, 8);
+    line.innerHTML = `<span class="t">${t}</span> ${dir} <b>${bytes ? hx(bytes) : ''}</b> <i>${esc(note || '')}</i>`;
+    box.appendChild(line);
+    while (box.childNodes.length > 400) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  // one message out; expect = reply command bytes to wait for (or null = no reply expected)
+  function xfer(bytes, note, expect, timeout = 800) {
+    const run = () => new Promise(resolve => {
+      const out = io && io.out();
+      if (!out) { log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
+      if (expect) waiter = { cmds: new Set(expect), resolve, to: setTimeout(() => { waiter = null; log('…', null, note + ': no reply', 'bad'); resolve(null); }, timeout) };
+      try { out.send(bytes); } catch (e) { if (waiter) { clearTimeout(waiter.to); waiter = null; } log('→', bytes, note + ' – send failed: ' + e.message, 'bad'); return resolve(null); }
+      log('→', bytes, note);
+      if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
+    });
+    const p = chain.then(run, run);
+    chain = p.catch(() => {});
+    return p;
+  }
+  function onSysex(d) {
+    const r = parse(d); if (!r) return false;
+    const known = { 0x01: 'ack', 0x03: 'poly state', 0x09: 'version', 0x76: 'settings', 0x7E: 'poly settings', 0x41: 'RAM', 0x43: 'EEPROM' };
+    if (!(r.cmd in known)) return false;          // pattern dumps (78) etc. stay with the editor
+    if (!waiter && r.cmd === 0x01) return false;  // an ack nobody here waits for (pattern write)
+    const ok = r.cmd !== 0x01 || r.data[0] === 0x00;
+    log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
+    if (waiter && waiter.cmds.has(r.cmd)) { const w = waiter; waiter = null; clearTimeout(w.to); w.resolve(r); }
+    return true;
+  }
+  const isOk = r => r && r.cmd === 0x01 && r.data[0] === 0x00;
+
+  // ---------- actions ----------
+  async function readVersion() {
+    const r = await xfer(B.version(), 'firmware version', [0x09]);
+    st.ver = r ? decodeVersion(r.data) : null;
+    st.feats = patchFeatures(st.ver);
+    renderVersion(); renderPatch();
+  }
+  async function readGlobals() {
+    const r = await xfer(B.readGlobals(), 'read settings', [0x76]);
+    const g = r && decodeGlobals(r.data);
+    if (g) { st.globals = g; renderGlobals(); }
+    return g;
+  }
+  async function readPoly() {
+    const a = await xfer(B.polyState(), 'poly chain state', [0x03]);
+    const b = await xfer(B.polySettings(), 'poly chain settings', [0x7E]);
+    const s = b && decodePolySettings(b.data);
+    $('tcPolyState').textContent = !a ? 'no reply' :
+      (a.data[0] === 0x20 ? 'ON' : a.data[0] === 0x00 ? 'off' : 'state ' + hx(a.data)) +
+      (s ? ` · devices ${s.total} · ${s.modeName} · value ${s.value} · priority ${['Low', 'High', 'Last'][s.prio] || s.prio}` : '');
+    $('tcPolyState').className = 'pill' + (a && a.data[0] === 0x20 ? ' good' : '');
+  }
+  async function readAll() {
+    await readVersion(); await readGlobals(); await readPoly();
+    st.read = true;
+  }
+  async function setSetting(s, v) {
+    const bytes = s.key === 'out' || s.key === 'in'
+      ? B.setChannels(s.key === 'out' ? v : st.globals ? st.globals.out : 0, s.key === 'in' ? v : st.globals ? st.globals.in : 0)
+      : B.setValue(s.cmd, v);
+    if ((s.key === 'out' || s.key === 'in') && !st.globals) { log('!', null, 'read the settings first (the channel command sets In and Out together)', 'bad'); return; }
+    const r = await xfer(bytes, `set ${s.name} = ${label(s, v)}`, [0x01]);
+    if (r && !isOk(r)) log('!', null, 'TD-3 refused the value', 'bad');
+    await readGlobals();      // read back like SynthTribe
+  }
+  function label(s, v) { return s.names ? (s.names[v] || v) : s.fmt ? s.fmt(v) : v; }
+
+  async function polyEnable() {
+    const mode = Number($('tcPolyMode').value), n = Number($('tcPolyDev').value), nr = Number($('tcPolyNr').value), pr = Number($('tcPolyPrio').value);
+    const seq = B.polyEnable(n, mode, nr, pr);
+    const names = ['setup mode (03 21)', 'device position (79 00)', 'total devices', 'voice mode', 'poly chain on (03 20)'];
+    for (let i = 0; i < seq.length; i++) {
+      const r = await xfer(seq[i], 'enable: ' + names[i], [0x01], 600);
+      if (r && !isOk(r)) { log('!', null, 'stopped: the TD-3 refused a step. Press Disable to leave the setup mode.', 'bad'); break; }
+    }
+    await readPoly();
+  }
+  async function polyDisable() { await xfer(B.polyDisable(), 'poly chain off (03 00)', [0x01], 600); await readPoly(); }
+
+  // calibration
+  function calRender() {
+    const c = st.cal;
+    $('tcCalState').textContent = c.on ? 'calibration mode ON – the sequencer is stopped' : 'off';
+    $('tcCalState').className = 'pill' + (c.on ? ' good' : '');
+    for (const el of document.querySelectorAll('.tcCalOn')) el.disabled = !c.on;
+    for (const el of document.querySelectorAll('#tcCalPts button')) el.classList.toggle('on', Number(el.dataset.p) === c.point);
+    for (const el of document.querySelectorAll('#tcCalSteps button')) el.classList.toggle('on', Number(el.dataset.s) === c.step);
+    $('tcCalStep').value = c.step;
+    $('tcCalOffs').textContent = c.offs.map((o, i) => `${i + 1} V: ${o > 0 ? '+' : ''}${o}`).join('   ');
+  }
+  async function calStart() {
+    await xfer(B.calStart(), 'calibration start (03 10)', [0x01], 500);   // ack not confirmed for 03 10: a timeout is fine
+    st.cal.on = true; st.cal.offs = [0, 0, 0, 0, 0];
+    // after start the TD-3 outputs point 0; switch to the chosen point at once (direction 00 = output only)
+    await xfer(B.calStep(st.cal.point, st.cal.step, CAL_SHOW), `point ${st.cal.point + 1} V (output only)`);
+    calRender();
+  }
+  async function calPoint(p) {
+    st.cal.point = p; calRender();
+    if (st.cal.on) await xfer(B.calStep(p, st.cal.step, CAL_SHOW), `point ${p + 1} V (output only)`);
+  }
+  async function calMove(dir) {
+    const c = st.cal;
+    await xfer(B.calStep(c.point, c.step, dir), `${c.point + 1} V: value ${dir === CAL_UP ? 'up' : 'down'} by ${c.step}`);
+    c.offs[c.point] += (dir === CAL_UP ? 1 : -1) * c.step; calRender();
+  }
+  async function calSave() {
+    if (!confirm('Save all 5 calibration values to the TD-3 (EEPROM)?')) return;
+    await xfer(B.calSave(st.cal.point, st.cal.step), 'SAVE calibration (0D 40 …)');
+    st.cal.offs = [0, 0, 0, 0, 0]; calRender();
+  }
+  async function calDefault() {
+    if (!confirm('⚠ FACTORY CALIBRATION\n\nThis loads the factory values (EEPROM 0x3180) into the working memory and throws away the values you set since Start.\n' +
+      'Nothing is stored until you press Save – but if you then press Save, YOUR OWN CALIBRATION IS OVERWRITTEN for good.\n\nLoad the factory values?')) return;
+    await xfer(B.calDefault(st.cal.point, st.cal.step), 'DEFAULT calibration (0D 20 …) – not saved yet');
+    st.cal.offs = [0, 0, 0, 0, 0]; calRender();
+  }
+  async function calExit() {
+    await xfer(B.calExit(), 'calibration exit (03 00)', [0x01], 500);
+    st.cal.on = false; calRender();
+  }
+
+  // patched firmware
+  async function readBlocks(cmd, reqs, label) {
+    const mem = {};
+    for (const q of reqs) {
+      const bytes = cmd === 0x40 ? B.ramRead(q.addr, q.n) : B.eepromRead(q.addr, q.n);
+      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1]);
+      const d = r && decodeNibbles(r.data);
+      if (!d) return null;
+      d.bytes.forEach((b, i) => { mem[d.addr + i] = b; });
+    }
+    return mem;
+  }
+  function dump(mem, from, n) {
+    const rows = [];
+    for (let a = from; a < from + n; a += 16) {
+      const row = []; for (let i = a; i < Math.min(a + 16, from + n); i++) row.push(mem[i] == null ? '··' : hx([mem[i]]));
+      rows.push(a.toString(16).toUpperCase().padStart(4, '0') + '  ' + row.join(' '));
+    }
+    return rows.join('\n');
+  }
+  async function patchRead(kind) {
+    const addr = parseInt($('tcPAddr').value, 16) || 0, n = clamp(Number($('tcPN').value) || 16, 1, 32);
+    const mem = await readBlocks(kind === 'ram' ? 0x40 : 0x42, [{ addr, n }], kind === 'ram' ? 'RAM' : 'EEPROM');
+    $('tcPOut').textContent = mem ? dump(mem, addr, n) : 'no reply';
+  }
+  async function patchLive() {
+    const mem = await readBlocks(0x40, LIVE_READS, 'RAM');
+    if (!mem) { $('tcPOut').textContent = 'no reply'; return; }
+    const v = decodeLive(mem);
+    $('tcPOut').textContent = 'running pattern (tentative, NOTES.md §4)\n' +
+      `track ${v.track + 1} · group ${v.group + 1} · ${v.ab}${v.slot + 1} (next slot ${v.nextSlot + 1}) · loaded pattern ${v.loadedPattern}\n` +
+      `step ${v.step + 1} · ${v.running ? 'running' : 'stopped'} · pitch index ${v.pitchIndex} · transpose ${v.transpose} (selected ${v.selTranspose})`;
+  }
+  async function patchTrack() {
+    const t = clamp(Number($('tcPTrack').value), 0, 6), reqs = [];
+    for (let k = 0; k < 8; k++) reqs.push({ addr: 0x1000 + t * 0x100 + k * 0x20, n: 32 });
+    const mem = await readBlocks(0x42, reqs, 'EEPROM');
+    if (!mem) { $('tcPOut').textContent = 'no reply'; return; }
+    const bytes = []; for (let i = 0; i < 256; i++) bytes.push(mem[0x1000 + t * 0x100 + i] | 0);
+    const tr = decodeTrack(bytes);
+    $('tcPOut').textContent = `track ${t + 1}: ${tr.len} bars (length byte 0xFA = length−1, unconfirmed)\n` +
+      tr.bars.map((b, i) => `${String(i + 1).padStart(3)}: ${b.ab}${b.slot}${b.transpose ? ' +' + b.transpose : ''}`).join('\n');
+  }
+
+  // ---------- rendering ----------
+  function renderVersion() {
+    const v = st.ver;
+    $('tcVer').textContent = v ? `${v.text} – ${v.kind}` : 'unknown (no reply)';
+    $('tcVer').className = 'pill' + (v ? ' good' : ' bad');
+  }
+  function renderGlobals() {
+    const g = st.globals;
+    for (const s of SETTINGS) { const el = $('tcS_' + s.key); if (el && g) el.value = g[s.key]; }
+    $('tcGState').textContent = g ? 'read ' + new Date().toTimeString().slice(0, 8) : '';
+  }
+  function renderPatch() {
+    const box = $('tcPatchList'); box.innerHTML = '';
+    for (const f of PATCH_FEATURES) {
+      const on = !!st.feats[f.key];
+      const li = document.createElement('div');
+      li.innerHTML = `<span class="pill ${on ? 'good' : ''}">${on ? 'available' : 'locked'}</span> ${esc(f.name)}` + (f.todo ? ` <span class="warn">${esc(f.todo)}</span>` : '');
+      box.appendChild(li);
+    }
+    const any = st.feats.ramRead || st.feats.eepromRead;
+    $('tcPatchTools').hidden = !any;
+    $('tcPatchNote').textContent = any ? 'Patched firmware detected (version probe 08 00).' :
+      'Not detected. These functions unlock only when 08 00 reports 30.3.64 (NOTES.md §5). Nothing else is probed.';
+    for (const el of document.querySelectorAll('.tcRam')) el.disabled = !st.feats.ramRead;
+    for (const el of document.querySelectorAll('.tcEep')) el.disabled = !st.feats.eepromRead;
+  }
+
+  const CSS = `
+  #td3cfgView h2 { margin-top: 4px; }
+  #td3cfgView .tcGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
+  #td3cfgView .tcGrid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #td3cfgView .tcSec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+  #td3cfgView .danger { border-color: var(--bad); color: var(--bad); }
+  #td3cfgView .big { font-size: 18px; padding: 6px 18px; }
+  #tcLog { font: 12px/1.45 Consolas, monospace; color: var(--dim); max-height: 260px; overflow: auto; margin-top: 6px; white-space: pre-wrap; background: #151a23; border-radius: 6px; padding: 6px 8px; }
+  #tcLog b { color: var(--text); font-weight: 500; } #tcLog i { font-style: normal; }
+  #tcLog .ok b { color: var(--good); } #tcLog .bad i { color: var(--bad); } #tcLog .wr i { color: var(--slide); }
+  #tcLog .t { opacity: .6; }
+  #tcPOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 260px; color: var(--text); }
+  `;
+  function html() {
+    const opt = (s) => { let h = ''; for (let v = s.lo; v <= s.hi; v++) h += `<option value="${v}">${esc(label(s, v))}</option>`; return h; };
+    return `
+    <div class="row" style="justify-content:space-between">
+      <div class="row"><button id="tcReadAll" title="Version, settings and poly chain state (08 00, 75, 02, 7E)">↻ Read from TD-3</button>
+        <span>Firmware</span> <span id="tcVer" class="pill">–</span></div>
+      <span class="muted">Every message sent and received is in the log at the bottom.</span>
+    </div>
+
+    <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div class="tcGrid">${SETTINGS.map(s => `<label>${esc(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
+      <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
+    </div>
+
+    <div class="tcSec"><h2>Poly chain</h2>
+      <div class="row"><button id="tcPolyRead">Read</button> <span id="tcPolyState" class="pill">–</span></div>
+      <div class="row" style="margin-top:8px">
+        <label>Voice mode <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
+        <label>Total devices <select id="tcPolyDev">${Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+        <label class="tcMono" title="Mono only. Whether the number is 0- or 1-based is still open (NOTES.md); the TD-3 only limits it to Total devices.">Voice no. <select id="tcPolyNr"></select></label>
+        <label class="tcMono">Priority <select id="tcPolyPrio"><option value="0">Low</option><option value="1">High</option><option value="2" selected>Last</option></select></label>
+        <button id="tcPolyOn">Enable</button> <button id="tcPolyOff">Disable</button>
+      </div>
+      <p class="muted">Enable sends 03 21 · 79 00 · 7A devices · 7C mode (Mono: voice, priority; otherwise 00 00) · 03 20. Disable sends 03 00.</p>
+    </div>
+
+    <div class="tcSec"><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2>
+      <div class="row"><button id="tcCalStart">▶ Start</button> <button id="tcCalExit" class="tcCalOn">■ Exit</button>
+        <span class="muted">Measure the CV OUT with a meter. Start loads the stored table; Save writes all 5 points.</span></div>
+      <div class="row" style="margin-top:8px" id="tcCalPts"><span>Point</span>${[0, 1, 2, 3, 4].map(p => `<button data-p="${p}">${p + 1} V</button>`).join('')}
+        <span class="muted">switches straight away (0D … 00 = output only), no restart</span></div>
+      <div class="row" style="margin-top:8px" id="tcCalSteps"><span>Step</span>
+        <button data-s="1" title="≈ 0.3 mV">Fine 1</button><button data-s="35" title="≈ 11 mV (SynthTribe Coarse)">Coarse 35</button>
+        <button data-s="150" title="≈ 50 mV">150</button><button data-s="600" title="≈ 0.2 V">600</button>
+        <label>custom <input id="tcCalStep" type="number" min="1" max="4000" value="35" style="width:80px"></label>
+        <span class="muted">≈ 3060 steps per volt</span></div>
+      <div class="row" style="margin-top:8px">
+        <button id="tcCalDown" class="tcCalOn big" title="direction 02: PWM value down">▼ value down</button>
+        <button id="tcCalUp" class="tcCalOn big" title="direction 01: PWM value up">▲ value up</button>
+        <span class="muted">01 = PWM value up (= higher voltage, according to the firmware; check with the meter)</span></div>
+      <div class="muted" style="margin-top:6px">Moved since Start: <span id="tcCalOffs"></span></div>
+      <div class="row" style="margin-top:8px">
+        <button id="tcCalSave" class="tcCalOn">💾 Save</button>
+        <button id="tcCalDef" class="tcCalOn danger" title="Loads the factory table – saving afterwards overwrites your calibration">⚠ Factory default…</button>
+      </div>
+      <p class="warn">Save / Default are sent as 0D 40 / 0D 20 in the shape of a step (point, step, 00): the bytes after 40 / 20 were not recorded in the capture (marked in td3config.js).</p>
+    </div>
+
+    <div class="tcSec"><h2>Patched firmware</h2>
+      <p class="muted" id="tcPatchNote"></p>
+      <div id="tcPatchList"></div>
+      <div id="tcPatchTools" hidden style="margin-top:8px">
+        <div class="row"><label>Address (hex) <input id="tcPAddr" value="03F4" style="width:70px"></label>
+          <label>Bytes <input id="tcPN" type="number" min="1" max="32" value="16" style="width:56px"></label>
+          <button id="tcPRam" class="tcRam">Read RAM</button> <button id="tcPEep" class="tcEep">Read EEPROM</button>
+          <button id="tcPLive" class="tcRam" title="5 reads of the sequencer state">Running pattern</button>
+          <label>Track <select id="tcPTrack">${[0, 1, 2, 3, 4, 5, 6].map(t => `<option value="${t}">${t + 1}</option>`).join('')}</select></label>
+          <button id="tcPTrk" class="tcEep">Read track</button></div>
+        <div id="tcPOut" style="margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div class="tcSec"><h2>MIDI log <button id="tcLogCopy">Copy</button> <button id="tcLogClear">Clear</button></h2>
+      <div id="tcLog"></div>
+    </div>`;
+  }
+  function fillNr() {
+    const n = Number($('tcPolyDev').value), sel = $('tcPolyNr'), keep = sel.value;
+    sel.innerHTML = ''; for (let i = 0; i <= n; i++) sel.innerHTML += `<option value="${i}">${i}</option>`;
+    sel.value = keep && Number(keep) <= n ? keep : '1';
+    const mono = $('tcPolyMode').value === '3';
+    for (const el of document.querySelectorAll('.tcMono')) el.style.opacity = mono ? 1 : 0.35;
+    $('tcPolyNr').disabled = $('tcPolyPrio').disabled = !mono;
+  }
+
+  function init(opts) {
+    io = opts;
+    const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+    const view = $('td3cfgView'); view.innerHTML = html();
+    $('tcReadAll').onclick = readAll;
+    for (const s of SETTINGS) $('tcS_' + s.key).onchange = e => setSetting(s, Number(e.target.value));
+    $('tcPolyRead').onclick = readPoly;
+    $('tcPolyDev').onchange = fillNr; $('tcPolyMode').onchange = fillNr; fillNr();
+    $('tcPolyOn').onclick = polyEnable; $('tcPolyOff').onclick = polyDisable;
+    $('tcCalStart').onclick = calStart; $('tcCalExit').onclick = calExit;
+    for (const b of document.querySelectorAll('#tcCalPts button')) b.onclick = () => calPoint(Number(b.dataset.p));
+    for (const b of document.querySelectorAll('#tcCalSteps button')) b.onclick = () => { st.cal.step = Number(b.dataset.s); calRender(); };
+    $('tcCalStep').onchange = e => { st.cal.step = clamp(Number(e.target.value) || 1, 1, 4000); calRender(); };
+    $('tcCalUp').onclick = () => calMove(CAL_UP); $('tcCalDown').onclick = () => calMove(CAL_DOWN);
+    $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
+    $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
+    $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
+    $('tcLogClear').onclick = () => { $('tcLog').innerHTML = ''; };
+    $('tcLogCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('tcLog').innerText);
+    calRender(); renderPatch();
+  }
+  // first time the tab is shown: read like SynthTribe does on connect (harmless queries only)
+  function shown() { if (!st.read && io && io.out()) readAll(); }
+
+  Object.assign(root.TD3CFG, { init, onSysex, shown, state: st });
+})(typeof window !== 'undefined' ? window : this);

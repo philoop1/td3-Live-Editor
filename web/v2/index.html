@@ -1,0 +1,2074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TD-3 Live Pattern v2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #11141b; --panel: #1a1f2a; --panel2: #222936; --line: #2d3545; --text: #dde3ee; --dim: #7d889c;
+    --note: #4fd1e8; --accent: #c18cff; --slide: #ffb547; --play: rgba(255,255,255,.07); --bad: #ff6b6b; --good: #6be28b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; letter-spacing: .5px; }
+  main { padding: 14px 18px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0 0 8px; font-weight: 600; }
+  select, input, button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--note); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: #1d4450; border-color: var(--note); }
+  .tabs button { padding: 6px 14px; }
+  .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); font-size: 12px; }
+  .pill.good { color: var(--good); } .pill.bad { color: var(--bad); }
+  #view { width: 100%; height: auto; display: block; background: #151a23; border-radius: 6px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--dim); margin-top: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  #grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 0; margin-top: 6px; margin-left: calc(100% * 34 / 960); overflow-x: auto; }
+  #grid .cell { margin: 0 1.5px; }
+  .cell select { min-width: 0; }
+  .cell { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; font-size: 11px; }
+  .cell.off { opacity: .35; }
+  .cell.cur { border-color: #fff6; }
+  .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
+  .cell .n { text-align: center; color: #c3ccda; font-weight: 600; margin-bottom: 3px; }
+  .cell button, .cell select { padding: 1px 0; font-size: 11px; border-radius: 3px; width: 100%; }
+  .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
+  .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
+  .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
+  .hex { font: 11px/1.35 Consolas, monospace; color: var(--dim); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
+  .muted { color: var(--dim); font-size: 12px; }
+  .warn { color: var(--slide); font-size: 12px; }
+  label { color: var(--dim); }
+  /* one finger draws (no scrolling or text selection); two fingers = the browser's pinch zoom */
+  #view { touch-action: pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #fsBtn { margin-left: auto; }
+  /* pattern overview: 4 groups x (A 1-8 | B 1-8) */
+  #ovGrid { -webkit-user-select: none; user-select: none; display: grid; grid-template-columns: auto repeat(8, minmax(0, 1fr)) 8px repeat(8, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+  .ovG { color: #c3ccda; font-weight: 600; align-self: center; padding-right: 6px; }
+  .tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 3px 3px; cursor: pointer;
+          -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; min-width: 0; }
+  .tile .tn { font-size: 11px; color: #c3ccda; display: flex; justify-content: space-between; }
+  .tile .tn i { font-style: normal; color: var(--slide); }
+  .tile svg { width: 100%; aspect-ratio: 1.6; height: auto; max-height: 110px; display: block; }
+  .tile svg line { vector-effect: non-scaling-stroke; }
+  .tile.stale { opacity: .6; } .tile.none { opacity: .3; }
+  .tile.cur { border-color: var(--note); }
+  .tile.drop { border-color: var(--slide); box-shadow: inset 0 0 0 2px var(--slide); }
+  .tile.lift { opacity: .35; }
+  #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
+  #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
+  #rotateHint { display: none; }
+  #fsExit { display: none; }
+  #editMain:fullscreen { background: var(--bg); margin: 0; border-radius: 0; padding: 8px 10px; display: flex; flex-direction: column; overflow: auto; }
+  #editMain:-webkit-full-screen { background: var(--bg); margin: 0; border-radius: 0; padding: 8px 10px; display: flex; flex-direction: column; overflow: auto; }
+  #editMain:fullscreen #view { flex: 1 1 0; min-height: 120px; height: auto !important; }
+  #editMain:-webkit-full-screen #view { flex: 1 1 0; min-height: 120px; height: auto !important; }
+  #editMain:fullscreen #rotateHint { display: none !important; }
+  #editMain:-webkit-full-screen #rotateHint { display: none !important; }
+  #editMain:fullscreen #fsExit { display: inline-block; }
+  #editMain:fullscreen .cell .flags { display: none; }
+  #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
+  #editMain:fullscreen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
+  #editMain:fullscreen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
+  #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+  #editMain:-webkit-full-screen .cell .flags { display: none; }
+  #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
+  #editMain:-webkit-full-screen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
+  #editMain:-webkit-full-screen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
+  #editMain:-webkit-full-screen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+  #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
+  #editMain:fullscreen > .row:first-child { overflow-x: auto; }
+  #editMain:fullscreen > .row:first-child label { white-space: nowrap; }
+  #editMain:fullscreen > .row:first-child button, #editMain:fullscreen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
+  #editMain:fullscreen #undoSlot, #editMain:fullscreen #info { display: none; }
+  #editMain:-webkit-full-screen > .row:first-child, #editMain:-webkit-full-screen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
+  #editMain:-webkit-full-screen > .row:first-child { overflow-x: auto; }
+  #editMain:-webkit-full-screen > .row:first-child label { white-space: nowrap; }
+  #editMain:-webkit-full-screen > .row:first-child button, #editMain:-webkit-full-screen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
+  #editMain:-webkit-full-screen #undoSlot, #editMain:-webkit-full-screen #info { display: none; }
+  #editMain:-webkit-full-screen #fsExit { display: inline-block; }
+  /* song view */
+  .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
+  .sgList { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 64px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
+  .sgList.drop { border-color: var(--slide); background: #ffb5470d; }
+  .sgList .tile { width: 92px; position: relative; }
+  .sgList .tile .x { display: flex; gap: 2px; margin-top: 2px; }
+  .sgList .tile .x button { flex: 1; padding: 0; font-size: 11px; min-height: 0; }
+  .sgList .tile { cursor: grab; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+  .sgList .tile.insL { box-shadow: -5px 0 0 -1px var(--slide); }
+  .sgList .tile.insR { box-shadow: 5px 0 0 -1px var(--slide); }
+  .sgList .tile.repl { box-shadow: inset 0 0 0 2px var(--slide); }
+  #sgAsk { border: 1px solid var(--slide); background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0 0; }
+  #sgAsk .q { white-space: pre-wrap; font-size: 13px; }
+  #sgAsk .b { display: flex; gap: 8px; margin-top: 8px; }
+  #sgAsk .b button { min-width: 90px; }
+  .sgList .tile { position: relative; }
+  .sgList .tile .xa { position: absolute; top: 1px; right: 1px; z-index: 2; padding: 0 3px; min-height: 0; font-size: 10px; line-height: 14px; opacity: .6; }
+  .sgList .tile .xa:hover { opacity: 1; }
+  .tile .pg { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 2px; }
+  .tile svg .ph { fill: var(--good); opacity: .28; }
+  .tile .pg i { display: block; height: 100%; width: 0; background: var(--good); transition: width .08s linear; }
+  .tile.play { border-color: var(--good); box-shadow: inset 0 0 0 2px var(--good); }
+  .tile.next { border-color: var(--slide); }
+  .tile .bf { font-size: 10px; color: var(--dim); }
+  .sgH { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 14px 0 0; font-weight: 600; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #sgLog { font: 12px/1.45 Consolas, monospace; color: var(--dim); max-height: 220px; overflow: auto; margin-top: 6px; white-space: pre-wrap; }
+  #sgLog .ok { color: var(--good); } #sgLog .bad { color: var(--bad); } #sgLog .wr { color: var(--slide); }
+  /* fingers: bigger buttons */
+  @media (pointer: coarse) {
+    button, select, input { min-height: 34px; }
+    .cell button { min-height: 30px; font-size: 13px; }
+    .cell select { min-height: 28px; }
+  }
+  /* phone: less padding, tighter cells */
+  @media (max-width: 820px) {
+    header { padding: 6px 8px; gap: 8px; }
+    header h1 { font-size: 15px; }
+    main { padding: 6px; }
+    .panel { padding: 8px; }
+    #grid .cell { margin: 0 1px; }
+    .cell { padding: 1px; }
+    .cell select { font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
+  }
+  /* phone sideways: the graph gets a fixed share of the screen height, so the cells stay in view */
+  @media (max-height: 500px) {
+    #view { height: 52vh; }
+    header { flex-wrap: nowrap; overflow-x: auto; }
+  }
+  /* wide PC screen: the page uses the full width, the graph keeps its height, so the steps get wider */
+  @media (min-width: 1101px) and (min-height: 501px) {
+    #view { height: 465px; }
+  }
+  @media (max-width: 600px) and (orientation: portrait) {
+    #rotateHint { display: block; }
+  }
+  /* help mode: ? in the header, explanations when pointing at things */
+  #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
+  #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
+    padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="row tabs" style="gap:4px">
+    <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
+    <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
+    <button id="tabConfig" title="MIDI ports and channels, timing">⚙ App</button>
+    <button id="tabTd3" title="Settings, poly chain, CV calibration and firmware of the TD-3 (replaces SynthTribe)">🎛 TD-3 Config</button>
+  </span>
+  <span id="midiState" class="pill">MIDI …</span>
+  <span id="runState" class="pill">stopped</span>
+  <button id="fsBtn" title="Full screen on / off" style="margin-left:auto">⛶</button>
+  <button id="helpBtn" title="Help: point at anything to see what it does">?</button>
+</header>
+<div id="helpPop" hidden></div>
+
+<main>
+<div id="editorView">
+  <div class="panel" id="editMain">
+    <div class="row" style="justify-content: space-between">
+      <div class="row">
+        <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+        <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
+        <label style="margin-left:8px">Length <select id="editLen"></select></label>
+        <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
+        <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
+        <button id="halfBtn" title="Half the length: the first half stays">/2</button>
+        <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write</label>
+      </div>
+      <div class="row">
+        <span id="info" class="muted"></span>
+        <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
+        <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
+        <button id="fsExit" title="Leave full screen">✕ ⛶</button>
+      </div>
+    </div>
+    <div id="rotateHint" class="warn">Turn the phone sideways for a bigger editor.</div>
+    <svg id="view" viewBox="0 0 960 420"></svg>
+    <div id="grid"></div>
+  </div>
+
+  <div class="panel" id="editPanel">
+    <div class="row">
+      <button id="playBtn">▶ Play</button>
+      <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
+      <label><input id="sendClock" type="checkbox"> Send clock</label>
+      <label>Velocity normal <input id="velN" type="number" min="1" max="127" value="80" style="width:60px"></label>
+      <label>Accent <input id="velA" type="number" min="1" max="127" value="127" style="width:60px"></label>
+      <button id="clearBtn">Clear</button>
+      <span class="row" style="margin-left:auto; gap:4px">
+        <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
+        <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
+        <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
+        <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
+      </span>
+    </div>
+    <p class="muted">Plays the pattern as MIDI notes to the TD-3 (keep the TD-3 sequencer stopped). Changes take effect from the next loop.</p>
+
+    <div class="row" style="margin-top:14px">
+      <label>Group <select id="grpSel"></select></label>
+      <label>Pattern <select id="patSel"></select></label>
+      <label>Side <select id="secSel"><option value="0">A</option><option value="1">B</option></select></label>
+      <button id="fetchBtn">Fetch</button>
+      <button id="writeBtn" disabled title="Only after a successful fetch (format confirmed)">Write</button>
+      <span id="sysState" class="muted"></span>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label title="Before the first write to a slot (per session), the slot is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup .syx before first write</label>
+      <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
+      <span id="targetInfo" class="muted"></span>
+    </div>
+    <p class="muted">“↓ Take” finds the slot by itself. Fetch/Write here are for manual use only.</p>
+
+    <div class="row" style="margin-top:14px">
+      <button id="saveBtn">Save pattern (.json)</button>
+      <button id="diagBtn" title="Captured notes, raw MIDI and all fetched dumps in one file (for troubleshooting)">Save diagnosis</button>
+      <label><input id="loadFile" type="file" accept=".json,.syx" style="max-width:240px"></label>
+    </div>
+  </div>
+</div>
+<div id="overView" class="panel" hidden>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <button id="readAllBtn" title="Fetches all 64 patterns fresh from the TD-3">↻ Read all</button>
+      <button id="backupAllBtn" title="All 64 patterns in one .syx file (read fresh first)">Backup all (.syx)</button>
+      <button id="backupSqsBtn" title="All 64 patterns as a SynthTribe .sqs file (read fresh first)">Backup all (.sqs)</button>
+      <button id="loadAllBtn" title="Writes every pattern of a .syx or SynthTribe .sqs file back to its own slot">Load all …</button>
+      <input id="loadAllFile" type="file" accept=".syx,.sqs" hidden>
+      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo last change</button>
+    </div>
+    <span id="ovState" class="muted"></span>
+  </div>
+  <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
+  <div id="ovGrid"></div>
+</div>
+<div id="configView" class="panel" hidden>
+  <h2>MIDI</h2>
+  <div class="row" id="cfgMidi">
+    <label>In <select id="inSel"></select></label>
+    <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
+    <label>Out <select id="outSel"></select></label>
+    <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
+  </div>
+  <h2 style="margin-top:16px">Timing</h2>
+  <div class="row" id="cfgTiming">
+    <label title="How the app knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), or the app sends the clock itself">Timing <select id="sgMode">
+      <option value="clock">TD-3 clock</option>
+      <option value="notes">Trigger (notes)</option>
+      <option value="master">App clock</option>
+    </select></label>
+    <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
+  </div>
+</div>
+<div id="td3cfgView" class="panel" hidden></div>
+<div id="songView" class="panel" hidden>
+  <h2>Song – a long arrangement through one slot</h2>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <label title="The single slot the TD-3 loops; the app overwrites it each loop">Slot <select id="sgGrp"></select></label>
+      <select id="sgSide"><option value="0">A</option><option value="1">B</option></select>
+      <select id="sgSlot"></select>
+      <label><input id="sgLoop" type="checkbox"> Loop song</label>
+      <button id="sgArm" title="Saves the slot, writes song step 1 into it and starts following the TD-3">● Arm</button>
+      <button id="sgStop" disabled title="Stops overwriting (the TD-3 keeps playing what is in the slot)">■ Stop</button>
+      <button id="sgRestore" disabled title="Writes back what the slot held before Arm">↶ Restore slot</button>
+    </div>
+    <span id="sgState" class="pill">not armed</span>
+  </div>
+  <div id="sgAsk" hidden><div class="q"></div><div class="b"><button class="ok">OK</button><button class="no">Cancel</button></div></div>
+  <p class="muted" id="sgHelp">Drag patterns from the overview above into the song (finger: hold, then drag). On the TD-3: play ONE pattern (the slot below) looping. Press Arm, then start the TD-3. The app overwrites that slot each loop with the next song step.</p>
+  <div class="sgH">Song <span id="sgCount" class="muted"></span> <button id="sgClear">Clear song</button>
+    <button id="sgSaveBtn" title="Saves the song as a .json file – every step with its whole pattern, so it plays without the patterns on the TD-3">Save song</button>
+    <button id="sgLoadBtn" title="Loads a song saved with Save song (replaces the song here; nothing is written to the TD-3 before Arm)">Load song …</button>
+    <input id="sgSongFile" type="file" accept=".json" hidden>
+    <button id="sgFileBtn" title="Patterns from a .syx or SynthTribe .sqs file to add to the song – nothing is written to the TD-3">Patterns from file …</button>
+    <input id="sgFile" type="file" accept=".syx,.sqs" hidden>
+  </div>
+  <div id="sgList" class="sgList"></div>
+  <div id="sgSrcBox" hidden>
+    <div class="sgH">From <span id="sgSrcName"></span> – click to add <button id="sgSrcClose">✕</button></div>
+    <div id="sgSrc" class="sgGrid"></div>
+  </div>
+  <div class="sgH">Log</div>
+  <div id="sgLog"></div>
+</div>
+</main>
+
+<script src="../maxmidi.js"></script>
+<script src="../td3core.js"></script>
+<script src="td3config.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const S = {
+  mode: 'edit',                 // single page: always the editor
+  pendingTake: false, scanning: false,
+  live: TD3.emptyPattern(16), liveInfo: null, livePos: -1,
+  liveRaw: TD3.emptyPattern(16), liveRawPos: -1,  // as captured: step 1 = first step heard
+  liveRot: 0,                   // which captured step is the pattern's real step 1 (from a dump)
+  ref: null,                    // pattern known to be on the TD-3 (fetched/written), to align the capture
+  edit: load('td3.edit') || TD3.emptyPattern(16), playPos: -1,
+  codec: load('td3.codec') || Object.assign({}, TD3.DEFAULT_CODEC),
+  lastDump: null, lastDumpSlot: null, fetchedOk: false,
+  editDirty: false, editSource: 'none',   // 'none' | 'live' | 'sysex' | 'file'
+  target: null,                           // slot to write to: {g, p, extra, backedUp} as the device numbers it
+  chain: null,                            // linked patterns: {n, slots: [{g, p, off, len, extra, backup, backedUp, sig}]}
+  geo: null,                              // last drawing geometry, for mouse editing
+  midi: null, input: null, output: null, channel: 0, inCh: -1,   // inCh -1 = any channel
+};
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+if (!S.edit || !(S.edit.length >= 1 && S.edit.length <= 16)) S.edit = TD3.emptyPattern(16);   // a stored chain is not reloaded
+function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+// ---------- rendering ----------
+const SVGNS = 'http://www.w3.org/2000/svg';
+const GAP = 0.38;          // fraction of a step left empty after a note that does not slide
+const SLIDE = 0.3;         // fraction of a step used for the glide at the end of a sliding note
+const GUTTER = 34;                    // left column for C1..C4 (viewBox units of 960)
+const NOTE_MIN = 24, NOTE_MAX = 60;   // TD-3 range C1..C4 (dump pitch values 12..48)
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function fsOn() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function draw() {
+  const p = S.edit;
+  // cursor: the browser's own playback, else the running TD-3 once step 1 is known
+  const pos = player ? S.playPos : (S.ref || cap.phaseKnown) ? S.livePos : -1;
+  const svg = $('view'); svg.innerHTML = '';
+  // the height follows the element on short screens (CSS gives it a fixed height there),
+  // so the drawing is not stretched; on a wide screen the width follows the element
+  // (same scale, more room for the steps); otherwise the usual 960 x 420
+  const full = fsOn() === $('editMain') && svg.clientWidth > 0 && svg.clientHeight > 0;
+  const short = !full && matchMedia('(max-height: 500px)').matches && svg.clientWidth > 0;
+  const wide = !full && !short && matchMedia('(min-width: 1101px) and (min-height: 501px)').matches && svg.clientHeight > 0;
+  const ratio = full ? svg.clientWidth / svg.clientHeight : 0;
+  const W = full ? (ratio >= 960 / 420 ? Math.round(420 * ratio) : 960) : wide ? Math.max(960, Math.round(420 * svg.clientWidth / svg.clientHeight)) : 960;
+  const H = full ? (ratio >= 960 / 420 ? 420 : Math.max(160, Math.round(960 / ratio))) : short ? Math.max(160, Math.round(W * svg.clientHeight / svg.clientWidth)) : 420;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('grid').style.marginLeft = `calc(100% * ${GUTTER} / ${W})`;   // step cells line up under the graph
+  const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
+  const cols = S.chain ? p.length : Math.max(16, p.length);   // a chain: all its steps side by side
+  const w = (W - padL - padR) / cols;
+  const L = p.length;
+  const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
+  let lo, hi;
+  if (S.mode === 'edit') {
+    // fixed range while editing, so the scale does not jump under the mouse
+    lo = Math.min(NOTE_MIN, ...notes) - 0.5; hi = Math.max(NOTE_MAX, ...notes) + 0.5;
+  } else {
+    lo = notes.length ? Math.min(...notes) : 36; hi = notes.length ? Math.max(...notes) : 48;
+    if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 6); hi = Math.ceil(mid + 6); }
+    lo -= 1; hi += 1;
+  }
+  const semi = (bottom - top) / (hi - lo);
+  const y = n => top + (hi - n) * semi;
+  const x = i => padL + i * w;
+  S.geo = { padL, w, top, semi, hi, L };
+
+  // grid: a faint line per pitch, C stronger and labelled, black keys as a slightly darker band
+  for (let n = Math.ceil(lo); n <= hi; n++) {
+    const pc = ((n % 12) + 12) % 12;
+    const black = [1, 3, 6, 8, 10].includes(pc);
+    el('rect', { x: padL, y: y(n) - semi / 2, width: W - padL - padR, height: semi, fill: black ? '#11151c' : '#1d2430' }, svg);
+    el('line', { x1: padL, x2: W - padR, y1: y(n), y2: y(n), stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
+    if (pc === 0) {
+      const t = el('text', { x: GUTTER - 6, y: y(n) + 4, 'text-anchor': 'end', fill: '#b4bfd0', 'font-size': 12, 'font-weight': 600 }, svg);
+      t.textContent = TD3.noteName(n);
+    }
+  }
+  for (let i = 0; i <= cols; i++) {
+    const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
+    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#6c7891' : i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': edge ? 2.5 : 1 }, svg);
+  }
+  if (L < cols) el('rect', { x: x(L), y: top - 6, width: x(cols) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
+  if (S.chain) S.chain.slots.forEach((sl, k) => {
+    const t = el('text', { x: x(sl.off) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
+    t.textContent = slotName(sl.g, sl.p);
+  });
+  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
+
+  const at = k => p.steps[((k % L) + L) % L];
+  const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
+  for (let i = 0; i < L; i++) {
+    const s = p.steps[i];
+    if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
+      // tie at step 1 continues the last note of the loop: draw from the edge
+    } else if (s.mode !== 'note' && !(s.mode === 'tie' && i === 0)) {
+      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2, fill: '#3a4456' }, svg);
+      continue;
+    }
+    let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
+    const end = p.steps[j];
+    const next = j + 1 < L ? p.steps[j + 1] : at(0);
+    const yy = y(s.note), c = color(s);
+    const slides = end.slide && next.mode === 'note';
+    const same = slides && next.note === s.note;
+    const wrapTie = j + 1 >= L && next.mode === 'tie';
+    // every note starts at its step; it ends a bit before the step end when it slides
+    // (the glide fills the rest), with a clear gap when it does not, at the edge for a tie
+    const x0 = x(i);
+    const slideRest = end.slide && next.mode === 'rest' && j + 1 < L;   // TD-3 holds the note through the rest
+    const x1 = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
+    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+    if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
+      // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
+      const bx = x1 + 2.5, bh = 5;
+      el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
+    }
+    if (j > i) {
+      // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
+      el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
+    }
+    if (slideRest) {
+      // slide with no note after it: a short orange stub; the rest step stays free (clickable)
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    }
+    if (slides) {
+      // glide from the end of this note to the start of the next one
+      const xb = x(j + 1), y2 = same ? yy : y(next.note);
+      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    }
+    i = j;
+  }
+
+  if (S.band) {
+    const b = S.band;
+    el('rect', { x: Math.min(b.x0, b.x1), y: Math.min(b.y0, b.y1), width: Math.abs(b.x1 - b.x0), height: Math.abs(b.y1 - b.y0),
+      fill: 'rgba(255,255,255,.06)', stroke: '#ffffff88', 'stroke-width': 1, 'stroke-dasharray': '4 3' }, svg);
+  }
+  drawGrid(p, pos);
+}
+
+// ---------- step editor ----------
+let gridBuiltFor = null;
+function drawGrid(p, pos) {
+  const g = $('grid');
+  const editable = S.mode === 'edit';
+  // rebuild only when the pattern changed, so an open dropdown survives the playhead
+  const cols = S.chain ? p.length : Math.max(16, p.length);
+  const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
+  const sig = S.mode + p.length + '/' + offs.join('.') + p.steps.map(TD3.stepSig).join();
+  if (sig === gridBuiltFor) {
+    [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
+    return;
+  }
+  gridBuiltFor = sig;
+  g.innerHTML = '';
+  g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  for (let i = 0; i < cols; i++) {
+    const s = p.steps[i] || TD3.emptyStep();
+    const c = document.createElement('div');
+    c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
+    const off = offs.filter(o => o <= i).pop() || 0;          // a chain: numbers start again in each pattern
+    c.innerHTML = `<div class="n">${i - off + 1}</div>`;
+    const sel = document.createElement('select');
+    for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
+    sel.value = s.note == null ? 36 : s.note;
+    sel.disabled = !editable || s.mode !== 'note';
+    sel.onchange = () => { S.edit.steps[i].note = Number(sel.value); changed(); };
+    const fl = document.createElement('div'); fl.className = 'flags';
+    const a = document.createElement('button'); a.textContent = 'A'; a.className = 'a' + (s.accent ? ' on' : '');
+    a.disabled = !editable || s.mode !== 'note'; a.onclick = () => { const t = S.edit.steps[i]; t.accent = !t.accent; changed(); };
+    const sl = document.createElement('button'); sl.textContent = 'S'; sl.className = 's' + (s.slide ? ' on' : '');
+    sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
+    fl.append(a, sl); c.appendChild(fl);
+    c.appendChild(sel);
+    g.appendChild(c);
+  }
+}
+
+// ---------- undo / redo, one history per slot ----------
+// Undo only reaches back to the moment the pattern was loaded, never into the pattern that
+// played before. Each slot keeps its own history for this session: switching back to a
+// slot brings its undo back, as long as the slot still holds the state it was left in.
+// `committed` is the state after the last finished change; a mouse drag is one change.
+const hist = {};
+let histKey = 'none';
+function H() { return hist[histKey] || (hist[histKey] = { undo: [], redo: [], committed: TD3.clonePattern(S.edit) }); }
+function slotKey() {
+  if (S.chain) return S.chain.slots.map(sl => hex([sl.g, sl.p])).join('+');
+  return S.target ? hex([S.target.g, S.target.p]) : 'none';
+}
+function chainName() { return S.chain.slots.map(sl => slotName(sl.g, sl.p)).join(' + '); }
+function targetName() { return S.chain ? chainName() : S.target ? slotName(S.target.g, S.target.p) : ''; }
+function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
+// the Length field: a chain's patterns keep their length
+function syncLen() {
+  $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain;
+  $('dblBtn').disabled = !!S.chain || S.edit.length > 8;
+  $('halfBtn').disabled = !!S.chain || S.edit.length < 2;
+  $('tripSw').checked = !!S.edit.triplet; $('tripSw').disabled = !!S.chain;
+}
+function openHistory(key, p) {
+  histKey = key;
+  const h = hist[key];
+  if (!(h && TD3.patternsEqual(h.committed, p) && key !== 'live')) hist[key] = { undo: [], redo: [], committed: TD3.clonePattern(p) };
+  updateUndo();
+}
+function commit() {
+  const h = H();
+  if (TD3.patternsEqual(h.committed, S.edit) && h.committed.triplet === S.edit.triplet) return false;
+  h.undo.push(h.committed); if (h.undo.length > 200) h.undo.shift();
+  h.redo.length = 0;
+  h.committed = TD3.clonePattern(S.edit);
+  updateUndo();
+  return true;
+}
+function updateUndo() {
+  const h = H();
+  $('undoBtn').disabled = !h.undo.length; $('redoBtn').disabled = !h.redo.length;
+  $('undoSlot').textContent = histKey === 'none' || histKey === 'live' ? '' : targetName();
+}
+function undoRedo(dir) {
+  const h = H(), from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
+  if (!from.length) return;
+  to.push(h.committed);
+  S.edit = from.pop(); h.committed = TD3.clonePattern(S.edit);
+  save('td3.edit', S.edit); S.editDirty = true;
+  syncLen();
+  updateUndo(); draw(); scheduleAutoWrite();
+}
+$('undoBtn').onclick = () => undoRedo(-1);
+$('redoBtn').onclick = () => undoRedo(1);
+document.addEventListener('keydown', ev => {
+  const tg = ev.target, typing = tg && (tg.tagName === 'INPUT' && tg.type !== 'checkbox' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA');
+  if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); transpose((ev.key === 'ArrowUp' ? 1 : -1) * (ev.shiftKey ? 12 : 1)); return; }
+    if (ev.key === 'Escape' && S.sel.size) { S.sel.clear(); draw(); return; }
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel.size && S.mode === 'edit') {
+      ev.preventDefault();
+      for (const i of S.sel) if (S.edit.steps[i] && S.edit.steps[i].mode === 'note') S.edit.steps[i].mode = 'rest';
+      S.sel.clear(); changed(); return;
+    }
+  }
+  if (!(ev.ctrlKey || ev.metaKey) || S.mode !== 'edit') return;
+  const t = ev.target;
+  if (t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA')) return;  // native undo there
+  const k = ev.key.toLowerCase();
+  if (k === 'z' && !ev.shiftKey) { ev.preventDefault(); undoRedo(-1); }
+  else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); undoRedo(1); }
+});
+
+// a user edit: save, redraw, and (if enabled) write to the TD-3
+function changed() {
+  TD3.normalize(S.edit); if (S.edit.length <= 16) save('td3.edit', S.edit);
+  S.editDirty = true; syncLen();
+  draw();
+  if (commit()) scheduleAutoWrite();
+}
+// replace the editor pattern from a source: a pattern loaded from the TD-3 (live/sysex)
+// starts (or resumes) the history of its slot; a file loaded into the current slot is an
+// undoable change there.
+function setEdit(p, source) {
+  if (source === 'live' || source === 'file') S.chain = null;
+  S.edit = TD3.normalize(TD3.clonePattern(p)); if (S.edit.length <= 16) save('td3.edit', S.edit);
+  if (S.sel) S.sel.clear();
+  if (source === 'file') commit();
+  else openHistory(source === 'live' ? 'live' : slotKey(), S.edit);
+  // a raw capture may start anywhere in the pattern: never write it until the slot search
+  // has replaced it with the slot's own (aligned) content
+  S.aligned = source !== 'live';
+  S.editDirty = false; S.editSource = source;
+  syncLen();
+  draw();
+}
+
+// ---------- mouse editing in the graph ----------
+// drag a note up/down = pitch; click an empty/rest/tie step = note at that pitch; click a note = rest
+let drag = null;
+S.sel = new Set();     // marked notes: the steps where they start
+S.band = null;         // marking rectangle while dragging, in view units
+function svgPoint(ev) {
+  const svg = $('view'), pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function hitStep(ev) {
+  const g = S.geo, q = svgPoint(ev);
+  const i = Math.floor((q.x - g.padL) / g.w);
+  const n = Math.max(NOTE_MIN, Math.min(NOTE_MAX, Math.round(g.hi - (q.y - g.top) / g.semi)));
+  return { i, n, x: q.x, y: q.y };
+}
+// the note that covers step i (its start a and its last held step j), or null
+function spanOf(i) {
+  const st = S.edit.steps, L = S.edit.length;
+  if (i < 0 || i >= L) return null;
+  let a = i; while (a > 0 && st[a].mode === 'tie') a--;
+  if (st[a].mode !== 'note') return null;
+  let j = a; while (j + 1 < L && st[j + 1].mode === 'tie') j++;
+  return i <= j ? { a, j } : null;
+}
+function barY(n) { const g = S.geo; return g.top + (g.hi - n) * g.semi; }
+function nearBar(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * 1.3, 12); }
+// the end of a note under the pointer (its last step's right part, or just after it):
+// drag it = length (tie) or onto the next note (slide)
+function handleAt(h) {
+  const g = S.geo;
+  for (const c of [h.i, h.i - 1]) {
+    const sp = spanOf(c);
+    if (!sp || sp.j !== c) continue;
+    const xs = g.padL + sp.j * g.w;
+    if (h.x >= xs + g.w * 0.55 && h.x <= xs + g.w * 1.2 && nearBar(h.y, S.edit.steps[sp.a].note)) return sp;
+  }
+  return null;
+}
+// drag the note end to step e: ties up to e, rests after; reaching the next note = slide into it
+function applyLen(d, h) {
+  const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
+  S.lenA = a;
+  for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
+  let k = a + 1; while (k < L && snap[k].mode !== 'note') k++;   // the next note (L: none)
+  const e = Math.max(a, Math.min(L - 1, h.i));
+  const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
+  for (let m = a; m < k; m++) st[m].slide = false;
+  if (k < L && reach >= k - 0.25) {   // the end touches the next note: same pitch = one long note, else slide into it
+    for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
+    if (snap[k].note === snap[a].note) {
+      st[k].mode = 'tie'; st[k].accent = false;   // its own slide (at its end) stays
+      d.lenTo = { e: k, slide: false };
+    } else {
+      st[k - 1].slide = true;
+      d.lenTo = { e: k - 1, slide: true };
+    }
+  } else {
+    for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
+    d.lenTo = { e, slide: false };
+  }
+  TD3.normalize(S.edit); draw();
+}
+let lastPointer = 'mouse';
+// the right mouse button only marks notes: no browser menu over the graph
+$('view').addEventListener('contextmenu', ev => {
+  ev.preventDefault();
+  if (drag && (drag.kind === 'band' || drag.kind === 'rpending')) endDrag();
+});
+const LONG_PRESS_MS = 500;
+// hold a note (finger or mouse, without moving) = accent on/off; also on its held steps
+function longPress() {
+  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending') || drag.moved) return;
+  const sp = spanOf(drag.i);
+  if (!sp || !nearBar(drag.y0, S.edit.steps[sp.a].note)) return;   // not on a note: the press goes on as usual
+  const d = drag; drag = null; S.band = null;
+  Object.assign(S.edit.steps[d.i], d.orig);
+  if (navigator.vibrate) navigator.vibrate(15);
+  const t = S.edit.steps[sp.a]; t.accent = !t.accent;
+  changed();
+}
+// press on a note's bar: drag = pitch (all marked notes together if it is marked), tap = rest.
+// press anywhere else: drag up/down = the step's note follows the pointer, tap = the step's
+// note at that pitch. Mark notes: right mouse button drag, or a finger dragged sideways.
+function cancelDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  const d = drag; drag = null; S.band = null;
+  if (d.group) for (const m of d.group) S.edit.steps[m.k].note = m.n;
+  S.lenA = null;
+  if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
+  else if (d.orig) Object.assign(S.edit.steps[d.i], d.orig);
+  TD3.normalize(S.edit); draw();
+}
+$('view').addEventListener('pointerdown', ev => {
+  if (!ev.isPrimary) { cancelDrag(); return; }   // second finger: pinch, not editing
+  lastPointer = ev.pointerType || 'mouse';
+  if (S.mode !== 'edit' || !S.geo) return;
+  if (ev.button === 2) {
+    // right button: drag = mark notes with a rectangle
+    const h = hitStep(ev);
+    $('view').setPointerCapture(ev.pointerId);
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true };
+    return;
+  }
+  if (ev.button !== 0) return;
+  const h = hitStep(ev);
+  if (h.i < 0 || h.i >= S.edit.length) return;
+  const s = S.edit.steps[h.i];
+  ev.preventDefault();
+  $('view').setPointerCapture(ev.pointerId);
+  const orig = Object.assign({}, s);
+  // "on the note" = on its bar (about a semitone either way), not anywhere in its column
+  const g = S.geo, onBar = s.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - s.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
+  if (onBar) {
+    const wasSel = S.sel.has(h.i);
+    if (!wasSel) { S.sel.clear(); }
+    const group = S.sel.size > 1 ? [...S.sel].filter(k => S.edit.steps[k].mode === 'note').map(k => ({ k, n: S.edit.steps[k].note })) : null;
+    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, wasSel, orig, group };
+  } else {
+    drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
+  }
+  const hd = handleAt(h);
+  if (hd) drag.handle = { a: hd.a, j0: hd.j, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+  drag.timer = setTimeout(longPress, LONG_PRESS_MS);
+  draw();
+});
+function bandSelect() {
+  const g = S.geo, b = S.band, L = S.edit.length;
+  const sa = Math.floor((Math.min(b.x0, b.x1) - g.padL) / g.w), sb = Math.floor((Math.max(b.x0, b.x1) - g.padL) / g.w);
+  const nTop = Math.round(g.hi - (Math.min(b.y0, b.y1) - g.top) / g.semi), nBot = Math.round(g.hi - (Math.max(b.y0, b.y1) - g.top) / g.semi);
+  S.sel.clear();
+  for (let i = 0; i < L; i++) {
+    const st = S.edit.steps[i];
+    if (st.mode !== 'note') continue;
+    let j = i; while (j + 1 < L && S.edit.steps[j + 1].mode === 'tie') j++;
+    if (j >= sa && i <= sb && st.note >= nBot && st.note <= nTop) S.sel.add(i);
+  }
+}
+$('view').addEventListener('pointermove', ev => {
+  if (!drag || !ev.isPrimary) return;
+  const h = hitStep(ev), g = S.geo;
+  const dx = Math.abs(h.x - drag.x0), dy = Math.abs(h.y - drag.y0);
+  if (drag.kind === 'rpending') {
+    if (ev.pointerType === 'mouse' && !(ev.buttons & 2)) { endDrag(); return; }   // button already up
+    if (dx < g.w * 0.25 && dy < g.semi * 0.8) return;
+    drag.kind = 'band';
+    S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
+  }
+  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved && dx >= g.w * 0.2 && dx > dy) {
+    clearTimeout(drag.timer);
+    drag.kind = 'len'; S.sel.clear(); $('view').style.cursor = 'ew-resize';
+  }
+  if (drag.kind === 'len') { applyLen(drag, h); return; }
+  if (drag.kind === 'pending') {
+    if (lastPointer !== 'mouse' && dx >= g.w * 0.4) {        // finger: sideways = mark (mouse: right button)
+      clearTimeout(drag.timer);
+      drag.kind = 'band';
+      S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
+    } else if (dy >= g.semi * 0.6) {
+      clearTimeout(drag.timer);
+      const s = S.edit.steps[drag.i], keep = drag.orig.mode === 'note';
+      s.mode = 'note'; s.note = h.n; s.accent = keep && drag.orig.accent; s.slide = keep && drag.orig.slide;
+      drag.kind = 'note'; drag.moved = true; drag.wasNote = false; drag.n0 = h.n;
+      S.sel.clear();
+      TD3.normalize(S.edit); draw();
+      return;
+    } else return;
+  }
+  if (drag.kind === 'band') {
+    if (ev.pointerType === 'mouse' && !(ev.buttons & 2) && drag.right) { endDrag(); return; }   // button already up
+    S.band.x1 = h.x; S.band.y1 = h.y;
+    bandSelect(); draw();
+    return;
+  }
+  // note: pitch
+  if (dy >= g.semi * 0.6) clearTimeout(drag.timer);   // dragging, not a long press
+  if (!drag.moved && dy < g.semi * 0.6) return;
+  drag.moved = true;
+  if (drag.group) {
+    let d = h.n - drag.n0;
+    for (const m of drag.group) d = Math.max(NOTE_MIN - m.n, Math.min(NOTE_MAX - m.n, d));
+    for (const m of drag.group) S.edit.steps[m.k].note = m.n + d;
+  } else {
+    S.edit.steps[drag.i].note = h.n;
+  }
+  TD3.normalize(S.edit); draw();
+});
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  const d = drag; drag = null;
+  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = null; }
+  if (d.kind === 'rpending') return;                              // plain right click: nothing
+  if (d.kind === 'band') { S.band = null; draw(); return; }
+  if (d.kind === 'len') { changed(); return; }
+  const s = S.edit.steps[d.i];
+  if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
+    const keep = d.orig.mode === 'note';
+    s.mode = 'note'; s.note = d.n; s.accent = keep && d.orig.accent; s.slide = keep && d.orig.slide;
+    S.sel.clear();
+  } else if (d.wasNote && !d.moved) {
+    if (!d.wasSel) { S.sel.clear(); S.sel.add(d.i); draw(); return; }   // first click: mark the note
+    s.mode = 'rest'; S.sel.delete(d.i);                                  // click on a marked note: delete it
+  }
+  changed();
+}
+$('view').addEventListener('pointerup', ev => { if (ev.isPrimary) endDrag(); });
+// mouse over a note's end: a resize cursor and a bracket to grab (drag = tie / slide)
+$('view').addEventListener('pointermove', ev => {
+  if (drag || ev.pointerType !== 'mouse' || S.mode !== 'edit' || !S.geo) return;
+  const hd = handleAt(hitStep(ev)), key = hd ? hd.a + ':' + hd.j : null;
+  $('view').style.cursor = hd ? 'ew-resize' : 'pointer';
+  if (key !== S.hoverEnd) { S.hoverEnd = key; draw(); }
+});
+$('view').addEventListener('pointerleave', () => { if (S.hoverEnd) { S.hoverEnd = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
+$('view').addEventListener('pointercancel', cancelDrag);
+// the right button's release does not always reach the graph: end a marking rectangle on
+// any release in the window too
+addEventListener('pointerup', () => { if (drag && drag.right) endDrag(); });
+addEventListener('mouseup', ev => { if (ev.button === 2 && drag && drag.right) endDrag(); });
+
+// ---------- move notes up / down ----------
+// the marked notes, or all notes when none is marked; nothing moves if one would leave C1..C4
+function transpose(d) {
+  const L = S.edit.length;
+  let ks = [...S.sel].filter(k => k < L && S.edit.steps[k].mode === 'note');
+  if (!ks.length) ks = [...Array(L).keys()].filter(k => S.edit.steps[k].mode === 'note');
+  if (!ks.length || ks.some(k => S.edit.steps[k].note + d < NOTE_MIN || S.edit.steps[k].note + d > NOTE_MAX)) return;
+  for (const k of ks) S.edit.steps[k].note += d;
+  changed();
+}
+$('upBtn').onclick = ev => transpose(ev.shiftKey ? 12 : 1);
+$('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
+
+// ---------- capture ----------
+const cap = new TD3.Capture({
+  onPattern: (p, info) => { S.liveRaw = p; S.liveInfo = info; autoAlign(); applyRot(); updateInfo(); if (S.pendingTake && info.confirmed) doTake(); else autoLoadCheck(); },
+  onStep: (i) => { S.liveRawPos = i; applyRotPos(); draw(); },
+  onState: st => { $('runState').textContent = st.startsWith('running') ? 'TD-3 running' : 'TD-3 stopped'; $('runState').className = 'pill' + (st.startsWith('running') ? ' good' : ''); if (st === 'stopped') { S.liveRawPos = -1; S.livePos = -1; draw(); } },
+});
+// The TD-3 may run without being started by MIDI: the capture then starts anywhere in the
+// pattern. Once the pattern on the device is known (dump), the capture is rotated so that
+// step 1 is the real step 1.
+function applyRot() {
+  const L = S.liveRaw.length;
+  S.live = S.liveRot % L ? TD3.rotate(S.liveRaw, S.liveRot) : TD3.clonePattern(S.liveRaw);
+  applyRotPos();
+}
+function applyRotPos() {
+  const L = S.liveRaw.length;
+  S.livePos = S.liveRawPos < 0 ? -1 : ((S.liveRawPos - S.liveRot) % L + L) % L;
+}
+function autoAlign() {
+  if (!S.ref || !S.liveInfo || !S.liveInfo.confirmed || S.ref.length !== S.liveRaw.length) return;
+  const m = TD3.matchRotated(S.liveRaw, S.ref);
+  if (m.score >= 0.75) S.liveRot = m.rot;
+}
+function setRef(p) { S.ref = TD3.normalize(TD3.clonePattern(p)); autoAlign(); applyRot(); updateInfo(); draw(); }
+function updateInfo() {
+  const i = S.liveInfo;
+  if (!i) { $('info').textContent = ''; return; }
+  if (S.pendingTake) $('info').textContent = 'reading the running pattern … (two loops)';
+  else if (S.scanning) return;
+  else $('info').textContent = i.confirmed ? `length ${i.length}` + (S.ref ? '' : ' · slot not known yet') : 'reading …';
+}
+for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.value = v; o.textContent = v; $('editLen').appendChild(o); }
+
+// ---------- take the running pattern ----------
+// Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
+// its slot in the background; at 100 % writing is switched on.
+$('takeBtn').onclick = () => {
+  if (S.scanning) return;
+  if (S.editDirty && !confirm('Replace your edits in the editor with the running pattern?')) return;
+  const playing = cap.running;
+  cap.reset();
+  S.liveRaw = TD3.emptyPattern(16); S.liveRawPos = -1; S.liveInfo = null;
+  S.pendingTake = true;
+  $('info').textContent = playing ? 'reading the running pattern … (two loops)' : 'waiting for the TD-3 – press Play there';
+};
+// Auto: the TD-3 plays a different pattern than the one known to be on it (fetched or
+// written) -> take it. Small differences (an edit not yet heard) do not count: only a
+// clearly different pattern (< 75 % in every rotation), and not right after a write.
+S.writeGraceUntil = 0;
+function autoLoadCheck() {
+  if (!$('autoLoad').checked || S.scanning || S.pendingTake || drag || SG.follower) return;   // a song changes the pattern all the time
+  if (!S.liveInfo || !S.liveInfo.confirmed || Date.now() < S.writeGraceUntil) return;
+  const m = S.ref && S.ref.length === S.liveRaw.length ? TD3.matchRotated(S.liveRaw, S.ref) : { score: 0 };
+  if (m.score >= 0.75) return;
+  $('info').textContent = 'new pattern on the TD-3 – taking it …';
+  doTake();
+}
+$('autoLoad').checked = load('td3.autoLoad') === true;
+// Auto-write: the user's choice is remembered (td3.autoWrite). It turns itself on only when a slot
+// is sure (found at 100 % / fetched) and the choice is on; without a slot it only shows the choice.
+S.awPref = load('td3.autoWrite') !== false;
+$('autoLoad').onchange = () => { save('td3.autoLoad', $('autoLoad').checked); if ($('autoLoad').checked) autoLoadCheck(); };
+async function doTake() {
+  S.pendingTake = false;
+  $('autoWrite').checked = false;          // back on only when the slot is found at 100 %
+  setEdit(S.live, 'live');
+  $('takeBtn').disabled = true; S.scanning = true;
+  $('info').textContent = 'taken · searching its slot …';
+  try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
+}
+$('editLen').onchange = () => { S.edit.length = Number($('editLen').value); changed(); };
+$('tripSw').onchange = () => { S.edit.triplet = $('tripSw').checked; changed(); };
+// ×2: the pattern twice in a row; /2: the first half
+$('dblBtn').onclick = () => {
+  const L = S.edit.length; if (S.chain || L > 8) return;
+  for (let i = 0; i < L; i++) S.edit.steps[L + i] = Object.assign({}, S.edit.steps[i]);
+  S.edit.length = 2 * L; S.sel.clear(); changed();
+};
+$('halfBtn').onclick = () => {
+  const L = S.edit.length; if (S.chain || L < 2) return;
+  S.edit.length = Math.floor(L / 2); S.sel.clear(); changed();
+};
+$('clearBtn').onclick = () => { const L = S.edit.length; S.edit = TD3.emptyPattern(L); S.sel.clear(); changed(); };
+// rotate inside the pattern length; one undo step each, written like any other edit
+$('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); changed(); };
+$('rotR').onclick = () => { S.edit = TD3.rotate(S.edit, -1); S.sel.clear(); changed(); };
+
+// ---------- MIDI ----------
+function fillPorts() {
+  const keepIn = $('inSel').value, keepOut = $('outSel').value;
+  for (const [sel, ports] of [[$('inSel'), S.midi.inputs], [$('outSel'), S.midi.outputs]]) {
+    sel.innerHTML = '<option value="">–</option>';
+    for (const p of ports.values()) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
+  }
+  const pick = (sel, keep, ports) => {
+    if (keep && [...ports.keys()].includes(keep)) sel.value = keep;
+    else { const td = [...ports.values()].find(p => /td-?3/i.test(p.name)); if (td) sel.value = td.id; }
+  };
+  pick($('inSel'), keepIn, S.midi.inputs); pick($('outSel'), keepOut, S.midi.outputs);
+  bindPorts();
+}
+function bindPorts() {
+  if (S.input) S.input.onmidimessage = null;
+  S.input = S.midi.inputs.get($('inSel').value) || null;
+  S.output = S.midi.outputs.get($('outSel').value) || null;
+  if (S.input) S.input.onmidimessage = onMidi;
+}
+// raw log of everything except clock (clock is counted), for the diagnosis file
+const rawLog = []; let clockCount = 0;
+function onMidi(e) {
+  const d = e.data;
+  if (d[0] === 0xF8) clockCount++;
+  else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
+  if (d[0] === 0xF0) return onSysex(d);
+  if ((d[0] & 0xE0) === 0x80 && S.inCh >= 0 && (d[0] & 15) !== S.inCh) return;   // notes on another channel
+  if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
+  if (SG.follower) SG.follower.feed(d, e.timeStamp);
+  // no MIDI clock (Live keeps it from devices): the clock is made from the notes
+  if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) { if ((d[0] & 0xE0) === 0x80) noteClock.note(d, e.timeStamp); else cap.feed(d); }
+  else cap.feed(d);
+}
+const noteClock = new TD3.NoteClock(m => cap.feed(m));
+// notes stopped for 2 s: the TD-3 stopped
+setInterval(() => {
+  if (noteClock.started && performance.now() - noteClock.lastT > 2000) { noteClock.reset(); cap.feed([0xFC]); }
+}, 500);
+{ const o = document.createElement('option'); o.value = -1; o.textContent = 'All'; $('inChSel').appendChild(o); }
+for (let c = 0; c < 16; c++) for (const id of ['inChSel', 'chSel']) { const o = document.createElement('option'); o.value = c; o.textContent = c + 1; $(id).appendChild(o); }
+{ const i = load('td3.inCh'), o = load('td3.outCh'); S.inCh = i == null ? -1 : i; S.channel = o == null ? 0 : o; }
+$('inChSel').value = S.inCh; $('chSel').value = S.channel;
+$('inChSel').onchange = () => { S.inCh = Number($('inChSel').value); save('td3.inCh', S.inCh); };
+$('chSel').onchange = () => { S.channel = Number($('chSel').value); save('td3.outCh', S.channel); };
+$('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
+
+if (navigator.requestMIDIAccess) {
+  navigator.requestMIDIAccess({ sysex: true }).then(m => {
+    S.midi = m; m.onstatechange = fillPorts; fillPorts();
+    $('midiState').textContent = 'MIDI + SysEx ok'; $('midiState').className = 'pill good';
+  }, err => {
+    $('midiState').textContent = 'no MIDI access'; $('midiState').className = 'pill bad';
+    $('midiState').title = String(err);
+  });
+} else { $('midiState').textContent = 'browser without Web MIDI (use Chrome/Edge)'; $('midiState').className = 'pill bad'; }
+
+// ---------- playback ----------
+let player = null;
+function send(data, t) { if (S.output) S.output.send(data, t); }
+$('playBtn').onclick = () => player ? stopPlay() : startPlay();
+function startPlay() {
+  if (!S.output) { alert('No MIDI output selected.'); return; }
+  const look = 0.25;   // seconds scheduled ahead
+  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false };
+  $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
+  const tick = () => {
+    const now = performance.now();
+    while (player && player.loopStart - now < look * 1000) scheduleLoop();
+    if (player) {
+      const p = S.edit, dur = stepMs(p);
+      const pos = Math.floor((now - (player.loopStart - p.length * dur)) / dur);
+      if (pos !== S.playPos && pos >= 0 && pos < p.length) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+    }
+  };
+  player.timer = setInterval(tick, 20); tick();
+}
+function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
+function scheduleLoop() {
+  const p = TD3.clonePattern(S.edit), dur = stepMs(p), t0 = player.loopStart, ch = S.channel;
+  if ($('sendClock').checked) {
+    if (!player.clockStarted) { send([0xFA], t0); player.clockStarted = true; }
+    for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
+  }
+  const ev = TD3.playEvents(p, { velNormal: Number($('velN').value), velAccent: Number($('velA').value) });
+  for (const e of ev) {
+    const t = t0 + (e.step + e.frac) * dur;
+    send(e.type === 'on' ? [0x90 | ch, e.note, e.vel] : [0x80 | ch, e.note, 0], t);
+  }
+  player.loopStart = t0 + p.length * dur;
+}
+function stopPlay() {
+  if (!player) return;
+  clearInterval(player.timer);
+  if (S.output) {
+    if (S.output.clear) S.output.clear();
+    if ($('sendClock').checked) send([0xFC]);
+    send([0xB0 | S.channel, 123, 0]);
+  }
+  player = null; S.playPos = -1;
+  $('playBtn').textContent = '▶ Play'; $('playBtn').classList.remove('on');
+  draw();
+}
+
+// ---------- SysEx ----------
+['I', 'II', 'III', 'IV'].forEach((g, k) => { const o = document.createElement('option'); o.value = k; o.textContent = g; $('grpSel').appendChild(o); });
+for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.value = k; o.textContent = k + 1; $('patSel').appendChild(o); }
+function slot() { return { g: Number($('grpSel').value), p: Number($('secSel').value) * 8 + Number($('patSel').value) }; }
+function slotName(g, p) { return `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][g] || g + 1} / ${(p % 8) + 1} / ${p < 8 ? 'A' : 'B'}`; }
+function hex(d) { return Array.from(d, b => b.toString(16).padStart(2, '0')).join(' '); }
+
+let sysWait = null;
+function onSysex(d) {
+  if (TD3CFG.onSysex(d)) return;   // v2: replies for the TD-3 Config tab (settings, poly chain, version …)
+  if (TD3.isPatternDump(d) && sysWait) { const w = sysWait; sysWait = null; clearTimeout(w.to); w.resolve(d); }
+}
+function fetchSlot(g, p) {
+  return new Promise((resolve, reject) => {
+    if (!S.output || !S.input) return reject(new Error('select MIDI In/Out'));
+    sysWait = { resolve, to: setTimeout(() => { sysWait = null; reject(new Error('no reply')); }, 1500) };
+    S.output.send(TD3.requestPattern(g, p));
+  });
+}
+// the device's own numbering, as found in its reply
+function setTarget(d) {
+  const prev = S.target;
+  const same = prev && !S.chain && prev.g === d[8] && prev.p === d[9];
+  S.chain = null;                               // one slot from now on
+  if (!same) $('autoWrite').checked = false;   // never keep writing into a different slot
+  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false,
+    orig: same && prev.orig ? prev.orig : Array.from(d) };   // orig: the slot as first fetched (Restore)
+  updateTarget();
+}
+function updateTarget() {
+  const t = S.target, ok = !!(t && S.codec.calibrated);
+  $('autoWrite').disabled = !ok;
+  if (!ok) $('autoWrite').checked = !t && S.awPref;   // no slot yet: shows the remembered choice (nothing is written)
+  $('writeBtn').disabled = !t;
+  $('restoreBtn').disabled = !t || !!S.chain || !t.orig;
+  $('targetInfo').textContent = !t ? 'no slot fetched' :
+    (S.chain ? `target: linked ${chainName()}` : `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})`) +
+    (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
+}
+$('fetchBtn').onclick = async () => {
+  const { g, p } = slot();
+  $('sysState').textContent = 'fetching ' + slotName(g, p) + ' …';
+  try {
+    const d = await fetchSlot(g, p);
+    cachePut(d);
+    S.lastDump = Array.from(d); S.lastDumpSlot = { g, p }; S.fetchedOk = true;
+    setTarget(d);
+    setEdit(TD3.decodeDump(d, S.codec).pattern, 'sysex');
+    const ans = slotName(d[8], d[9]);
+    $('sysState').textContent = `requested ${slotName(g, p)}, reply ${ans} (${d.length} bytes)` + (d[8] !== g || d[9] !== p ? ' – numbering differs!' : '');
+  } catch (e) { $('sysState').textContent = e.message; }
+};
+async function writeTarget(ask) {
+  const t = S.target;
+  if (!t || !S.output) return;
+  if (!S.chain && S.edit.length > 16) { $('sysState').textContent = 'not written: longer than one pattern, and its slots are not known'; return; }
+  if (!S.aligned) {
+    if (!ask) return;
+    if (!confirm('The editor shows a captured pattern whose step 1 is not known – it may be shifted. Write anyway?')) return;
+  }
+  // a chain: only its patterns that changed since they were fetched or last written
+  const parts = S.chain
+    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(S.edit, sl.off, sl.len) })).filter(x => x.sl.sig !== sigOf(x.pat))
+    : [{ sl: t, pat: S.edit }];
+  if (!parts.length) return;
+  const names = parts.map(x => slotName(x.sl.g, x.sl.p)).join(', ');
+  if (ask && !confirm(`Overwrite pattern ${names} on the TD-3?` + (S.codec.calibrated ? '' : '\n\nThe codec is NOT calibrated – the result may be wrong.'))) return;
+  for (const x of parts) {
+    if (!x.sl.backedUp && $('backupSw').checked) {
+      download(`td3-backup-${hex([x.sl.g, x.sl.p]).replace(' ', '-')}.syx`, new Uint8Array(x.sl.backup));
+      x.sl.backedUp = true;
+    }
+    const out = TD3.encodeDump(x.pat, x.sl.g, x.sl.p, S.codec, x.sl.extra, x.sl.backup);
+    S.output.send(out);
+    cachePut(out);
+    if (S.chain) x.sl.sig = sigOf(x.pat);
+    if (parts.length > 1) await new Promise(r => setTimeout(r, 40));   // one dump after the other
+  }
+  setRef(S.edit);
+  S.writeGraceUntil = Date.now() + 6000;   // the TD-3 may need a loop or two before it plays it
+  $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
+}
+$('writeBtn').onclick = () => writeTarget(true);
+// Restore: the slot as it was when first fetched / taken in this session, back into the editor and the TD-3
+$('restoreBtn').onclick = () => {
+  const t = S.target;
+  if (!t || !t.orig || S.chain || !S.output) return;
+  if (!confirm(`Write ${slotName(t.g, t.p)} back as it was when it was first fetched (your edits since then are undone)?`)) return;
+  const d = t.orig.slice();
+  S.edit = TD3.decodeDump(d, S.codec).pattern; S.sel.clear(); changed();
+  S.output.send(Uint8Array.from(d)); cachePut(d);
+  t.backup = d.slice(); S.aligned = true;
+  setRef(S.edit);
+  S.writeGraceUntil = Date.now() + 6000;
+  $('sysState').textContent = slotName(t.g, t.p) + ' restored ' + new Date().toLocaleTimeString();
+};
+// Length 12 / 16 from outside (Max for Live: a CC from the Groove Master, see m4l/).
+// Rewrites only the length bytes (110–111) of the running slot – fetched fresh, everything
+// else stays, so steps 13–16 come back with 16. trip: also set the triplet flag (108–109).
+// The TD-3 takes it on its next pass through the slot.
+let lenJob = Promise.resolve();
+window.td3SetLength = (len, trip) => { lenJob = lenJob.then(() => setLength(len, trip)).catch(() => {}); };
+async function setLength(len, trip) {
+  const tag = `length ${len}${trip ? ' + triplet flag' : ''}: `;
+  if (SG.follower) { $('sysState').textContent = tag + 'not while a song runs'; return; }
+  for (let i = 0; i < 10 && S.scanning; i++) await new Promise(r => setTimeout(r, 500));
+  const t = S.target;
+  if (!t) { $('sysState').textContent = tag + 'the running slot is not known yet (↓ Take)'; return; }
+  let d;
+  try { d = Array.from(await fetchSlot(t.g, t.p)); }
+  catch (e) { $('sysState').textContent = tag + e.message; return; }
+  const was = ((d[110] & 15) << 4) | (d[111] & 15);
+  const tripWas = ((d[108] & 15) << 4) | (d[109] & 15);
+  d[110] = len >> 4; d[111] = len & 15;
+  if (trip) { d[108] = 0; d[109] = len === 12 ? 1 : 0; }
+  const tripNow = ((d[108] & 15) << 4) | (d[109] & 15);
+  if (was === len && tripWas === tripNow) { $('sysState').textContent = tag + slotName(t.g, t.p) + ' has it already'; return; }
+  S.output.send(Uint8Array.from(d)); cachePut(d);
+  t.backup = d.slice();
+  if (!S.chain) { S.edit.length = len; $('editLen').value = len; setRef(S.edit); }
+  S.writeGraceUntil = Date.now() + 6000;   // Auto: the TD-3 plays the new length from its next loop
+  $('sysState').textContent = tag + slotName(t.g, t.p) + ' written ' + new Date().toLocaleTimeString();
+}
+$('backupSw').checked = load('td3.backup') !== false;
+$('backupSw').onchange = () => save('td3.backup', $('backupSw').checked);
+let autoTimer = null;
+function scheduleAutoWrite() {
+  if (!$('autoWrite').checked || !S.target || !S.codec.calibrated || S.scanning || !S.aligned) return;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => writeTarget(false), 300);
+}
+$('autoWrite').onchange = () => {
+  if ($('autoWrite').checked && !confirm('From now on every change is written straight to ' + targetName() + '' + ($('backupSw').checked ? ' (a backup is saved first)' : ' (no backup)') + '. Switch on?')) $('autoWrite').checked = false;
+  S.awPref = $('autoWrite').checked; save('td3.autoWrite', S.awPref);
+};
+function applyCalibration(best, dump) {
+  S.codec = Object.assign({}, best.codec, { calibrated: true }); save('td3.codec', S.codec);
+    setTarget(dump);
+  const dec = TD3.decodeDump(dump, S.codec).pattern;
+  setEdit(dec, 'sysex');
+  if (best.rot != null) S.liveRot = best.rot;
+  setRef(dec);
+}
+// ---------- slot search ----------
+// A remembered copy of every slot (kept up to date on fetch and write) makes the search
+// instant: compare against the copies, then fetch only the winner fresh to confirm it.
+// If the copy is stale (pattern changed on the TD-3 itself), a full search runs.
+S.slotCache = load('td3.slotCache') || {};          // 'gg pp' -> dump as hex
+function cachePut(d) { S.slotCache[hex([d[8], d[9]])] = hex(d); save('td3.slotCache', S.slotCache); }
+function unhex(h) { return h.split(' ').map(x => parseInt(x, 16)); }
+function isTarget(d) { return S.target && d[8] === S.target.g && d[9] === S.target.p ? 1 : 0; }
+// The capture in each length it may have: what repeats after 8 steps is an 8-step pattern or a
+// 16-step one with two equal halves (or 2 x 8 linked …); the slot on the TD-3 decides.
+function livePeriod() { return (S.liveInfo && S.liveInfo.period) || S.liveRaw.length; }
+function liveAs(len) { const per = livePeriod(); return len % per === 0 ? TD3.repeatTo(S.liveRaw, len, per) : null; }
+// the slot found decides the length the capture keeps from now on
+function useLive(live) {
+  if (!live) return;
+  if (live.length !== S.liveRaw.length) S.liveRaw = live;
+  cap.lengthHint = live.length;
+}
+function scoreDump(d) {
+  const live = liveAs(TD3.decodeDump(d, S.codec).pattern.length) || S.liveRaw;
+  // known codec: only the rotation is searched; otherwise codec and rotation
+  const r = S.codec.calibrated
+    ? Object.assign(TD3.matchRotated(live, TD3.decodeDump(d, S.codec).pattern), { codec: S.codec })
+    : TD3.calibrate(d, live);
+  return Object.assign(r, { live });
+}
+
+function decodedSlots(dumps) { return dumps.map(d => ({ g: d[8], p: d[9], pattern: TD3.decodeDump(d, S.codec).pattern })); }
+// linked patterns: the captured loop split into adjacent slots (2 to 4 patterns of equal length)
+function chainSearch(dumps) {
+  if (!S.codec.calibrated) return null;
+  const slots = decodedSlots(dumps), per = livePeriod();
+  let best = null;
+  for (let len = per; len <= TD3.MAX_CHAIN; len += per) {
+    if (len < 2) continue;
+    const live = liveAs(len), m = TD3.findChain(live, slots, { minPieces: 2, period: per });
+    if (m && (!best || m.score > best.score + 1e-9 || (Math.abs(m.score - best.score) < 1e-9 && m.n < best.n))) best = Object.assign(m, { live });
+  }
+  return best;
+}
+async function scanSlots() {
+  if (!S.liveInfo || !S.liveInfo.confirmed) { $('sysState').textContent = 'Capture a pattern first (two loops).'; return; }
+  // 1) quick path: remembered copies, winner confirmed fresh
+  if (S.codec.calibrated && Object.keys(S.slotCache).length) {
+    const cands = Object.values(S.slotCache).map(unhex).map(d => Object.assign(scoreDump(d), { d }))
+      .filter(r => r.score === 1).sort((a, b) => isTarget(b.d) - isTarget(a.d));
+    for (const c of cands) {
+      $('sysState').textContent = 'checking ' + slotName(c.d[8], c.d[9]) + ' …';
+      let fresh;
+      try { fresh = await fetchSlot(c.d[8], c.d[9]); } catch (e) { break; }
+      cachePut(fresh);
+      const r = scoreDump(fresh);
+      if (r.score === 1) {
+        const others = cands.filter(o => o !== c).map(o => slotName(o.d[8], o.d[9]));
+        return found({ score: 1, codec: r.codec, rot: r.rot, live: r.live, g: fresh[8], p: fresh[9], d: Array.from(fresh) }, others);
+      }
+    }
+    // linked patterns from the remembered copies, confirmed fresh
+    const m = chainSearch(Object.values(S.slotCache).map(unhex));
+    if (m && m.score === 1) {
+      const fresh = [];
+      try {
+        for (const sl of m.slots) {
+          $('sysState').textContent = 'checking ' + slotName(sl.g, sl.p) + ' …';
+          const d = await fetchSlot(sl.g, sl.p); cachePut(d); fresh.push(Array.from(d));
+        }
+        const m2 = chainSearch(fresh);
+        if (m2 && m2.score === 1) return foundChain(m2, fresh);
+      } catch (e) { /* fall through to the full search */ }
+    }
+  }
+  // 2) full search: every slot fresh (fills the list)
+  const all = [];
+  for (let g = 0; g < 8; g++) {
+    let groupAnswered = false;
+    for (let p = 0; p < 16; p++) {
+      $('sysState').textContent = `searching … ${slotName(g, p)}`;
+      let d;
+      try { d = await fetchSlot(g, p); }
+      catch (e) { break; }
+      groupAnswered = true;
+      cachePut(d);
+      scanDumps[hex([g, p])] = hex(d);
+      const cal = scoreDump(d);
+      all.push({ score: cal.score, codec: cal.codec, rot: cal.rot, live: cal.live, g, p, d: Array.from(d) });
+    }
+    if (!groupAnswered) break;
+  }
+  if (!all.length) { $('sysState').textContent = 'no replies'; return; }
+  all.sort((a, b) => b.score - a.score || isTarget(b.d) - isTarget(a.d));
+  const best = all[0];
+  const others = all.slice(1).filter(o => o.score === 1 && best.score === 1).map(o => slotName(o.d[8], o.d[9]));
+  if (best.score < 1) {
+    const m = chainSearch(all.map(a => a.d));
+    if (m && m.score >= 0.9 && m.score > best.score) {
+      return foundChain(m, m.slots.map(sl => all.find(a => a.d[8] === sl.g && a.d[9] === sl.p).d));
+    }
+  }
+  found(best, others);
+}
+
+// linked patterns found: the editor shows them side by side, each edit goes to its own slot
+function foundChain(m, dumps) {
+  useLive(m.live);
+  const prevKey = slotKey();
+  S.chain = { n: m.n, slots: dumps.map((d, k) => ({ g: d[8], p: d[9], off: m.slots[k].off, len: m.slots[k].len, extra: [d[10], d[11]], backup: Array.from(d), backedUp: false, sig: null })) };
+  if (slotKey() !== prevKey) $('autoWrite').checked = false;
+  S.target = S.chain.slots[0];                  // the gate for writing; writes go to every pattern
+  const pieces = dumps.map(d => TD3.decodeDump(d, S.codec).pattern);
+  S.chain.slots.forEach((sl, k) => { sl.sig = sigOf(pieces[k]); });
+  const big = TD3.joinChain(pieces);
+  S.lastDump = dumps[0]; S.fetchedOk = true;
+  updateTarget();
+  setEdit(big, 'sysex');
+  S.liveRot = m.rot;
+  setRef(big);
+  if (m.score === 1 && S.awPref) $('autoWrite').checked = true;
+  $('sysState').textContent = `found linked: ${chainName()}, ${Math.round(m.score * 100)} %` + (m.rot ? ` · capture shifted by ${m.rot} steps, aligned` : '') +
+    (m.diff.length ? ` · differs at step ${m.diff.map(i => { const sl = m.slots.filter(x => x.off <= i).pop(); return `${slotName(sl.g, sl.p)}:${i - sl.off + 1}`; }).join(', ')}` : '');
+}
+
+function found(best, others) {
+  S.lastDump = best.d; S.fetchedOk = true;
+  const ans = slotName(best.d[8], best.d[9]);
+  if (best.score >= 0.9) {
+    useLive(best.live);
+    applyCalibration(best, best.d);
+    if (best.score === 1 && S.codec.calibrated && S.awPref) $('autoWrite').checked = true;   // sure match: write immediately
+    const diff = TD3.matchDiff(TD3.rotate(S.liveRaw, best.rot || 0), TD3.decodeDump(best.d, S.codec).pattern) || [];
+    $('sysState').textContent = `found: ${ans}, ${Math.round(best.score * 100)} %` + (best.rot ? ` · capture shifted by ${best.rot} steps, aligned` : '') +
+      (diff.length ? ` · differs at step ${diff.map(i => i + 1).join(', ')}` : '') +
+      (others && others.length ? ` · same pattern also in ${others.join(', ')}` : '');
+  } else {
+    setTarget(best.d);
+    $('autoWrite').checked = false;
+    $('sysState').textContent = `writing off: step 1 unknown · nothing found for sure (best: ${ans}, ${Math.round(best.score * 100)} %).`;
+  }
+}
+
+// ---------- diagnosis ----------
+const scanDumps = {};
+$('diagBtn').onclick = () => {
+  if (S.lastDump) scanDumps['last'] = hex(S.lastDump);
+  download('td3-diagnose.json', {
+    time: new Date().toISOString(),
+    input: S.input && S.input.name, output: S.output && S.output.name,
+    live: S.live, liveRaw: S.liveRaw, liveRot: S.liveRot, liveInfo: S.liveInfo, notes: cap.notes, clocks: cap.clocks, phaseKnown: cap.phaseKnown,
+    edit: S.edit, codec: S.codec, target: S.target, chain: S.chain, status: $('sysState').textContent, dumps: scanDumps, cache: S.slotCache, rawLog,
+  });
+};
+
+// ---------- files ----------
+function download(name, data) {
+  const blob = new Blob([data instanceof Uint8Array ? data : JSON.stringify(data, null, 1)]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('saveBtn').onclick = () => download('td3-pattern.json', S.edit);
+$('loadFile').onchange = async () => {
+  const f = $('loadFile').files[0]; if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  if (buf[0] === 0xF0) { if (TD3.isPatternDump(buf)) setEdit(TD3.decodeDump(buf, S.codec).pattern, 'file'); else alert('Not a TD-3 pattern dump.'); }
+  else { try { setEdit(JSON.parse(new TextDecoder().decode(buf)), 'file'); } catch { alert('File not readable.'); } }
+  $('loadFile').value = '';
+};
+
+// ---------- overview of all 64 patterns ----------
+S.ovFresh = new Set();                  // slots read from the TD-3 in this session ('gg pp')
+let ovUndo = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function showView(v) {
+  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over';
+  $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'td3';
+  $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
+  $('tabConfig').classList.toggle('on', v === 'config'); $('tabTd3').classList.toggle('on', v === 'td3');
+  if (v === 'td3') TD3CFG.shown();
+  if (v === 'editor') draw(); else if (v === 'over') { renderOverview(); renderSong(); }
+}
+$('tabEditor').onclick = () => showView('editor');
+$('tabOver').onclick = () => showView('over');
+$('tabConfig').onclick = () => showView('config');
+$('tabTd3').onclick = () => showView('td3');
+TD3CFG.init({ out: () => S.output });
+function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
+function ovIsCur(g, p) {
+  if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
+  return !!(S.target && S.target.g === g && S.target.p === p);
+}
+// a small picture of a pattern: bars, slides orange, accents purple
+function miniSvg(pat) {
+  const L = pat.length, W = 160, H = 40;
+  const notes = pat.steps.slice(0, L).filter(st => st.mode !== 'rest' && st.note != null).map(st => st.note);
+  const lo = notes.length ? Math.min(...notes) : 36, hi = notes.length ? Math.max(...notes) : 48;
+  const span = Math.max(12, hi - lo), base = lo - (span - (hi - lo)) / 2;
+  const y = n => (H - 4 - (n - base) / span * (H - 8)).toFixed(1);
+  let out = '';
+  if (L < 16) out += `<rect x="${L * 10}" y="0" width="${(16 - L) * 10}" height="${H}" fill="#000" opacity=".22"/>`;
+  for (let i = 0; i < L; i++) {
+    const st = pat.steps[i];
+    if (st.mode !== 'note') continue;
+    let end = i + 1;
+    while (end < L && pat.steps[end].mode === 'tie') end++;
+    const last = pat.steps[end - 1], col = st.accent ? 'var(--accent)' : 'var(--note)';
+    out += `<line x1="${i * 10 + 1}" x2="${end * 10 - (last.slide ? 1 : 2.5)}" y1="${y(st.note)}" y2="${y(st.note)}" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+    const nx = pat.steps[end % L];
+    if (last.slide && nx && nx.mode === 'note' && end < L) {
+      out += `<line x1="${end * 10 - 1}" x2="${end * 10 + 1.5}" y1="${y(st.note)}" y2="${y(nx.note)}" stroke="var(--slide)" stroke-width="2"/>`;
+    } else if (last.slide) {
+      out += `<line x1="${end * 10 - 3}" x2="${end * 10 + 1}" y1="${y(st.note)}" y2="${y(st.note)}" stroke="var(--slide)" stroke-width="3"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`;
+}
+function tileHtml(g, p) {
+  const d = ovDump(g, p), k = hex([g, p]);
+  let info = '', pic = '<svg viewBox="0 0 160 40"></svg>';
+  if (d && TD3.isPatternDump(d)) {
+    const pat = TD3.decodeDump(d, S.codec).pattern;
+    info = (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '');
+    pic = miniSvg(pat);
+  }
+  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '');
+  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}</span></div>${pic}</div>`;
+}
+function renderOverview() {
+  if ($('overView').hidden) return;
+  let h = '';
+  for (let g = 0; g < 4; g++) {
+    h += `<div class="ovG">${['I', 'II', 'III', 'IV'][g]}</div>`;
+    for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
+  }
+  $('ovGrid').innerHTML = h;
+}
+// one slot fresh from the TD-3 (or the copy read fresh before)
+async function ovGet(g, p) {
+  const k = hex([g, p]);
+  if (!S.ovFresh.has(k)) { const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(k); }
+  return unhex(S.slotCache[k]);
+}
+async function readAll() {
+  for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) {
+    $('ovState').textContent = `reading ${slotName(g, p)} …`;
+    const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(hex([g, p]));
+    renderOverview();
+  }
+  $('ovState').textContent = 'all 64 patterns read ' + new Date().toLocaleTimeString();
+}
+$('readAllBtn').onclick = () => readAll().catch(e => { $('ovState').textContent = e.message; });
+// write dumps to their slots: what they overwrite is kept for one undo (and saved as .syx with the backup switch)
+async function ovWrite(list, what) {
+  if (!S.output) throw new Error('select MIDI Out');
+  const old = [];
+  for (const x of list) { $('ovState').textContent = `reading ${slotName(x.g, x.p)} …`; old.push({ g: x.g, p: x.p, d: await ovGet(x.g, x.p) }); }
+  if ($('backupSw').checked) download(`td3-backup-before-${what}-${Date.now()}.syx`, Uint8Array.from(old.flatMap(o => o.d)));
+  for (const x of list) {
+    const d = Array.from(x.d); d[8] = x.g; d[9] = x.p;
+    $('ovState').textContent = `writing ${slotName(x.g, x.p)} …`;
+    S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+    await sleep(60);
+  }
+  ovUndo = old; $('ovUndoBtn').disabled = false;
+  // the editor's slot was overwritten: no more writing from the old editor copy
+  if (list.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
+  renderOverview();
+  $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
+}
+$('ovUndoBtn').onclick = async () => {
+  if (!ovUndo || !confirm(`Write back ${ovUndo.map(o => slotName(o.g, o.p)).join(', ')} as before the last change?`)) return;
+  const u = ovUndo;
+  try { await ovWrite(u, 'undo'); } catch (e) { $('ovState').textContent = e.message; return; }
+  ovUndo = null; $('ovUndoBtn').disabled = true;
+};
+async function ovAction(kind, a, b) {
+  const da = await ovGet(a.g, a.p), db = await ovGet(b.g, b.p);
+  const A = slotName(a.g, a.p), B = slotName(b.g, b.p);
+  const q = { copy: `Copy ${A} onto ${B}? ${B} is overwritten.`, swap: `Swap ${A} and ${B}?`, move: `Move ${A} to ${B}? ${B} is overwritten, ${A} becomes empty.` }[kind];
+  if (!confirm(q)) return;
+  let list;
+  if (kind === 'copy') list = [{ g: b.g, p: b.p, d: da }];
+  else if (kind === 'swap') list = [{ g: b.g, p: b.p, d: da }, { g: a.g, p: a.p, d: db }];
+  else list = [{ g: b.g, p: b.p, d: da }, { g: a.g, p: a.p, d: Array.from(TD3.encodeDump(TD3.emptyPattern(16), a.g, a.p, S.codec, [da[10], da[11]])) }];
+  await ovWrite(list, kind);
+}
+// open a slot in the editor, fresh from the TD-3
+async function ovOpen(g, p) {
+  try {
+    $('ovState').textContent = `fetching ${slotName(g, p)} …`;
+    const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(hex([g, p]));
+    S.lastDump = Array.from(d); S.lastDumpSlot = { g, p }; S.fetchedOk = true;
+    setTarget(d);
+    setEdit(TD3.decodeDump(d, S.codec).pattern, 'sysex');
+    $('sysState').textContent = `opened ${slotName(g, p)} from the overview`;
+    $('ovState').textContent = '';
+    showView('editor');
+  } catch (e) { $('ovState').textContent = e.message; }
+}
+// pointer: click = open; mouse drag, or hold a finger and drag = pick up, drop on a slot = menu
+let ovDrag = null;
+function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#ovGrid .tile') : null; }
+function songAt(x, y) { const el = document.elementFromPoint(x, y); return !!(el && el.closest && el.closest('#sgList')); }
+function ovEndDrag() {
+  if (!ovDrag) return;
+  clearTimeout(ovDrag.timer);
+  if (ovDrag.ghost) ovDrag.ghost.remove();
+  document.querySelectorAll('.tile.drop, .tile.lift').forEach(t => t.classList.remove('drop', 'lift'));
+  sgMark(null);
+  ovDrag = null;
+}
+function ovLift() {
+  const d = ovDrag; d.lifted = true;
+  d.tile.classList.add('lift');
+  d.ghost = d.tile.cloneNode(true); d.ghost.id = 'ovGhost'; d.ghost.classList.remove('lift');
+  document.body.appendChild(d.ghost);
+  ovMoveGhost(d.x, d.y);
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+function ovMoveGhost(x, y) {
+  const d = ovDrag; d.ghost.style.left = (x - 45) + 'px'; d.ghost.style.top = (y - 30) + 'px';
+  const t = tileAt(x, y);
+  document.querySelectorAll('.tile.drop').forEach(o => { if (o !== t) o.classList.remove('drop'); });
+  if (t && t !== d.tile) t.classList.add('drop');
+  sgMark(x, y);
+}
+$('ovGrid').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile');
+  if (!t || !e.isPrimary || e.button > 0) return;
+  e.preventDefault();                                   // no text selection while dragging
+  ovMenuClose();
+  ovDrag = { tile: t, g: +t.dataset.g, p: +t.dataset.p, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', lifted: false, moved: false };
+  if (ovDrag.touch) ovDrag.timer = setTimeout(() => { if (ovDrag && !ovDrag.moved) ovLift(); }, 380);
+});
+addEventListener('pointermove', e => {
+  if (!ovDrag || !e.isPrimary) return;
+  ovDrag.x = e.clientX; ovDrag.y = e.clientY;
+  const far = Math.hypot(e.clientX - ovDrag.sx, e.clientY - ovDrag.sy) > 8;
+  if (!ovDrag.lifted) {
+    if (!far) return;
+    if (ovDrag.touch) { ovEndDrag(); return; }       // a finger moved before the hold: the page scrolls
+    ovLift();
+  }
+  ovMoveGhost(e.clientX, e.clientY);
+});
+// while a tile is held, the finger does not scroll the page
+addEventListener('touchmove', e => { if (ovDrag && ovDrag.lifted) e.preventDefault(); }, { passive: false });
+addEventListener('pointerup', e => {
+  if (!ovDrag || !e.isPrimary) return;
+  const d = ovDrag;
+  if (!d.lifted) { ovEndDrag(); if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) <= 8) ovOpen(d.g, d.p); return; }
+  const t = tileAt(e.clientX, e.clientY), onSong = songAt(e.clientX, e.clientY), tg = onSong ? sgDropTarget(e.clientX, e.clientY) : null;
+  ovEndDrag();
+  if (tg) { sgAddSlot(d.g, d.p, tg); return; }
+  if (t && t !== d.tile) ovMenu(e.clientX, e.clientY, { g: d.g, p: d.p }, { g: +t.dataset.g, p: +t.dataset.p });
+});
+addEventListener('pointercancel', () => ovEndDrag());
+$('ovGrid').addEventListener('contextmenu', e => e.preventDefault());
+$('ovGrid').addEventListener('dragstart', e => e.preventDefault());   // no native drag of the pictures
+function ovMenuClose() { const m = $('ovMenu'); if (m) m.remove(); }
+function ovMenu(x, y, a, b) {
+  ovMenuClose();
+  const m = document.createElement('div'); m.id = 'ovMenu';
+  m.innerHTML = `<span class="muted" style="align-self:center">${slotName(a.g, a.p)} → ${slotName(b.g, b.p)}</span>` +
+    '<button data-k="copy">Copy</button><button data-k="swap">Swap</button><button data-k="move">Move</button><button data-k="">✕</button>';
+  document.body.appendChild(m);
+  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, x - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, y + 12)) + 'px';
+  m.onclick = ev => {
+    const k = ev.target.dataset && ev.target.dataset.k;
+    if (k === undefined) return;
+    ovMenuClose();
+    if (k) ovAction(k, a, b).catch(err => { $('ovState').textContent = err.message; });
+  };
+}
+// all 64 in one file, and back
+async function backupAll(kind) {
+  try {
+    if (S.ovFresh.size < 64) await readAll();
+    const dumps = [];
+    for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(ovDump(g, p));
+    const t = new Date(), ds = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}`;
+    download(`td3-all-patterns-${ds}.${kind}`, kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat()));
+    $('ovState').textContent = `backup of all 64 patterns saved (.${kind})`;
+  } catch (e) { $('ovState').textContent = e.message; }
+}
+$('backupAllBtn').onclick = () => backupAll('syx');
+$('backupSqsBtn').onclick = () => backupAll('sqs');
+function splitSyx(buf) {
+  const out = [];
+  for (let i = 0; i < buf.length; i++) {
+    if (buf[i] !== 0xF0) continue;
+    const j = buf.indexOf(0xF7, i);
+    if (j < 0) break;
+    out.push(Array.from(buf.slice(i, j + 1))); i = j;
+  }
+  return out;
+}
+$('loadAllBtn').onclick = () => $('loadAllFile').click();
+$('loadAllFile').onchange = async () => {
+  const f = $('loadAllFile').files[0]; $('loadAllFile').value = '';
+  if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let dumps;
+  if (TD3.isSqs(buf)) {                       // SynthTribe: its firmware string is kept for .sqs backups
+    try { const r = TD3.parseSqs(buf); dumps = r.dumps; S.sqsFirmware = r.firmware; } catch (e) { alert(e.message); return; }
+  } else dumps = splitSyx(buf);
+  dumps = dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
+  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  if (!confirm(`${f.name}: ${dumps.length} pattern(s). Write them to their slots on the TD-3? The patterns there are overwritten (Undo keeps them).`)) return;
+  try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
+};
+
+// ---------- song: a long arrangement through one slot ----------
+// The TD-3 loops a single slot. The song is a list of dumps kept here; the follower (td3core)
+// finds where the TD-3 is and overwrites the slot each loop with the next song step.
+const SG = { src: [], song: load('td3.song') || [], pats: [], follower: null, backup: null, playK: null, slotK: null };
+let sgSeq = 0;
+function sgEnsureIds() { for (const e of SG.song) { if (e.id == null) e.id = ++sgSeq; else if (e.id > sgSeq) sgSeq = e.id; } }
+sgEnsureIds();
+// Apply a change to the song (fn mutates SG.song); while the song runs, keep the follower in
+// step: rebuild the patterns, update the length, re-point it at the step that is playing (by
+// id, so inserts/reorders don't derail it) and rewrite the slot for the next loop.
+function sgEdit(fn) {
+  const f = SG.follower;
+  let curId = null;
+  if (f) { const ix = f.songIndex(); if (ix.cur != null && ix.cur >= 0 && SG.song[ix.cur]) curId = SG.song[ix.cur].id; }
+  fn();
+  sgEnsureIds(); sgSave();
+  SG.pats = SG.song.map((e, k) => sgPattern(k));
+  if (f && SG.follower === f) {
+    f.songLen = SG.song.length;
+    f.reindex(curId != null ? SG.song.findIndex(e => e.id === curId) : -1);
+  }
+  renderSongList();
+}
+['I', 'II', 'III', 'IV'].forEach((g, k) => { const o = document.createElement('option'); o.value = k; o.textContent = g; $('sgGrp').appendChild(o); });
+for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.value = k; o.textContent = k + 1; $('sgSlot').appendChild(o); }
+{
+  const b = load('td3.songBuf') || { g: 3, side: 0, slot: 0 };
+  $('sgGrp').value = b.g; $('sgSide').value = b.side; $('sgSlot').value = b.slot;
+  $('sgLoop').checked = load('td3.songLoop') === true;
+  $('sgMode').value = load('td3.songMode') || 'notes';
+  $('sgBpm').value = load('td3.songBpm') || 128;
+}
+function sgMsps() { return 60000 / (Number($('sgBpm').value) || 128) / 4; }
+const SG_HELP = {
+  clock: 'Timing from the TD-3’s MIDI clock. Play the slot looping, press Arm, then start the TD-3 so it sends clock and notes.',
+  notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the slot looping, press Arm, then start the TD-3.',
+  master: 'The app sends MIDI clock at the BPM to the TD-3 and starts it. Set the TD-3 to external / MIDI clock, play the slot looping, press Arm.',
+};
+function sgModeUi() {
+  const m = $('sgMode').value;
+  $('sgHelp').textContent = SG_HELP[m];
+  $('sgBpm').closest('label').style.opacity = m === 'clock' ? '.45' : '1';
+}
+$('sgMode').onchange = () => { save('td3.songMode', $('sgMode').value); sgModeUi(); };
+$('sgBpm').onchange = () => { save('td3.songBpm', Number($('sgBpm').value)); if (SG.follower) SG.follower.setTempo(sgMsps()); };
+sgModeUi();
+for (const id of ['sgGrp', 'sgSide', 'sgSlot']) $(id).onchange = () => save('td3.songBuf', { g: +$('sgGrp').value, side: +$('sgSide').value, slot: +$('sgSlot').value });
+$('sgLoop').onchange = () => { save('td3.songLoop', $('sgLoop').checked); if (SG.follower) SG.follower.loop = $('sgLoop').checked; };
+function sgSlotOf() { return { g: +$('sgGrp').value, p: +$('sgSide').value * 8 + +$('sgSlot').value }; }
+function sgSlotName() { const x = SG.armedSlot || sgSlotOf(); return slotName(x.g, x.p); }
+function sgPattern(k) { return TD3.decodeDump(unhex(SG.song[k].d), S.codec).pattern; }
+function sgSave() { save('td3.song', SG.song); }
+function sgState(t, cls) { $('sgState').textContent = t; $('sgState').className = 'pill' + (cls ? ' ' + cls : ''); }
+function sgLog(msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  $('sgLog').prepend(line);
+  while ($('sgLog').childNodes.length > 300) $('sgLog').lastChild.remove();
+}
+function sgTile(d, label, extra) {
+  const pat = TD3.decodeDump(d, S.codec).pattern;
+  const info = (pat.triplet ? '<i>3</i> ' : '') + pat.length;
+  return `<div class="tile ${extra.cls || ''}" ${extra.attrs || ''} title="${extra.title || label}"><div class="tn"><span>${label}</span><span>${info}</span></div>${miniSvg(pat)}${extra.html || ''}</div>`;
+}
+function renderSongList() {
+  const armed = !!SG.follower;
+  const total = SG.song.reduce((a, e) => a + TD3.decodeDump(unhex(e.d), S.codec).pattern.length, 0);
+  $('sgCount').textContent = SG.song.length ? `${SG.song.length} patterns · ${total} steps` : 'empty – drag patterns from the overview into the box';
+  $('sgList').innerHTML = SG.song.map((e, k) => {
+    const cls = (SG.playK === k ? 'play' : '') + (SG.playK !== k && SG.slotK === k ? ' next' : '');
+    const where = SG.playK === k ? 'playing' : SG.slotK === k ? 'in slot' : '';
+    const btns = armed
+      ? `<button class="xa" data-a="x" data-k="${k}" title="Remove from the song">✕</button><div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>`
+      : `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
+    return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
+  }).join('');
+  $('sgClear').disabled = armed || !SG.song.length;
+  $('sgSaveBtn').disabled = !SG.song.length;
+  $('sgLoadBtn').disabled = armed;
+}
+function renderSongSrc() {
+  $('sgSrcBox').hidden = !SG.src.length;
+  $('sgSrc').innerHTML = SG.src.map((e, i) => sgTile(e.d, e.name, { attrs: `data-i="${i}"` })).join('');
+}
+function renderSong() { if ($('songView').hidden) return; renderSongList(); renderSongSrc(); }
+$('sgSrcClose').onclick = () => { SG.src = []; renderSongSrc(); };
+// a tile of the overview dropped on the song: on a tile = replace it, in a gap/at the end = add.
+// Works while the song runs (the change is picked up on the next loop).
+async function sgAddSlot(g, p, target) {
+  let d = null;
+  try { d = await ovGet(g, p); renderOverview(); } catch { d = ovDump(g, p); }
+  if (!d || !TD3.isPatternDump(d)) { sgLog(`${slotName(g, p)}: no copy of this slot – read it first`, 'bad'); return; }
+  const name = slotName(g, p).replace(/ /g, '');
+  sgEdit(() => {
+    if (target && target.replace != null && SG.song[target.replace]) SG.song[target.replace] = { id: SG.song[target.replace].id, d: hex(d), name };
+    else SG.song.splice(target && target.insert != null ? target.insert : SG.song.length, 0, { d: hex(d), name });
+  });
+  if (SG.follower) sgLog(target && target.replace != null ? `swapped song step ${target.replace + 1} → ${name}` : `added ${name}`, 'wr');
+}
+$('sgFileBtn').onclick = () => $('sgFile').click();
+$('sgFile').onchange = async () => {
+  const f = $('sgFile').files[0]; $('sgFile').value = '';
+  if (!f) return;
+  const buf = new Uint8Array(await f.arrayBuffer());
+  let dumps;
+  try { dumps = TD3.isSqs(buf) ? TD3.parseSqs(buf).dumps : splitSyx(buf); } catch (e) { alert(e.message); return; }
+  dumps = dumps.filter(d => TD3.isPatternDump(d));
+  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  SG.src = dumps.map(d => ({ d, name: d[8] < 4 && d[9] < 16 ? slotName(d[8], d[9]).replace(/ /g, '') : 'pattern' }));
+  $('sgSrcName').textContent = f.name;
+  renderSongSrc();
+};
+$('sgSrc').addEventListener('click', e => {
+  const t = e.target.closest('.tile'); if (!t) return;
+  const s = SG.src[+t.dataset.i];
+  sgEdit(() => SG.song.push({ d: hex(s.d), name: s.name }));
+});
+$('sgList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.a === 'x') sgEdit(() => SG.song.splice(+b.dataset.k, 1));
+});
+// where a tile dropped at x, y goes in the song (index), with a marker
+function sgInsertAt(x, y) {
+  const tiles = [...$('sgList').querySelectorAll('.tile')];
+  for (let i = 0; i < tiles.length; i++) {
+    const r = tiles[i].getBoundingClientRect();
+    if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) return i;
+  }
+  return tiles.length;
+}
+// over the middle of a tile = replace it; near an edge or in a gap = insert there
+function sgDropTarget(x, y) {
+  const tiles = [...$('sgList').querySelectorAll('.tile')];
+  for (let i = 0; i < tiles.length; i++) {
+    const r = tiles[i].getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      if (x < r.left + r.width * 0.3) return { insert: i };
+      if (x > r.right - r.width * 0.3) return { insert: i + 1 };
+      return { replace: i };
+    }
+  }
+  return { insert: sgInsertAt(x, y) };
+}
+function sgMark(x, y, replaceOnly) {
+  $('sgList').querySelectorAll('.insL, .insR, .repl').forEach(t => t.classList.remove('insL', 'insR', 'repl'));
+  const on = x != null && songAt(x, y);
+  $('sgList').classList.toggle('drop', on);
+  if (!on) return;
+  const tiles = $('sgList').querySelectorAll('.tile'), tg = sgDropTarget(x, y);
+  if (!replaceOnly && tg.replace != null && tiles[tg.replace]) tiles[tg.replace].classList.add('repl');
+  else { const i = replaceOnly ? sgInsertAt(x, y) : (tg.insert != null ? tg.insert : sgInsertAt(x, y)); if (tiles[i]) tiles[i].classList.add('insL'); else if (tiles.length) tiles[tiles.length - 1].classList.add('insR'); }
+}
+// song list: grab a tile and move it (finger: hold, then drag)
+let sgDrag = null;
+function sgEndDrag() {
+  if (!sgDrag) return;
+  clearTimeout(sgDrag.timer);
+  if (sgDrag.ghost) sgDrag.ghost.remove();
+  if (sgDrag.tile) sgDrag.tile.classList.remove('lift');
+  sgMark(null);
+  sgDrag = null;
+}
+function sgLift() {
+  const d = sgDrag; d.lifted = true;
+  d.tile.classList.add('lift');
+  d.ghost = d.tile.cloneNode(true); d.ghost.id = 'ovGhost'; d.ghost.classList.remove('lift', 'play', 'next');
+  document.body.appendChild(d.ghost);
+  sgMoveGhost(d.x, d.y);
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+function sgMoveGhost(x, y) { sgDrag.ghost.style.left = (x - 45) + 'px'; sgDrag.ghost.style.top = (y - 30) + 'px'; sgMark(x, y, true); }
+$('sgList').addEventListener('pointerdown', e => {
+  const t = e.target.closest('.tile');
+  if (!t || e.target.closest('button') || !e.isPrimary || e.button > 0) return;
+  e.preventDefault();
+  sgDrag = { tile: t, k: +t.dataset.k, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', lifted: false };
+  if (sgDrag.touch) sgDrag.timer = setTimeout(() => { if (sgDrag && !sgDrag.lifted) sgLift(); }, 380);
+});
+addEventListener('pointermove', e => {
+  if (!sgDrag || !e.isPrimary) return;
+  sgDrag.x = e.clientX; sgDrag.y = e.clientY;
+  if (!sgDrag.lifted) {
+    if (Math.hypot(e.clientX - sgDrag.sx, e.clientY - sgDrag.sy) <= 8) return;
+    if (sgDrag.touch) { sgEndDrag(); return; }     // a finger moved before the hold: the page scrolls
+    sgLift();
+  }
+  sgMoveGhost(e.clientX, e.clientY);
+});
+addEventListener('touchmove', e => { if (sgDrag && sgDrag.lifted) e.preventDefault(); }, { passive: false });
+addEventListener('pointerup', e => {
+  if (!sgDrag || !e.isPrimary) return;
+  const d = sgDrag, inside = d.lifted && songAt(e.clientX, e.clientY);
+  let to = inside ? sgInsertAt(e.clientX, e.clientY) : -1;
+  sgEndDrag();
+  if (to < 0 || to === d.k || to === d.k + 1) return;
+  sgEdit(() => { const item = SG.song.splice(d.k, 1)[0]; SG.song.splice(to > d.k ? to - 1 : to, 0, item); });
+});
+addEventListener('pointercancel', () => sgEndDrag());
+$('sgList').addEventListener('dragstart', e => e.preventDefault());
+// the locator: which song step plays, and where in it
+function sgStep(k, step, len) {
+  if (!SG.follower || k < 0) return;
+  const t = $('sgList').querySelector(`.tile[data-k="${k}"]`);
+  if (t) {
+    const bar = t.querySelector('.pg i'); if (bar) bar.style.width = ((step + 1) / len * 100) + '%';
+    const svg = t.querySelector('svg');
+    if (svg) {   // play head in the picture (10 units per step)
+      let ph = svg.querySelector('.ph');
+      if (!ph) { ph = document.createElementNS(SVGNS, 'rect'); ph.setAttribute('class', 'ph'); ph.setAttribute('y', 0); ph.setAttribute('height', 40); ph.setAttribute('width', 10); svg.prepend(ph); }
+      ph.setAttribute('x', step * 10);
+    }
+    const bf = t.querySelector('.bf'); if (bf) bf.textContent = `▶ ${step + 1} / ${len}`;
+  }
+  sgState(`▶ ${k + 1} / ${SG.song.length} · step ${step + 1} / ${len}`, 'good');
+}
+// a song as a file: {format: 'td3-song', version: 1, loop, song: [{name, d: dump as hex}]}
+$('sgSaveBtn').onclick = () => {
+  if (!SG.song.length) return;
+  const name = (prompt('Song name:', 'Song') || '').trim();
+  if (!name) return;
+  const n = new Date(), two = v => String(v).padStart(2, '0');
+  const stamp = `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())} ${two(n.getHours())}-${two(n.getMinutes())}`;
+  const song = SG.song.map(e => { const o = Object.assign({}, e); delete o.id; return o; });
+  download(`TD-3 Song ${name.replace(/[\\/:*?"<>|]/g, '_')} ${stamp}.json`, { format: 'td3-song', version: 1, name, loop: $('sgLoop').checked, song });
+};
+$('sgLoadBtn').onclick = () => $('sgSongFile').click();
+$('sgSongFile').onchange = async () => {
+  const f = $('sgSongFile').files[0]; $('sgSongFile').value = '';
+  if (!f || SG.follower) return;
+  let j;
+  try { j = JSON.parse(await f.text()); } catch { alert('Not a song file.'); return; }
+  const steps = j && j.format === 'td3-song' && Array.isArray(j.song)
+    ? j.song.filter(e => e && typeof e.d === 'string' && TD3.isPatternDump(unhex(e.d))) : [];
+  if (!steps.length) { alert('No song in this file (Save song makes one).'); return; }
+  if (SG.song.length && !confirm(`${f.name}: ${steps.length} step(s). Replace the song here?`)) return;
+  SG.song = steps.map(e => Object.assign({}, e, { name: String(e.name || 'pattern') }));
+  sgEnsureIds(); sgSave();
+  if (typeof j.loop === 'boolean') { $('sgLoop').checked = j.loop; save('td3.songLoop', j.loop); }
+  renderSongList();
+};
+$('sgClear').onclick = () => { if (confirm('Remove all patterns from the song?')) { SG.song = []; sgSave(); renderSongList(); } };
+// write song step k (-1 = empty) into the song slot
+function sgWrite(k) {
+  const x = SG.armedSlot;
+  const d = k < 0 ? Array.from(TD3.encodeDump(TD3.emptyPattern(16), x.g, x.p, S.codec, [0, 0])) : unhex(SG.song[k].d);
+  d[8] = x.g; d[9] = x.p;
+  S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+  SG.slotK = k;
+}
+// a question in the page instead of confirm()/alert(): a browser dialog throws a phone out of full screen.
+// okLabel null = a notice with one OK button. Resolves true for OK.
+let sgAskDone = null;
+function sgAsk(text, okLabel = 'OK') {
+  if (sgAskDone) sgAskDone(false);
+  const box = $('sgAsk'), ok = box.querySelector('.ok'), no = box.querySelector('.no');
+  box.querySelector('.q').textContent = text;
+  ok.textContent = okLabel || 'OK'; no.hidden = okLabel === null;
+  box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+  return new Promise(res => {
+    sgAskDone = v => { sgAskDone = null; box.hidden = true; ok.onclick = no.onclick = null; res(v); };
+    ok.onclick = () => sgAskDone(okLabel !== null);
+    no.onclick = () => sgAskDone(false);
+  });
+}
+async function sgArm() {
+  if (!S.output || !S.input) { await sgAsk('Select MIDI In and Out first.', null); return; }
+  if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
+  const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
+  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (↶ Restore slot).`;
+  if (!S.codec.calibrated) q += '\n\n⚠ The pattern format is not confirmed yet (no slot fetched and matched): the app may not recognise what the TD-3 plays.';
+  if (!await sgAsk(q, '● Arm')) return;
+  sgStop(true);
+  try {
+    if (!SG.backup || SG.backup.key !== key) {
+      if (SG.backup && !await sgAsk(`The slot ${SG.backup.key} was not restored yet. Forget its saved content?`, 'Forget it')) return;
+      sgState('saving ' + name + ' …');
+      const d = Array.from(await fetchSlot(slot.g, slot.p));
+      SG.backup = { key, list: [{ g: slot.g, p: slot.p, d }] };
+      if ($('backupSw').checked) download(`td3-song-slot-${Date.now()}.syx`, Uint8Array.from(d));
+    }
+  } catch (e) { sgState(e.message, 'bad'); return; }
+  if (ovIsCur(slot.g, slot.p)) { $('autoWrite').checked = false; $('sysState').textContent = 'the editor slot is the song slot now – open it again before editing'; }
+  SG.armedSlot = slot;
+  SG.pats = SG.song.map((e, k) => sgPattern(k));
+  sgWrite(0);                                  // step 1 into the slot
+  SG.playK = null;
+  const mode = $('sgMode').value;
+  SG.follower = new TD3.SongFollower({
+    songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k],
+    onFill: sgWrite, onEvent: sgEvent, onStep: sgStep, msPerStep: sgMsps(),
+    triplets: mode !== 'notes',   // trigger: one pulse = one step, the triplet flag changes nothing
+    running: mode === 'clock' ? (S.lastClockT != null && performance.now() - S.lastClockT < 250) : false,
+  });
+  SG.mode = mode;
+  if (mode === 'notes') SG.pollTimer = setInterval(() => { if (SG.follower) SG.follower.tick(performance.now()); }, 15);
+  if (mode === 'master') sgMasterStart();
+  $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+  const how = { clock: 'start the TD-3 so it sends clock', notes: 'start the TD-3 (trigger)', master: 'the app is sending clock to the TD-3' }[mode];
+  sgState(mode === 'master' ? 'following' : 'armed – start the TD-3', 'good');
+  sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
+  renderSongList();
+}
+function sgEvent(e) {
+  const k = e.k, step = k == null ? '' : k < 0 ? 'the empty end pattern' : `song step ${k + 1} (${SG.song[k] ? SG.song[k].name : '?'})`;
+  switch (e.type) {
+    case 'locked':
+      sgState('following', 'good'); SG.playK = k;
+      sgLog(`found the TD-3: ${step} in ${sgSlotName()}, at its step ${e.step + 1}` + (e.transpose ? ` · transposed ${e.transpose > 0 ? '+' : ''}${e.transpose}` : ''), 'ok');
+      break;
+    case 'playing':
+      SG.playK = k;
+      if (k < 0) {   // the empty end pattern now plays: song done
+        sgLog('song finished – the TD-3 plays an empty pattern now', 'ok');
+        sgStop(true); sgState('song finished', 'good');
+        return;
+      }
+      sgLog(`▶ ${step}`); break;
+    case 'filled': sgLog(`✎ ${step} → ${sgSlotName()} (for the next loop)`, 'wr'); break;
+    case 'checked':
+      if (e.ratio >= 0.75) sgLog(`✓ ${step} heard as written` + (e.ratio < 1 ? ` (${Math.round(e.ratio * 100)} %)` : ''), 'ok');
+      else if (e.oldRatio != null && e.oldRatio >= 0.75) sgLog(`✗ ${step}: the TD-3 played the OLD content of ${sgSlotName()} – it did not reload the slot`, 'bad');
+      else sgLog(`✗ ${step} not heard as written (${Math.round(e.ratio * 100)} %)`, 'bad');
+      break;
+    case 'lost': sgState('sync lost', 'bad'); SG.playK = null; sgLog('sync lost – nothing is written until the TD-3 is found again', 'bad'); break;
+    case 'stopped': sgState('armed – TD-3 stopped', 'good'); SG.playK = null; sgLog('TD-3 stopped'); break;
+    case 'timemode': sgLog(`following from the notes, start tempo ${Math.round(60000 / sgMsps() / 4)} BPM`); break;
+    case 'notempo': sgState('no tempo', 'bad'); sgLog('could not work out the tempo from the notes – set the BPM', 'bad'); break;
+    case 'nomatch': sgState('not found', 'bad'); sgLog(`the notes do not match the song – is the TD-3 looping ${sgSlotName()}?`, 'bad'); break;
+    case 'restart': sgLog('TD-3 started again'); break;
+  }
+  if (e.type !== 'checked') renderSongList();
+}
+// App clock: send MIDI Start + clock to the TD-3 and feed the same clock to the follower, so
+// the app is the master and knows the position exactly. The TD-3 must be set to external clock.
+function sgMasterStart() {
+  send([0xFA]); SG.follower.feed([0xFA], performance.now());
+  SG.clock = { next: performance.now() };
+  SG.clock.timer = setInterval(() => {
+    const now = performance.now(), per = sgMsps() / TD3.TICKS_PER_STEP;
+    let guard = 0;
+    while (SG.clock && SG.clock.next <= now + 2 && guard++ < 64) {
+      send([0xF8]); if (SG.follower) SG.follower.feed([0xF8], SG.clock.next);
+      SG.clock.next += per;
+    }
+  }, 4);
+}
+function sgMasterStop() { if (SG.clock) { clearInterval(SG.clock.timer); send([0xFC]); SG.clock = null; } }
+function sgStop(quiet) {
+  if (!SG.follower) return;
+  if (SG.pollTimer) { clearInterval(SG.pollTimer); SG.pollTimer = null; }
+  sgMasterStop();
+  SG.follower = null; SG.playK = null; SG.mode = null;
+  $('sgArm').disabled = false; $('sgStop').disabled = true;
+  sgState('stopped');
+  if (!quiet) sgLog('stopped – the TD-3 keeps playing what is in the slot');
+  renderSongList();
+}
+$('sgArm').onclick = () => sgArm();
+$('sgStop').onclick = () => sgStop();
+$('sgRestore').onclick = async () => {
+  const b = SG.backup; if (!b) return;
+  if (!confirm(`Write back what ${b.key} held before the song?`)) return;
+  sgStop(true);
+  for (const o of b.list) { const d = Array.from(o.d); S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
+  SG.backup = null; SG.slotK = null; $('sgRestore').disabled = true;
+  sgState('slot restored'); sgLog(`${b.key} restored`, 'wr'); renderSongList();
+};
+updateTarget();
+syncLen();
+$('view').style.cursor = 'pointer';
+draw();
+// full screen (phones: hides the browser bars; not on iPhone). In the editor only the editor
+// (tool bar, graph, steps) fills the screen; in the overview the whole page.
+const fsEl = document.documentElement;
+if (!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen)) $('fsBtn').style.display = 'none';
+function fsLeave() { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+$('fsBtn').onclick = () => {
+  if (fsOn()) return fsLeave();
+  const el = $('editorView').hidden ? fsEl : $('editMain');
+  const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {});
+};
+$('fsExit').onclick = fsLeave;
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; draw(); });
+let resizeTimer = null;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
+
+// ---------- help mode: the ? in the header ----------
+// On: pointing at an element (finger: tapping it) shows what it does. Elements with help get a
+// dotted outline. Keys are CSS selectors (checked from the element under the pointer upwards).
+const HELP = {
+  '#helpBtn': ['Help', 'On: point at anything to see what it does. Click again to switch it off.'],
+  'label:has(> #inSel)': ['In', 'The MIDI input the TD-3 is connected to.'],
+  'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
+  'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
+  'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
+  '#midiState': ['MIDI', 'Whether the app has MIDI and SysEx access to the TD-3.'],
+  '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
+  '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
+  '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
+  'label:has(> #vstPortOut)': ['Out', 'The TD-3 of this plugin instance - in and out go together, so this is the same choice as In.'],
+  'label:has(> #vstPort)': ['In', 'The TD-3 of this plugin instance (MIDI in and out). Auto takes the first free one. For two TD-3s: two instances on two tracks.'],
+  'label:has(> #vstTiming)': ['Timing', 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app. Clock from the TD-3: it runs on its own, the app follows its MIDI clock.'],
+  'label:has(> #vstCC)': ['Length CC', 'A CC on this track switches the running slot: value 64 or more = 12 steps, less = 16.'],
+  '#vstLearn': ['Learn', 'The next CC that arrives on this track becomes the length CC.'],
+  '#tabTd3': ['TD-3 Config', 'The TD-3\'s own settings, poly chain, CV calibration and firmware version, read and set by SysEx (replaces SynthTribe). Every message is shown in the log.'],
+  '#tabConfig': ['App config', 'MIDI ports and channels, timing (in the plugin also the TD-3 port and the length CC).'],
+  '#fsBtn': ['Full screen', 'The editor fills the screen.'],
+  '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
+  '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
+  'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
+  '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
+  '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
+  'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
+  '#restoreBtn': ['Restore', 'Writes the slot back as it was when it was first fetched or taken in this session – your edits since then are undone (Undo can bring them back).'],
+  'label:has(> #backupSw)': ['Backup', 'Before the first write to a slot, its old content is saved as a .syx file (Backups).'],
+  'label:has(> #tripSw)': ['tripl', 'Triplet flag of this pattern: the TD-3 plays its steps as triplets (12 steps per bar). Only on MIDI clock or internal; with trigger every pulse is one step.'],
+  'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
+  '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
+  '#info': ['Info', 'What the app knows about the pattern in the editor.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); onto the next note: same pitch = one long note, other pitch = slide.'],
+  '#grid .flags button.a': ['A', 'Accent on this step.'],
+  '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
+  '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
+  '#clearBtn': ['Clear', 'Empties the pattern in the editor. Nothing is written until Write / Auto-write.'],
+  '#td3vstSave': ['Save', 'Saves the pattern in the editor as a .syx file (folder Patterns).'],
+  '#td3vstLoad': ['Load', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
+  'label:has(> #loadFile)': ['Load file', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
+  '#grpSel': ['Group', 'Group I–IV of the slot for Fetch, Write and Save.'],
+  '#patSel': ['Pattern', 'Pattern 1–8 of the slot.'],
+  '#secSel': ['Side', 'Side A or B of the slot.'],
+  'label:has(> #grpSel)': ['Group', 'Group I–IV of the slot for Fetch, Write and Save.'],
+  'label:has(> #patSel)': ['Pattern', 'Pattern 1–8 of the slot.'],
+  'label:has(> #secSel)': ['Side', 'Side A or B of the slot.'],
+  '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
+  '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
+  '#sysState': ['Status', 'What the last fetch, write or save did.'],
+  '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
+  '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
+  '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
+  '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
+  '#playBtn': ['Play', 'Plays the pattern as MIDI notes to the TD-3.'],
+  '#saveBtn': ['Save pattern', 'Saves the editor pattern as a .json file.'],
+  '#diagBtn': ['Save diagnosis', 'Captured notes, raw MIDI and fetched dumps in one file, for troubleshooting.'],
+  '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
+  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
+  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
+  '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
+  '#ovUndoBtn': ['Undo last change', 'Writes back what the last copy, swap, move or load overwrote.'],
+  '#ovGrid .tile': ['Slot', 'Click: open in the editor. Drag onto another slot: copy, swap or move. Faded: remembered copy, not read fresh yet.'],
+  'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
+  '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
+  '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
+  'label:has(> #sgMode)': ['Timing', 'How the app knows where the TD-3 is: its MIDI clock, its notes alone (trigger), or the app sends the clock.'],
+  'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
+  'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
+  '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
+  '#sgStop': ['Stop', 'Stops overwriting. The TD-3 keeps playing what is in the slot.'],
+  '#sgRestore': ['Restore slot', 'Writes back what the slot held before Arm.'],
+  '#sgState': ['Song state', 'Armed or not, and which step plays.'],
+  '#sgClear': ['Clear song', 'Removes all steps from the song.'],
+  '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
+  '#sgLoadBtn': ['Load song', 'Loads a saved song (replaces the song here).'],
+  '#sgFileBtn': ['Patterns from file', 'Shows the patterns of a .syx / .sqs file to add to the song. Nothing is written to the TD-3.'],
+  '#sgList .tile': ['Song step', 'Drag to reorder, ✕ removes it. Drop a pattern on it to replace it.'],
+  '#sgSrc .tile': ['Pattern from file', 'Click: add it to the end of the song.'],
+};
+const helpKeys = Object.keys(HELP);
+const helpCss = document.createElement('style');
+document.head.appendChild(helpCss);
+let helpOn = load('td3.help') === true, helpTouch = false;
+function helpFind(t) {
+  for (let el = t; el && el !== document.body && el.nodeType === 1; el = el.parentElement)
+    for (const k of helpKeys) { try { if (el.matches(k)) return { el, h: HELP[k] }; } catch (e) {} }
+  return null;
+}
+function helpShow(hit) {
+  const pop = $('helpPop');
+  if (!hit) { pop.hidden = true; return; }
+  pop.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = hit.h[0]; pop.appendChild(b);
+  pop.appendChild(document.createTextNode(hit.h[1]));
+  pop.hidden = false;
+  const r = hit.el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = Math.min(Math.max(6, r.left), innerWidth - w - 6), y = r.bottom + 6;
+  if (y + h > innerHeight - 6) y = Math.max(6, r.top - h - 6);
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+function helpSet(on) {
+  helpOn = on; save('td3.help', on);
+  $('helpBtn').classList.toggle('on', on);
+  helpCss.textContent = on ? helpKeys.filter(k => k !== '#helpBtn').map(k => `:is(${k})`).filter(k => { try { document.querySelector(k); return true; } catch (e) { return false; } }).join(',') + ' { outline: 1px dotted rgba(79,209,232,.55); outline-offset: 1px; }' : '';
+  if (!on) helpShow(null);
+  window.dispatchEvent(new CustomEvent('td3help', { detail: on }));   // the plugin shows its own bar's help too
+}
+$('helpBtn').onclick = () => helpSet(!helpOn);
+document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
+document.addEventListener('mouseover', e => { if (helpOn && !helpTouch) helpShow(helpFind(e.target)); });
+document.addEventListener('click', e => {   // finger: a tap shows the help instead of acting
+  if (!helpOn || !helpTouch || e.target.closest('#helpBtn')) return;
+  const hit = helpFind(e.target);
+  if (hit) { e.preventDefault(); e.stopPropagation(); helpShow(hit); }
+}, true);
+helpSet(helpOn);
+</script>
+</body>
+</html>

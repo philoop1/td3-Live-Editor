@@ -1,0 +1,73 @@
+// node tests/test_config.js — the TD-3 Config tab (web/v2/td3config.js) builds the bytes of
+// firmware/NOTES.md and the SynthTribe captures, and refuses the dangerous commands.
+'use strict';
+const assert = require('assert');
+const C = require('../web/v2/td3config.js');
+
+let failures = 0;
+function test(name, fn) {
+  try { fn(); console.log('ok   ' + name); }
+  catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
+}
+const H = 'F0 00 20 32 00 01 0A ';
+const eq = (bytes, body) => assert.strictEqual(C.hx(bytes), H + body + ' F7');
+
+test('queries as SynthTribe sends them', () => {
+  eq(C.B.version(), '08 00');
+  eq(C.B.readGlobals(), '75');
+  eq(C.B.polyState(), '02');
+  eq(C.B.polySettings(), '7E');
+});
+test('MIDI channels: 0E 01 out in, 0-based, no trailing 00 (capture)', () => {
+  eq(C.B.setChannels(0, 2), '0E 01 00 02');
+  eq(C.B.setChannels(1, 1), '0E 01 01 01');
+});
+test('set commands <cmd> <value> 00 (capture)', () => {
+  eq(C.B.setValue(0x14, 1), '14 01 00');
+  eq(C.B.setValue(0x11, 3), '11 03 00');
+  eq(C.B.setValue(0x1C, 96), '1C 60 00');
+  eq(C.B.setValue(0x0F, 99), '0F 18 00');   // clamped to 24
+  assert.throws(() => C.B.setValue(0x10, 1));   // 10 is not a set command
+});
+test('poly chain enable sequence', () => {
+  assert.deepStrictEqual(C.B.polyEnable(2, 3, 1, 2).map(C.hx),
+    ['03 21', '79 00', '7A 02', '7C 03 01 02', '03 20'].map(b => H + b + ' F7'));
+  assert.strictEqual(C.hx(C.B.polyEnable(2, 1, 1, 2)[3]), H + '7C 01 00 00 F7');
+  assert.strictEqual(C.hx(C.B.polyEnable(1, 4, 0, 0)[3]), H + '7C 04 00 00 F7');
+  assert.throws(() => C.B.polyEnable(2, 2, 0, 0));
+  eq(C.B.polyDisable(), '03 00');
+});
+test('calibration steps (capture poly.2)', () => {
+  eq(C.B.calStart(), '03 10');
+  eq(C.B.calStep(1, 35, C.CAL_DOWN), '0D 00 01 23 00 00 02');
+  eq(C.B.calStep(2, 35, C.CAL_UP), '0D 00 02 23 00 00 01');
+  eq(C.B.calStep(4, 1, C.CAL_SHOW), '0D 00 04 01 00 00 00');
+  eq(C.B.calStep(0, 600, C.CAL_UP), '0D 00 00 58 04 00 01');   // 600 = 4·128 + 88
+  eq(C.B.calSave(2, 35), '0D 40 02 23 00 00 00');
+  eq(C.B.calDefault(2, 35), '0D 20 02 23 00 00 00');
+  eq(C.B.calExit(), '03 00');
+});
+test('dangerous commands are refused', () => {
+  for (const body of [[0x7D], [0x03, 0x30], [0x50, 0x06], [0x5C]]) assert.throws(() => C.msg(...body), /refused/);
+  assert.throws(() => C.msg(0x0F, 0x80));
+});
+test('patched firmware commands', () => {
+  eq(C.B.ramRead(0x03F4, 12), '40 74 07 0C');
+  eq(C.B.eepromRead(0x1000 + 0x100 + 0x20, 32), '42 20 22 20');
+  eq(C.B.trackWrite(0xFA, 0xC9), '44 0F 0A 0C 09');
+});
+test('replies', () => {
+  const r = C.parse([0xF0, 0, 0x20, 0x32, 0, 1, 0x0A, 0x76, 0x00, 0x01, 0x0C, 0x02, 0x02, 0x00, 0x01, 0x00, 0x03, 0x60, 0xF7]);
+  const g = C.decodeGlobals(r.data);
+  assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
+  assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
+  assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
+  assert.deepStrictEqual(C.patchFeatures(C.decodeVersion([0, 0x1E, 3, 0])), { ramRead: false, eepromRead: false, trackWrite: false, ramWrite: false, progChange: false });
+  const p = C.patchFeatures(C.decodeVersion([0, 0x1E, 3, 0x40]));
+  assert.ok(p.ramRead && p.eepromRead && !p.trackWrite && !p.ramWrite && !p.progChange);
+  assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
+  assert.deepStrictEqual(C.decodeNibbles([0x74, 0x07, 2, 0x0A, 0x05, 0x0F, 0x00]), { addr: 0x03F4, n: 2, bytes: [0xA5, 0xF0] });
+});
+
+console.log(failures ? `\n${failures} failed` : '\nall passed');
+process.exit(failures ? 1 : 0);
