@@ -226,11 +226,6 @@
     <div class="row" style="margin-top:6px">
       <span id="targetInfo" class="muted" hidden></span>
     </div>
-
-    <div class="row" style="margin-top:14px">
-      <button id="saveBtn">Save pattern (.json)</button>
-      <label><input id="loadFile" type="file" accept=".json,.syx" style="max-width:240px"></label>
-    </div>
   </div>
 </div>
 <div id="overView" class="panel" hidden>
@@ -1381,14 +1376,6 @@ function download(name, data) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$('saveBtn').onclick = () => download('td3-pattern.json', S.edit);
-$('loadFile').onchange = async () => {
-  const f = $('loadFile').files[0]; if (!f) return;
-  const buf = new Uint8Array(await f.arrayBuffer());
-  if (buf[0] === 0xF0) { if (TD3.isPatternDump(buf)) setEdit(TD3.decodeDump(buf, S.codec).pattern, 'file'); else alert('Not a TD-3 pattern dump.'); }
-  else { try { setEdit(JSON.parse(new TextDecoder().decode(buf)), 'file'); } catch { alert('File not readable.'); } }
-  $('loadFile').value = '';
-};
 
 // ---------- overview of all 64 patterns ----------
 S.ovFresh = new Set();                  // slots read from the TD-3 in this session ('gg pp')
@@ -2152,7 +2139,6 @@ const HELP = {
   '#clearBtn': ['Clear', 'Empties the pattern in the editor. Nothing is written until Write / Auto-write.'],
   '#td3vstSave': ['Save', 'Saves the pattern in the editor as a .syx file (folder Patterns).'],
   '#td3vstLoad': ['Load', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
-  'label:has(> #loadFile)': ['Load file', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
   '#grpSel': ['Group', 'Group I–IV of the slot for Fetch, Write and Save.'],
   '#patSel': ['Pattern', 'Pattern 1–8 of the slot.'],
   '#secSel': ['Side', 'Side A or B of the slot.'],
@@ -2167,7 +2153,6 @@ const HELP = {
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop); with Send clock the app also sends the clock at the BPM.'],
-  '#saveBtn': ['Save pattern', 'Saves the editor pattern as a .json file.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
