@@ -21,7 +21,7 @@
   select, input, button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
   button { cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--note); }
-  button:disabled { opacity: .4; cursor: default; }
+  button:disabled { color: var(--dim); opacity: 1; border-style: dashed; cursor: default; }   /* readable; dashed = not available now */
   button.on { background: #1d4450; border-color: var(--note); }
   .tabs button { padding: 6px 14px; }
   .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); font-size: 12px; }
@@ -176,6 +176,7 @@
     <div class="row" style="justify-content: space-between">
       <div class="row">
         <button id="clearBtn" title="Empties the pattern in the editor (Undo brings it back)">Clear</button>
+        <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
         <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
@@ -222,7 +223,6 @@
       <span id="sysState" class="muted"></span>
     </div>
     <div class="row" style="margin-top:6px">
-      <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
       <span id="targetInfo" class="muted"></span>
     </div>
 
