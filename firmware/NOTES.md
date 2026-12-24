@@ -425,9 +425,13 @@ Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
 - `7C m …`: Voice Mode m = 1, 2, 3 oder 4 (anderes → 0). SynthTribe kennt Mono, Poly,
   Unisono. Aus Mitschnitt sicher: 3 = Mono. Nur Modus 3 liest zwei weitere Bytes:
   Stimmenzahl/Nummer (begrenzt auf Total Device) und Priority 0–2 (>2 → 0).
-  SynthTribe-Reihenfolge ist Poly, Mono, Unisono; mit Mono = 3 sehr wahrscheinlich
-  Poly = 2, Mono = 3, Unisono = 4 (1 unbenutzt?). Unbestätigt für Poly/Unisono.
+  Bestätigt (Mitschnitt poly.2, zweite Fassung): Poly = 1, Mono = 3, Unisono = 4.
+  2 wird von SynthTribe nicht benutzt. SynthTribe sendet immer 3 Bytes: `7C 01 00 00`,
+  `7C 03 <nr> <prio>`, `7C 04 00 00`.
 - SynthTribe: Total Device mindestens 2. Das Mono-Zusatzfeld bietet 1 … Total Device an.
   Gesendet wurde einmal `01`, einmal `00` (Mitschnitte poly und poly.2); ob der Wert
   0- oder 1-basiert ist, ist offen. Die Firmware begrenzt ihn nur nach oben auf Total Device.
 - SynthTribe sendet den Voice Mode nur bei Enable, nicht beim Umschalten im Auswahlfeld.
+- 0x7E-Antwort `00 <total> <mode> <wert> <prio>`: <wert> ist die interne Größe aus
+  Offset 0x10 (Poly → 01, Unisono → 02, Mono → gesendete Nummer), nicht nur die Mono-Nummer.
+- Beim Unisono-Enable sendete SynthTribe `7A 01` (Total Device 1), bei Poly `7A 02`.
