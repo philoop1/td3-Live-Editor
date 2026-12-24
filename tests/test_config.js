@@ -196,5 +196,98 @@ test('editor: plus detection without the config tab, capture-based Auto off with
   assert.ok(/TD3CFG\.state\.feats\.ramRead && S\.codec\.calibrated\) return;/.test(alc), 'no capture-based take with plus');
 });
 
+// simulated TD-3 for the RAM song: steps advance in time, the slot holds what was written last
+// (stage 2: a 78 counts at once, the length too); polls every ~25 ms with a reply delay.
+function simSong({ lens, loop = true, msps, loops = 12, pollMs = 25, lat = [4, 14], tempoAt = null, seed = 1 }) {
+  let rnd = seed; const r = () => ((rnd = (rnd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const pats = lens.map(n => ({ length: n }));
+  let slot = 0, step = 0, t = 0, nextStepT = msps, sp = msps, wrote = [];
+  const heard = [];                    // per loop: the song steps that sounded at each step
+  let cur = [0];
+  const song = new C.RamSong({ songLen: lens.length, loop, patternOf: k => pats[k],
+    write: k => { slot = k; wrote.push({ t, step, k }); }, event: () => {} });
+  let pollT = 0;
+  while (heard.length < loops) {
+    // next event: a step boundary or a poll
+    if (nextStepT <= pollT) {
+      t = nextStepT;
+      const L = slot < 0 ? 16 : pats[slot].length;
+      step++;
+      if (step >= L) { heard.push(cur); cur = []; step = 0; }
+      cur.push(slot);
+      if (tempoAt && heard.length === tempoAt.loop) sp = tempoAt.msps;
+      nextStepT += sp;
+    } else {
+      t = pollT;
+      const seen = step;                       // read when the request arrives
+      const d = lat[0] + r() * (lat[1] - lat[0]);
+      // the reply comes d ms later: the step may have moved on meanwhile – feed what was read
+      song.feed(seen, true);
+      pollT = t + Math.max(pollMs, d);
+    }
+  }
+  return { heard, wrote };
+}
+function checkSong(res, lens, loop = true) {
+  // every loop after the first: one song step all the way through, in song order
+  const seq = [];
+  let prevK = res.heard[0][0];
+  const lenOf = k => k < 0 ? 16 : lens[k];
+  for (const l of res.heard.slice(1)) {
+    const k = l[l.length - 1];
+    // a longer step is written at the wrap: its first step may still be the old one, nothing else
+    // after a 1-step pattern a longer one is written at once: the TD-3 runs on into it (one step short)
+    // a 1-step pattern plays once and the TD-3 runs straight on into the next (longer) one
+    if (l.length > 1 && lenOf(l[0]) === 1 && l[0] !== k) {
+      assert.ok(l.slice(1).every(x => x === k) && l.length === lenOf(k), 'after a 1-step pattern: ' + JSON.stringify(l));
+      seq.push(l[0], k); prevK = k; continue;
+    }
+    const body = lenOf(k) > lenOf(prevK) ? l.slice(1) : l;
+    assert.ok(body.every(x => x === k), 'a loop mixed two song steps: ' + JSON.stringify(l));
+    assert.strictEqual(l.length, lenOf(k), 'loop length ' + JSON.stringify(l));
+    seq.push(k); prevK = k;
+  }
+  let k = res.heard[0][0];
+  for (const x of seq) { const n = k + 1 < lens.length ? k + 1 : loop ? 0 : -1; assert.strictEqual(x, n, 'song order: ' + JSON.stringify(seq)); k = x; }
+  // every write happened during the last step of the loop that played then
+  return seq;
+}
+test('RAM song: decode position (step u32 0x420, running u32 0x428)', () => {
+  eq(C.B.ramRead(C.SONG_POS_READ.addr, C.SONG_POS_READ.n), '40 20 08 0C');
+  assert.deepStrictEqual(C.decodeSongPos([5, 0, 0, 0, 9, 9, 9, 9, 1, 0, 0, 0]), { step: 5, running: true });
+  assert.deepStrictEqual(C.decodeSongPos([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), { step: 0, running: false });
+});
+test('RAM song: 16 steps at 128 / 175 / 300 BPM, writes only in the last step', () => {
+  for (const bpm of [128, 175, 300]) {
+    const msps = 60000 / bpm / 4, lens = [16, 16, 16];
+    const res = simSong({ lens, msps });
+    checkSong(res, lens);
+    for (const w of res.wrote) assert.strictEqual(w.step, 15, `${bpm} BPM: written at step ${w.step + 1}`);
+  }
+});
+test('RAM song: mixed lengths (1, 3, 7, 16, 12), triplet timing, tempo change', () => {
+  const lens = [16, 3, 7, 1, 12, 16];
+  checkSong(simSong({ lens, msps: 60000 / 140 / 4 }), lens);
+  checkSong(simSong({ lens, msps: 60000 / 140 / 6 }), lens);                          // triplets: shorter steps
+  checkSong(simSong({ lens, msps: 60000 / 90 / 4, tempoAt: { loop: 4, msps: 60000 / 220 / 4 } }), lens);
+});
+test('RAM song: no loop ends with the empty pattern', () => {
+  const lens = [8, 8], res = simSong({ lens, loop: false, msps: 100, loops: 5 });
+  assert.deepStrictEqual(res.heard.slice(1, 4).map(l => l[l.length - 1]), [1, -1, -1]);
+});
+test('RAM song: missed last step is written at once (late)', () => {
+  const ev = [], w = [];
+  const s = new C.RamSong({ songLen: 2, loop: true, patternOf: () => ({ length: 4 }), write: k => w.push(k), event: e => ev.push(e.type) });
+  s.feed(0, true); s.feed(1, true); s.feed(2, true); s.feed(0, true);   // step 4 never seen
+  assert.deepStrictEqual(w, [1]); assert.ok(ev.includes('late') && ev.includes('playing'));
+  assert.strictEqual(s.cur, 1);
+});
+
+test('editor: setPlus does not touch the song part before it exists (init runs first)', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../web/v2/index.html'), 'utf8');
+  const line = html.split('\n').find(l => l.includes('TD3CFG.init('));
+  assert.ok(line && !/[^(]sgPlusMode\(\)/.test(line) && /setTimeout\(sgPlusMode, 0\)/.test(line), line);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

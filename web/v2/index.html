@@ -266,6 +266,7 @@
       <option value="clock">TD-3 clock</option>
       <option value="notes">Trigger (notes)</option>
       <option value="master">App clock</option>
+      <option value="ram" disabled>TD-3 RAM (plus)</option>
     </select></label>
     <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
   </div>
@@ -1006,7 +1007,7 @@ function onMidi(e) {
   if (d[0] === 0xF0) return onSysex(d);
   if ((d[0] & 0xE0) === 0x80 && S.inCh >= 0 && (d[0] & 15) !== S.inCh) return;   // notes on another channel
   if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
-  if (SG.follower) SG.follower.feed(d, e.timeStamp);
+  if (SG.follower && SG.mode !== 'ram') SG.follower.feed(d, e.timeStamp);
   // no MIDI clock (Live keeps it from devices): the clock is made from the notes
   if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) { if ((d[0] & 0xE0) === 0x80) noteClock.note(d, e.timeStamp); else cap.feed(d); }
   else cap.feed(d);
@@ -1429,7 +1430,7 @@ function syncInstant() {
 }
 $('instantSw').onchange = () => { save('td3.instantWrite', $('instantSw').checked); syncInstant(); };
 syncInstant();
-TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); syncInstant(); } });
+TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); syncInstant(); setTimeout(sgPlusMode, 0); } });   // later: init runs before the song part exists
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
@@ -1686,7 +1687,7 @@ for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.valu
   const b = load('td3.songBuf') || { g: 3, side: 0, slot: 0 };
   $('sgGrp').value = b.g; $('sgSide').value = b.side; $('sgSlot').value = b.slot;
   $('sgLoop').checked = load('td3.songLoop') === true;
-  $('sgMode').value = load('td3.songMode') || 'notes';
+  $('sgMode').value = (v => v === 'ram' ? 'notes' : v)(load('td3.songMode') || 'notes');
   $('sgBpm').value = load('td3.songBpm') || 128;
 }
 function sgMsps() { return 60000 / (Number($('sgBpm').value) || 128) / 4; }
@@ -1694,13 +1695,22 @@ const SG_HELP = {
   clock: 'Timing from the TD-3’s MIDI clock. Play the slot looping, press Arm, then start the TD-3 so it sends clock and notes.',
   notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the slot looping, press Arm, then start the TD-3.',
   master: 'The app sends MIDI clock at the BPM to the TD-3 and starts it. Set the TD-3 to external / MIDI clock, play the slot looping, press Arm.',
+  ram: 'Patched firmware (plus): the app reads the TD-3’s step from its memory about every 25 ms and writes the next song step while the last step of the current one plays. Any tempo, clock, trigger or internal; lengths and triplets come from the patterns. Play the slot looping, press Arm.',
 };
+// with the patched firmware the RAM mode is the default; the choice is kept apart from the one without it
+function sgPlusMode() {
+  const ok = !!(S.plus && S.plus.ramSong);
+  $('sgMode').querySelector('option[value="ram"]').disabled = !ok;
+  if (SG.follower) return;
+  const want = ok ? (load('td3.songModePlus') || 'ram') : (load('td3.songMode') || 'notes');
+  if ($('sgMode').value !== want) { $('sgMode').value = want === 'ram' && !ok ? 'notes' : want; sgModeUi(); }
+}
 function sgModeUi() {
   const m = $('sgMode').value;
   $('sgHelp').textContent = SG_HELP[m];
-  $('sgBpm').closest('label').style.opacity = m === 'clock' ? '.45' : '1';
+  $('sgBpm').closest('label').style.opacity = m === 'clock' || m === 'ram' ? '.45' : '1';
 }
-$('sgMode').onchange = () => { save('td3.songMode', $('sgMode').value); sgModeUi(); };
+$('sgMode').onchange = () => { save(S.plus && S.plus.ramSong ? 'td3.songModePlus' : 'td3.songMode', $('sgMode').value); sgModeUi(); };
 $('sgBpm').onchange = () => { save('td3.songBpm', Number($('sgBpm').value)); if (SG.follower) SG.follower.setTempo(sgMsps()); };
 sgModeUi();
 for (const id of ['sgGrp', 'sgSide', 'sgSlot']) $(id).onchange = () => save('td3.songBuf', { g: +$('sgGrp').value, side: +$('sgSide').value, slot: +$('sgSlot').value });
@@ -1924,6 +1934,7 @@ function sgAsk(text, okLabel = 'OK') {
 }
 async function sgArm() {
   if (!S.output || !S.input) { await sgAsk('Select MIDI In and Out first.', null); return; }
+  if ($('sgMode').value === 'ram' && !(S.plus && S.plus.ramSong)) { await sgAsk('The RAM timing needs the patched firmware (plus) – it was not detected. Pick another timing.', null); return; }
   if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
   let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (↶ Restore slot).`;
@@ -1945,6 +1956,16 @@ async function sgArm() {
   sgWrite(0);                                  // step 1 into the slot
   SG.playK = null;
   const mode = $('sgMode').value;
+  if (mode === 'ram') {
+    SG.follower = new TD3CFG.RamSong({ songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k], write: sgWrite, event: sgRamEvent, onStep: sgStep });
+    SG.mode = mode; TD3CFG.state.songBusy = true;
+    sgRamLoop(SG.follower);
+    $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+    sgState('armed – play ' + name + ' looping', 'good');
+    sgLog(`armed (TD-3 RAM): step 1 written to ${name} – play it looping, any clock`, 'wr');
+    renderSongList();
+    return;
+  }
   SG.follower = new TD3.SongFollower({
     songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k],
     onFill: sgWrite, onEvent: sgEvent, onStep: sgStep, msPerStep: sgMsps(),
@@ -1959,6 +1980,41 @@ async function sgArm() {
   sgState(mode === 'master' ? 'following' : 'armed – start the TD-3', 'good');
   sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
   renderSongList();
+}
+// RAM timing: read the step (0x0420, 12 bytes) about every 25 ms, one request at a time; every
+// 8th round check that the TD-3 has the song slot loaded (0x0404). Other polls pause meanwhile.
+async function sgRamLoop(f) {
+  const x = SG.armedSlot, idx = x.g * 16 + x.p;
+  let n = 0, miss = 0, wrong = null;
+  while (SG.follower === f) {
+    const t0 = performance.now();
+    if (n++ % 8 === 0) {
+      const i = await TD3CFG.readLoaded();
+      if (SG.follower !== f) break;
+      if (typeof i === 'number' && (i !== idx) !== wrong) {
+        wrong = i !== idx;
+        if (wrong) { sgState('play ' + sgSlotName(), 'bad'); sgLog(`the TD-3 plays ${slotName(i >> 4, i & 15)}, not the song slot ${sgSlotName()} – nothing is written until it plays it`, 'bad'); f.prev = null; }
+        else if (n > 1) { sgState('following', 'good'); sgLog(`the TD-3 plays the song slot ${sgSlotName()} again`, 'ok'); }
+      }
+    }
+    const pos = await TD3CFG.readSongPos();
+    if (SG.follower !== f) break;
+    if (!pos) { if (++miss === 10) { sgState('no reply', 'bad'); sgLog('the TD-3 does not answer the position reads', 'bad'); } }
+    else {
+      if (miss >= 10) sgLog('position reads answered again', 'ok');
+      miss = 0;
+      if (!wrong) f.feed(pos.step, pos.running);
+    }
+    await new Promise(r => setTimeout(r, Math.max(0, 25 - (performance.now() - t0))));
+  }
+}
+function sgRamEvent(e) {
+  const k = e.k, step = k == null ? '' : k < 0 ? 'the empty end pattern' : `song step ${k + 1} (${SG.song[k] ? SG.song[k].name : '?'})`;
+  if (e.type === 'running') { sgState('following', 'good'); SG.playK = k; sgLog(`TD-3 running: ${step}, at its step ${e.step + 1}`, 'ok'); renderSongList(); return; }
+  if (e.type === 'late') { sgLog(`⚠ last step missed – ${step} written at the start of the loop (its first step may still be the old one)`, 'bad'); renderSongList(); return; }
+  if (e.type === 'atwrap') { sgLog(`✎ ${step} → ${sgSlotName()} at the wrap (it is longer: written in the last step the TD-3 would run on into it) – its first step may sound as the old one`, 'wr'); renderSongList(); return; }
+  if (e.type === 'requeued') { sgLog(`✎ ${step} → ${sgSlotName()} (song edited)`, 'wr'); renderSongList(); return; }
+  sgEvent(e);
 }
 function sgEvent(e) {
   const k = e.k, step = k == null ? '' : k < 0 ? 'the empty end pattern' : `song step ${k + 1} (${SG.song[k] ? SG.song[k].name : '?'})`;
@@ -2007,6 +2063,7 @@ function sgMasterStart() {
 function sgMasterStop() { if (SG.clock) { clearInterval(SG.clock.timer); send([0xFC]); SG.clock = null; } }
 function sgStop(quiet) {
   if (!SG.follower) return;
+  if (window.TD3CFG && TD3CFG.state) TD3CFG.state.songBusy = false;
   if (SG.pollTimer) { clearInterval(SG.pollTimer); SG.pollTimer = null; }
   sgMasterStop();
   SG.follower = null; SG.playK = null; SG.mode = null;

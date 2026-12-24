@@ -241,6 +241,77 @@
     const i = v >> 6; return i <= 63 ? i : null;
   }
   const loadedToSlot = i => ({ g: i >> 4, p: i & 15 });   // 77 / 78 numbering (p = AB*8 + slot)
+
+  // ---------- song by RAM position (plus, stage 2) ----------
+  // One read of 0x0420..0x042B: step being played (u32 0x420), running (u32 0x428 ≠ 0).
+  const SONG_POS_READ = { addr: 0x0420, n: 12 };
+  function decodeSongPos(bytes) {
+    if (!bytes || bytes.length < 12) return null;
+    const u32 = o => (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0;
+    return { step: u32(0), running: u32(8) !== 0 };
+  }
+  // The TD-3 loops the song slot. A 78 to the playing slot takes effect at once (stage 2), so the
+  // next song step is written when the LAST step of the current one has begun: the whole new
+  // content counts from the next loop and the step that sounds now is left alone. Never earlier.
+  // Exception: the next step is LONGER. A 78 counts at once, length included, so written in the
+  // last step the TD-3 would not wrap but run on into the new pattern's later steps (the song
+  // would shift). Then it is written right after the wrap instead: the timing stays, only the
+  // first step of that loop may still sound as the old pattern ('atwrap').
+  // feed(step, running) per poll; calls write(k) (k = -1: empty end pattern) and event(e).
+  class RamSong {
+    constructor(o) {
+      this.songLen = o.songLen; this.loop = !!o.loop; this.patternOf = o.patternOf;
+      this.write = o.write; this.event = o.event || (() => {}); this.onStep = o.onStep || null;
+      this.cur = 0; this.slot = 0;          // playing song step / song step written into the slot (Arm writes 0)
+      this.deferred = false;                // the next step is longer: write it at the wrap
+      this.prev = null; this.running = false;
+    }
+    len(k) { const p = k < 0 ? null : this.patternOf(k); return p ? Math.max(1, p.length) : 16; }
+    next(k) { return k < 0 ? -1 : k + 1 < this.songLen ? k + 1 : this.loop ? 0 : -1; }
+    _fill(why) {
+      const n = this.next(this.cur);
+      if (n === this.cur && this.slot === this.cur) return false;   // one-step loop: nothing new to write
+      this.slot = n; this.write(n); this.event({ type: why, k: n });
+      return true;
+    }
+    feed(step, running) {
+      if (!running) {
+        if (this.running) this.event({ type: 'stopped' });
+        this.running = false; this.prev = null; this.deferred = false; return;
+      }
+      if (!this.running) {   // (re)start: the TD-3 plays what is in the slot now
+        this.running = true; if (this.slot !== this.cur && this.slot >= 0) this.cur = this.slot;
+        this.event({ type: 'running', k: this.cur, step });
+      }
+      const wrapped = this.prev != null && step < this.prev;
+      if (this.deferred && (wrapped || step >= this.len(this.cur))) { this.deferred = false; this._fill('atwrap'); }
+      // moved on: a new loop began (step went back), or the step is past the end of the
+      // current pattern (after a 1-step pattern the step never goes back)
+      if (wrapped || step >= this.len(this.cur)) {
+        if (wrapped && this.slot === this.cur && this.next(this.cur) !== this.cur) this._fill('late');   // last step missed
+        if (this.slot !== this.cur) {
+          this.cur = this.slot; this.event({ type: 'playing', k: this.cur });
+          if (this.cur < 0) { this.prev = step; return; }
+        }
+      }
+      if (this.cur >= 0 && this.slot === this.cur && !this.deferred && step >= this.len(this.cur) - 1) {
+        // longer: at the wrap – except after a 1-step pattern, whose step never goes back (written at once)
+        if (this.len(this.next(this.cur)) > this.len(this.cur) && this.len(this.cur) > 1 && step < this.len(this.cur)) this.deferred = true;
+        else this._fill('filled');
+      }
+      if (this.onStep && this.cur >= 0) this.onStep(this.cur, Math.min(step, this.len(this.cur) - 1), this.len(this.cur));
+      this.prev = step;
+    }
+    // song edited while running (same interface as td3core's SongFollower)
+    songIndex() { return { cur: this.cur, slot: this.slot }; }
+    reindex(curK) {
+      this.cur = curK >= 0 ? curK : Math.max(0, Math.min(this.cur, this.songLen - 1));
+      if (this.slot !== this.cur) this.requeue();
+      else this.deferred = false;           // decided again at the last step
+    }
+    requeue() { this.slot = this.next(this.cur); this.write(this.slot); this.event({ type: 'requeued', k: this.slot }); }
+    setTempo() {}
+  }
   const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
   // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
   // what the plus controls show: visible only when detected; locked only with a reason
@@ -258,7 +329,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -579,6 +650,7 @@
     $('tcInspLive').classList.toggle('on', on); $('tcInspLive').textContent = on ? '● Live' : 'Live';
     const loop = async () => {             // next read 300 ms after the last one finished: never overlapping
       if (!insp.live || !st.feats.ramInspect) return inspLive(false);
+      if (st.songBusy) { insp.timer = setTimeout(loop, 500); $('tcInspState').textContent = 'paused – a song runs by RAM'; return; }
       const ok = await inspRead(false);
       if (ok === false) return inspLive(false);
       if (insp.live) insp.timer = setTimeout(loop, 300);
@@ -633,7 +705,7 @@
     $('tcTrBox').hidden = !ui.trShown; $('tcTr').disabled = !ui.trEnabled;
     if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
     $('tcIwHint').hidden = !ui.iwShown;
-    if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown });   // the editor shows its "at once" switch
+    if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     trkRender();
   }
@@ -836,6 +908,13 @@
     const d = r && decodeNibbles(r.data);
     return d && d.addr === 0x0404 && d.bytes.length === 2 ? decodeLoaded(d.bytes) : null;
   }
+  // song position (silent, one request)
+  async function readSongPos() {
+    if (!st.feats.ramRead) return null;
+    const r = await xfer(B.ramRead(SONG_POS_READ.addr, SONG_POS_READ.n), 'RAM song position', [0x41], 200, true, true);
+    const d = r && decodeNibbles(r.data);
+    return d && d.addr === SONG_POS_READ.addr ? decodeSongPos(d.bytes) : null;
+  }
   // the slot chosen next while running (0x0BEC, u32 0..7), silent
   async function readNextSlot() {
     if (!st.feats.ramRead) return null;
@@ -850,5 +929,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readNextSlot, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readNextSlot, readSongPos, log });
 })(typeof window !== 'undefined' ? window : this);
