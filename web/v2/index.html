@@ -215,7 +215,7 @@
       </span>
     </div>
 
-    <div class="row" style="margin-top:14px">
+    <div class="row" style="margin-top:14px" hidden>   <!-- manual fetch / write: not needed with Take / Live (kept for the code) -->
       <label>Group <select id="grpSel"></select></label>
       <label>Pattern <select id="patSel"></select></label>
       <label>Side <select id="secSel"><option value="0">A</option><option value="1">B</option></select></label>
@@ -223,8 +223,8 @@
       <button id="writeBtn" disabled title="Only after a successful fetch (format confirmed)">Write</button>
       <span id="sysState" class="muted"></span>
     </div>
-    <div class="row" style="margin-top:6px">
-      <span id="targetInfo" class="muted" hidden></span>
+    <div class="row" hidden>
+      <span id="targetInfo" class="muted"></span>
     </div>
   </div>
 </div>
