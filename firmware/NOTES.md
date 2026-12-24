@@ -427,3 +427,7 @@ Poly-Chain-Code (Handler 0x7A bei 0x0800A420, 0x7C bei 0x0800A4AC):
   Stimmenzahl/Nummer (begrenzt auf Total Device) und Priority 0–2 (>2 → 0).
   SynthTribe-Reihenfolge ist Poly, Mono, Unisono; mit Mono = 3 sehr wahrscheinlich
   Poly = 2, Mono = 3, Unisono = 4 (1 unbenutzt?). Unbestätigt für Poly/Unisono.
+- SynthTribe: Total Device mindestens 2. Das Mono-Zusatzfeld bietet 1 … Total Device an.
+  Gesendet wurde einmal `01`, einmal `00` (Mitschnitte poly und poly.2); ob der Wert
+  0- oder 1-basiert ist, ist offen. Die Firmware begrenzt ihn nur nach oben auf Total Device.
+- SynthTribe sendet den Voice Mode nur bei Enable, nicht beim Umschalten im Auswahlfeld.
