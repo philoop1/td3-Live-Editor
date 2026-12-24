@@ -909,7 +909,6 @@ async function takeFromRam(quiet, known) {
 // itself, so 0x0404 (2 bytes) is read about every 120 ms – one request at a time, the next only
 // after the last one finished, silent in the log. Every 4th round also 0x0BEC (next slot) for the
 // "next" hint. A pending auto-write is sent first, so no edit is lost on a switch.
-S.nextSlot = null;
 async function ramFollow() {
   let wait = 120;
   try {
@@ -917,34 +916,30 @@ async function ramFollow() {
     if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) { wait = 500; return; }
     const i = await TD3CFG.readLoaded();
     if (typeof i === 'number') {
-      const rs = TD3CFG.loadedToSlot(i), now = performance.now();
-      // linked patterns: remember the order of changes and how long each one stayed
-      const H = S.ramHist;
-      if (H.idx[H.idx.length - 1] !== i) {
-        if (H.idx.length) H.dwell.push(now - H.t); H.idx.push(i); H.t = now;
-        if (H.idx.length > 12) { H.idx.shift(); H.dwell.shift(); }
+      // the chain block (first / last slot, A/B, chosen next): on every change and about twice a second
+      if (i !== S.lastLoaded || (S.followN = (S.followN || 0) + 1) % 4 === 0) {
+        const c = await TD3CFG.readChain();
+        if (c) S.ramChain = c;
+        S.lastLoaded = i; showNext();
       }
-      const inChain = S.chain && S.chain.ram && S.chain.slots.some(sl => sl.g === rs.g && sl.p === rs.p);
-      // a chain that stopped alternating (one pattern stays much longer than a loop): back to one slot
-      const stale = inChain && now - H.t > 2.5 * Math.max(...H.dwell.slice(-S.chain.slots.length), 500);
-      const same = (S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p) || (inChain && !stale);
-      if (!same) {
-        if (S.editDirty && S.target && !awOn()) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
+      // what the editor should show: the whole chain the loaded pattern belongs to, else that pattern
+      const c = S.ramChain, g = i >> 4, ab = (i >> 3) & 1, sl = i & 7;
+      let want = c && c.ab === ab && sl >= c.first && sl <= c.last ? TD3CFG.chainIdx(g, c) : [i];
+      if (want.length > 1 && S.chainTooLong === want.join()) want = [i];   // longer than the editor holds
+      const shown = S.chain && S.chain.ram ? S.chain.slots.map(x => x.g * 16 + x.p).join() : S.target && !S.chain ? String(S.target.g * 16 + S.target.p) : '';
+      if (want.join() !== shown) {
+        const rs = TD3CFG.loadedToSlot(i);
+        if (S.editDirty && S.target && !awOn()) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Load playing`;
         else {
           if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; await writeTarget(false); }   // flush the last edit
-          const cyc = !stale && TD3CFG.ramCycle(H.idx);
-          if (!(cyc && await takeChainFromRam(cyc))) await takeFromRam(true, rs);
-          if (stale) { H.idx = [i]; H.dwell = []; }
+          if (want.length > 1 && !await takeChainFromRam(want)) { S.chainTooLong = want.join(); await takeFromRam(true, rs); }
+          else if (want.length === 1) await takeFromRam(true, rs);
+          showNext();
         }
       }
     }
-    if ((S.followN = (S.followN || 0) + 1) % 4 === 0) {
-      const n = await TD3CFG.readNextSlot();
-      if (n !== S.nextSlot) { S.nextSlot = n; showNext(); }
-    }
   } finally { setTimeout(ramFollow, wait); }
 }
-S.ramHist = { idx: [], dwell: [], t: 0 };
 // the TD-3 alternates between linked patterns: fetch them all and show them side by side, like a
 // chain found from the capture (each edit goes to its own slot)
 async function takeChainFromRam(cyc) {
@@ -969,11 +964,13 @@ async function takeChainFromRam(cyc) {
   } catch (e) { $('sysState').textContent = 'linked patterns: ' + e.message; return false; }
   finally { S.scanning = false; }
 }
+// "next": the pattern or chain chosen on the TD-3, taken at the end of the current one
 function showNext() {
-  const t = S.target, n = S.nextSlot;
-  const el = $('info');
-  if (!t || S.chain || n == null || n === (t.p & 7) || !cap.running) { el.title = ''; el.textContent = el.textContent.replace(/ · next: .*$/, ''); return; }
-  el.textContent = el.textContent.replace(/ · next: .*$/, '') + ` · next: ${slotName(t.g, (t.p & 8) + n)}`;
+  const el = $('info'), n = S.ramChain && S.ramChain.next, t = S.target;
+  el.textContent = el.textContent.replace(/ · next: .*$/, '');
+  if (!n || !t) return;
+  const nm = (k) => slotName(t.g, n.ab * 8 + k);
+  el.textContent += ' · next: ' + (n.first === n.last ? nm(n.first) : `${nm(n.first)} … ${nm(n.last)}`);
 }
 setTimeout(ramFollow, 1000);
 async function doTake() {

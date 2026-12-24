@@ -111,10 +111,10 @@ test('RAM inspector: 40 reads of max. 32 bytes cover exactly the four areas', ()
   assert.ok(q.every(r => r.n >= 1 && r.n <= 32));
   const covered = new Set(); for (const r of q) for (let i = 0; i < r.n; i++) covered.add(r.addr + i);
   let want = 0; for (const r of C.INSPECT_RANGES) for (let a = r.from; a <= r.to; a++) { want++; assert.ok(covered.has(a), a.toString(16)); }
-  assert.strictEqual(covered.size, want);                       // 0x38 + 0x50 + 0x1C + 0x60
-  assert.strictEqual(want, 0x38 + 0x50 + 0x1C + 0x60);
+  assert.strictEqual(covered.size, want);                       // 0x38 + 0x50 + 0x28 + 0x60
+  assert.strictEqual(want, 0x38 + 0x50 + 0x28 + 0x60);
   eq(C.B.ramRead(q[0].addr, q[0].n), '40 48 07 20');               // 0x03C8, 32 bytes
-  assert.deepStrictEqual(q.map(r => r.addr), [0x03C8, 0x03E8, 0x0400, 0x0420, 0x0440, 0x0BE4, 0x1A44, 0x1A64, 0x1A84]);
+  assert.deepStrictEqual(q.map(r => r.addr), [0x03C8, 0x03E8, 0x0400, 0x0420, 0x0440, 0x0BE4, 0x0C04, 0x1A44, 0x1A64, 0x1A84]);
 });
 test('RAM inspector: changed bytes and text copy', () => {
   const r = [{ from: 0x0BE4, to: 0x0BE7 }];
@@ -302,15 +302,20 @@ test('editor: plus shows one Live switch, backup in the editor bar, one Config t
   assert.ok(/S\.backedUp\.has\(bk\)/.test(html), 'backup once per slot per session');
 });
 
-test('linked patterns from the loaded-pattern history (ramCycle)', () => {
-  assert.strictEqual(C.ramCycle([5]), null);
-  assert.strictEqual(C.ramCycle([5, 6]), null);
-  assert.deepStrictEqual(C.ramCycle([5, 6, 5]), [5, 6]);
-  assert.deepStrictEqual(C.ramCycle([6, 5, 6]), [5, 6]);               // play order from the lowest slot
-  assert.deepStrictEqual(C.ramCycle([1, 2, 3, 1]), [1, 2, 3]);
-  assert.deepStrictEqual(C.ramCycle([9, 3, 4, 5, 6, 3]), [3, 4, 5, 6]);
-  assert.strictEqual(C.ramCycle([1, 2, 3, 4, 5, 1]), null);           // more than 4: not a chain
-  assert.strictEqual(C.ramCycle([1, 2, 1, 3]), null);
+test('linked patterns from RAM (chain block 0x0BE4..0x0C0B)', () => {
+  eq(C.B.ramRead(C.CHAIN_READ.addr, 32), '40 64 17 20');
+  eq(C.B.ramRead(C.CHAIN_READ.addr + 32, 8), '40 04 18 08');
+  const mem = {}, put32 = (a, v) => { for (let k = 0; k < 4; k++) mem[a + k] = (v >> (8 * k)) & 255; };
+  for (let a = 0xBE4; a <= 0xC0B; a++) mem[a] = 0;
+  put32(0xBE8, 2); put32(0xBEC, 1); put32(0xBF0, 3); mem[0xBF4] = 0;      // A2..A4, playing A3
+  assert.deepStrictEqual(C.decodeChain(mem), { cur: 2, first: 1, last: 3, ab: 0, next: null });
+  assert.deepStrictEqual(C.chainIdx(1, C.decodeChain(mem)), [17, 18, 19]);   // group II
+  put32(0xBF8, 1); put32(0xBFC, 5); put32(0xC00, 5); put32(0xC04, 5); mem[0xC08] = 1;   // next: B6
+  assert.deepStrictEqual(C.decodeChain(mem).next, { cur: 5, first: 5, last: 5, ab: 1 });
+  put32(0xBE8, 3); put32(0xBEC, 3); put32(0xBF0, 3);                   // single pattern: first = last
+  assert.deepStrictEqual(C.chainIdx(0, C.decodeChain(mem)), [3]);
+  put32(0xBEC, 5);                                                     // first > last: not trusted
+  assert.strictEqual(C.decodeChain(mem), null);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

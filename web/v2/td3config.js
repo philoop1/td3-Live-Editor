@@ -167,7 +167,7 @@
     const u8 = a => mem[a], u16 = a => mem[a] | (mem[a + 1] << 8), u32 = a => (mem[a] | (mem[a + 1] << 8) | (mem[a + 2] << 16) | (mem[a + 3] << 24)) >>> 0;
     const loaded = u16(0x0404);
     return {
-      track: u8(0x03F4), group: u32(0x03F8), ab: u8(0x0BF4) ? 'B' : 'A', slot: u32(0x0BE8), nextSlot: u32(0x0BEC),
+      track: u8(0x03F4), group: u32(0x03F8), ab: u8(0x0BF4) ? 'B' : 'A', slot: u32(0x0BE8), chainFirst: u32(0x0BEC), chainLast: u32(0x0BF0),
       loadedPattern: loaded === 0xFFFF ? 'reload' : (loaded >> 6), step: u32(0x0420), running: u32(0x0428) !== 0,
       pitchIndex: u32(0x042C), transpose: u32(0x0444) | 0, selTranspose: u32(0x03CC),
     };
@@ -190,7 +190,7 @@
 
   // RAM inspector: the areas n0n may use for the pattern choice (offsets from 0x20000000, end incl.)
   const INSPECT_RANGES = [
-    { from: 0x03C8, to: 0x03FF }, { from: 0x0400, to: 0x044F }, { from: 0x0BE4, to: 0x0BFF }, { from: 0x1A44, to: 0x1AA3 },
+    { from: 0x03C8, to: 0x03FF }, { from: 0x0400, to: 0x044F }, { from: 0x0BE4, to: 0x0C0B }, { from: 0x1A44, to: 0x1AA3 },
   ];
   // the firmware answers at most 32 bytes per 40 / 42: longer reads are split into 32-byte pieces
   function splitReads(reqs) {
@@ -242,21 +242,22 @@
   }
   const loadedToSlot = i => ({ g: i >> 4, p: i & 15 });   // 77 / 78 numbering (p = AB*8 + slot)
 
-  // Linked patterns: the TD-3 changes the loaded pattern (0x0404) at every loop end and comes
-  // back to the first one. hist = loaded pattern indices in the order they changed. When the
-  // newest one closes a cycle of 2..4 different ones, returns them in play order starting with
-  // the lowest slot (the TD-3 plays a chain upwards), else null.
-  function ramCycle(hist, max = 4) {
-    const h = hist, last = h[h.length - 1];
-    for (let n = 2; n <= max && n < h.length; n++) {
-      if (h[h.length - 1 - n] !== last) continue;
-      const cyc = h.slice(h.length - 1 - n, h.length - 1);
-      if (new Set(cyc).size !== n) return null;
-      const lo = cyc.indexOf(Math.min(...cyc));
-      return cyc.slice(lo).concat(cyc.slice(0, lo));
-    }
-    return null;
+  // Linked patterns (stock structure, NOTES.md): active block 0x0BE4 – 0x0BE8 current slot, 0x0BEC
+  // first, 0x0BF0 last (u32, 0..7), 0x0BF4 A/B (u8, one bank for the whole chain); chosen next
+  // (taken at the pattern end) 0x0BF8 flag ≠ 0, 0x0BFC current, 0x0C00 first, 0x0C04 last, 0x0C08 A/B.
+  // A single pattern is first = last. mem: {addr: byte} over 0x0BE4..0x0C0B.
+  const CHAIN_READ = { addr: 0x0BE4, n: 0x28 };
+  function decodeChain(mem) {
+    const u32 = a => (mem[a] | (mem[a + 1] << 8) | (mem[a + 2] << 16) | (mem[a + 3] << 24)) >>> 0;
+    if ([0xBE8, 0xBEC, 0xBF0, 0xBF4].some(a => mem[a] == null)) return null;
+    const blk = (cur, first, last, ab) => (cur <= 7 && first <= last && last <= 7 && cur >= first && cur <= last) ? { cur, first, last, ab: ab ? 1 : 0 } : null;
+    const act = blk(u32(0xBE8), u32(0xBEC), u32(0xBF0), mem[0xBF4]);
+    if (!act) return null;
+    act.next = mem[0xBF8] != null && u32(0xBF8) !== 0 && mem[0xC08] != null ? blk(u32(0xBFC), u32(0xC00), u32(0xC04), mem[0xC08]) : null;
+    return act;
   }
+  // the pattern indices (group*16 + AB*8 + slot) of a chain block in group g
+  const chainIdx = (g, c) => { const out = []; for (let k = c.first; k <= c.last; k++) out.push(g * 16 + c.ab * 8 + k); return out; };
 
   // ---------- song by RAM position (plus, stage 2) ----------
   // One read of 0x0420..0x042B: step being played (u32 0x420), running (u32 0x428 ≠ 0).
@@ -345,7 +346,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, ramCycle, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -537,7 +538,7 @@
     if (!mem) { $('tcPOut').textContent = 'no reply'; return; }
     const v = decodeLive(mem);
     $('tcPOut').textContent = 'running pattern (tentative, NOTES.md §4)\n' +
-      `track ${v.track + 1} · group ${v.group + 1} · ${v.ab}${v.slot + 1} (next slot ${v.nextSlot + 1}) · loaded pattern ${v.loadedPattern}\n` +
+      `track ${v.track + 1} · group ${v.group + 1} · ${v.ab}${v.slot + 1} (chain ${v.chainFirst + 1}–${v.chainLast + 1}) · loaded pattern ${v.loadedPattern}\n` +
       `step ${v.step + 1} · ${v.running ? 'running' : 'stopped'} · pitch index ${v.pitchIndex} · transpose ${v.transpose} (selected ${v.selTranspose})`;
   }
   async function patchTrack() {
@@ -931,19 +932,22 @@
     const d = r && decodeNibbles(r.data);
     return d && d.addr === SONG_POS_READ.addr ? decodeSongPos(d.bytes) : null;
   }
-  // the slot chosen next while running (0x0BEC, u32 0..7), silent
-  async function readNextSlot() {
+  // the chain block (active + chosen next), silent: two reads (32 + 8 bytes)
+  async function readChain() {
     if (!st.feats.ramRead) return null;
-    const r = await xfer(B.ramRead(0x0BEC, 4), 'RAM next slot', [0x41], 300, true, true);
-    const d = r && decodeNibbles(r.data);
-    if (!d || d.addr !== 0x0BEC || d.bytes.length !== 4) return null;
-    const v = (d.bytes[0] | (d.bytes[1] << 8) | (d.bytes[2] << 16) | (d.bytes[3] << 24)) >>> 0;
-    return v <= 7 ? v : null;
+    const mem = {};
+    for (const q of splitReads([CHAIN_READ])) {
+      const r = await xfer(B.ramRead(q.addr, q.n), 'RAM chain', [0x41], 300, true, true);
+      const d = r && decodeNibbles(r.data);
+      if (!d || d.addr !== q.addr) return null;
+      d.bytes.forEach((v, k) => { mem[q.addr + k] = v; });
+    }
+    return decodeChain(mem);
   }
   async function runningSlot() {
     if (!st.feats.ramRead) return null;
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readNextSlot, readSongPos, log });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readSongPos, log });
 })(typeof window !== 'undefined' ? window : this);
