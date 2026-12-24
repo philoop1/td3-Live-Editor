@@ -1354,7 +1354,7 @@ function syncInstant() {
 }
 $('instantSw').onchange = () => { save('td3.instantWrite', $('instantSw').checked); syncInstant(); };
 syncInstant();
-TD3CFG.init({ out: () => S.output, setPlus: p => { S.plus = Object.assign({}, p); syncInstant(); } });
+TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); syncInstant(); } });
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);

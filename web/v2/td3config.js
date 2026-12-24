@@ -571,6 +571,14 @@
     const v = st.ver;
     $('tcVer').textContent = v ? `${v.text} – ${v.kind}` : 'unknown (no reply)';
     $('tcVer').className = 'pill' + (v ? ' good' : ' bad');
+    // no reply at all: the connection, not the firmware – say what to check
+    const out = io && io.out(), inp = io && io.in && io.in();
+    $('tcConnHint').hidden = !!v;
+    $('tcConnHint').textContent = v ? '' : !out
+      ? 'Nothing was sent: no MIDI output. This browser has no MIDI access (see the pill at the top) or no Out is chosen under ⚙ App. Open the page in Chrome or Edge, allow MIDI + SysEx, pick the TD-3 as In and Out.'
+      : `No reply from the TD-3 (Out: ${out ? out.name : 'none'} · In: ${inp ? inp.name : 'none'}). ` +
+      'Check In and Out under ⚙ App (both the TD-3), and close everything else that uses the TD-3 (SynthTribe, the rv0 flasher page, Ableton/the plugin, another tab with this app) – on Windows only one program can have it. Then press ↻ Read from TD-3. ' +
+      'If the TD-3 is still in update mode after flashing, it does not answer either.';
   }
   function renderGlobals() {
     const g = st.globals;
@@ -639,6 +647,7 @@
         <span>Firmware</span> <span id="tcVer" class="pill">–</span></div>
       <span class="muted">Every message sent and received is in the log at the bottom.</span>
     </div>
+    <p id="tcConnHint" class="warn" hidden></p>
 
     <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
       <div class="tcGrid">${SETTINGS.map(s => s.key === 'mtrig'
