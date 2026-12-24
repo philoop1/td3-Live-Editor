@@ -818,7 +818,11 @@ $('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
 // ---------- capture ----------
 const cap = new TD3.Capture({
   onPattern: (p, info) => { S.liveRaw = p; S.liveInfo = info; autoAlign(); applyRot(); updateInfo(); if (S.pendingTake && info.confirmed) doTake(); else autoLoadCheck(); },
-  onStep: (i) => { S.liveRawPos = i; S.stepCount = (S.stepCount || 0) + 1; applyRotPos(); draw(); },
+  onStep: (i) => {
+    S.liveRawPos = i; S.stepCount = (S.stepCount || 0) + 1; S.stepT = performance.now();
+    if (S.ramPos && S.ramPos.holdBack) { S.ramPos.phase -= 1; S.ramPos.holdBack = false; }   // stays on its step once
+    applyRotPos(); draw();
+  },
   onState: st => { $('runState').textContent = st.startsWith('running') ? 'TD-3 running' : 'TD-3 stopped'; $('runState').className = 'pill' + (st.startsWith('running') ? ' good' : ''); if (st === 'stopped') { S.liveRawPos = -1; S.livePos = -1; draw(); } },
 });
 // The TD-3 may run without being started by MIDI: the capture then starts anywhere in the
@@ -834,20 +838,48 @@ function applyRotPos() {
   S.livePos = S.liveRawPos < 0 ? -1 : ((S.liveRawPos - S.liveRot) % L + L) % L;
   const r = ramPos(); if (r != null) S.livePos = r;
 }
-// v2 plus: the locator from the TD-3's own step (0x0420) and the slot that plays – in a chain the
-// offset of that slot. Between two reads it moves on with every step seen in the capture.
+// v2 plus: the locator. It moves with the clock (one step per step seen in the capture), so it runs
+// evenly; the TD-3's own step (0x0420) and the playing slot's offset in a chain only set where it
+// stands (the phase). A read is a little late, so a difference of one step is taken only when three
+// reads in a row agree – the locator never jumps back for a late reply. Without clock: the read itself.
 function ramPos() {
   const R = S.ramPos;
   if (!R || !liveAvail() || !followOn() || performance.now() - R.at > 1500) return null;
   if (!R.running) return -1;
+  const total = S.chain && S.chain.ram ? S.chain.slots.reduce((a, x) => a + x.len, 0) : S.edit.length;
+  if (!(total > 0) || R.abs == null) return null;
+  const clock = S.stepT && performance.now() - S.stepT < 500;
+  if (!clock || R.phase == null) return R.abs % total;
+  return (((S.stepCount || 0) + R.phase) % total + total) % total;
+}
+// called at every read: where the TD-3 is (abs, 0..total-1) → phase against the clock step count
+function ramPosRead(idx, step, running) {
   let off = 0, total = S.edit.length;
   if (S.chain && S.chain.ram) {
-    const sl = S.chain.slots.find(x => x.g * 16 + x.p === R.idx);
-    if (!sl) return null;
+    const sl = S.chain.slots.find(x => x.g * 16 + x.p === idx);
+    if (!sl) { S.ramPos = null; return; }
     off = sl.off; total = S.chain.slots.reduce((a, x) => a + x.len, 0);
-  } else if (!S.target || S.target.g * 16 + S.target.p !== R.idx) return null;
-  const p = off + R.step + Math.max(0, Math.min(3, (S.stepCount || 0) - R.count));   // corrected at every read
-  return total > 0 ? ((p % total) + total) % total : null;
+  } else if (!S.target || S.target.g * 16 + S.target.p !== idx) { S.ramPos = null; return; }
+  const prev = S.ramPos && S.ramPos.total === total ? S.ramPos : null;
+  const abs = (off + step) % total, ph = ((abs - (S.stepCount || 0)) % total + total) % total;
+  const R = { abs, total, running, at: performance.now(), phase: prev ? prev.phase : null, disagree: prev ? prev.disagree : 0, jump: prev ? prev.jump : null, holdBack: prev ? prev.holdBack : false };
+  if (R.phase == null) R.phase = ph;
+  else {
+    let d = (ph - R.phase + total) % total; if (d > total / 2) d -= total;   // -total/2 .. total/2
+    // really elsewhere (restart) – only when the next read says the same: at a pattern boundary the
+    // slot and the step may come from either side of it (two requests)
+    if (Math.abs(d) >= 2) { if (R.jump === ph) { R.phase = ph; R.jump = null; } else R.jump = ph; R.disagree = 0; }
+    else if (d !== 0) {
+      R.jump = null;
+      if (++R.disagree >= 3) {
+        if (d > 0) R.phase = ph;          // one ahead: the locator moves on one step at once
+        else R.holdBack = true;           // one behind: it waits one step (at the next clock step) instead of going back
+        R.disagree = 0;
+      }
+    }
+    else { R.jump = null; R.disagree = 0; }
+  }
+  S.ramPos = R;
 }
 function autoAlign() {
   if (!S.ref || !S.liveInfo || !S.liveInfo.confirmed || S.ref.length !== S.liveRaw.length) return;
@@ -939,7 +971,7 @@ async function ramFollow() {
         S.ramChain = Object.assign({}, pl.chain, { next: keepNext });
       }
       if (i !== S.lastLoaded) { S.lastLoaded = i; S.switchT = now; }
-      if (pl.pos) { S.ramPos = { idx: i, step: pl.pos.step, running: pl.pos.running, count: S.stepCount || 0, at: now }; applyRotPos(); draw(); }
+      if (pl.pos) { ramPosRead(i, pl.pos.step, pl.pos.running); applyRotPos(); draw(); }
       // what the editor should show: the whole chain the playing pattern belongs to, else that pattern
       const c = pl.chain, g = i >> 4;
       let want = c && c.first !== c.last ? TD3CFG.chainIdx(g, c) : [i];
