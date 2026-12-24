@@ -1,0 +1,118 @@
+"""Build TD-3-n0nx0xed 30.3.0 "plus" (personal use only, never distribute the output).
+
+python firmware/patch/build.py I:/Downloads/td-3-n0nx0xed_30.3.0.syx firmware/out/td-3-n0nx0xed_30.3.0-plus.syx
+
+Needs keystone-engine and capstone. Writes nothing but the output file (and a .bin next to it).
+"""
+import hashlib, os, re, sys
+from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import td3fw  # noqa: E402
+
+BASE = 0x08002800
+N0N_SHA = "5889e7694146"           # prefix of rv0's fingerprint for 30.3.0
+MAX_IMG = 0xD800
+
+# original bytes that must be found before patching (address: hex)
+EXPECT = {
+    0x0800A1EC: "dff86483",          # ldr.w r8, [pc, #0x364]        -> bl hook
+    0x0800DE94: "f5f768fb",          # bl 0x08003568 (Start+Clear)   -> bl rnd_cur
+    0x0800A23A: "fcf72dfe",          # bl 0x08006E98 (SysEx 58)      -> bl rnd_cur
+}
+REGION_SHA = {                       # sha256 prefix of the original bytes of in-image regions
+    (0x080035FC, 88): "9e5d154c33809602",    # dead stock block (gate/accent test pulse)
+    (0x08003B88, 248): "f84530dd2e6fb13c",   # rv0 rand_fill + its literal pool
+}
+
+
+def bl(src, dst):
+    off = dst - (src + 4)
+    assert -(1 << 24) <= off < (1 << 24) and off % 2 == 0
+    s = 1 if off < 0 else 0
+    imm = off & 0x1FFFFFF
+    i1, i2 = (imm >> 23) & 1, (imm >> 22) & 1
+    j1, j2 = (1 - i1) ^ s, (1 - i2) ^ s
+    hi = 0xF000 | (s << 10) | ((imm >> 12) & 0x3FF)
+    lo = 0xD000 | (j1 << 13) | (j2 << 11) | ((imm >> 1) & 0x7FF)
+    return bytes([hi & 0xFF, hi >> 8, lo & 0xFF, lo >> 8])
+
+
+def regions(path):
+    src = open(path, encoding="utf-8").read()
+    out = []
+    for r in re.split(r"^@@ region ", src, flags=re.M)[1:]:
+        head, body = r.split("\n", 1)
+        name, addr, size = head.split()[:3]
+        lines = [l.split("@")[0].rstrip() for l in body.splitlines()]
+        code = "\n".join(l for l in lines if l.strip())
+        enc, _ = Ks(KS_ARCH_ARM, KS_MODE_THUMB).asm(code, int(addr, 16))
+        out.append((name, int(addr, 16), int(size), bytes(enc)))
+    return out
+
+
+def main(src_syx, out_syx):
+    tpl = open(src_syx, "rb").read()
+    img, info = td3fw.decode(tpl)
+    sha = hashlib.sha256(img).hexdigest()
+    assert sha.startswith(N0N_SHA), "not rv0's TD-3-n0nx0xed 30.3.0: " + sha
+    img = bytearray(img)
+    print("input ok:", len(img), "bytes, sha256", sha[:12])
+
+    for a, h in EXPECT.items():
+        if h:
+            got = img[a - BASE:a - BASE + 4].hex()
+            assert got == h, "unexpected bytes at %08X: %s" % (a, got)
+
+    for (a, n), h in REGION_SHA.items():
+        got = hashlib.sha256(bytes(img[a - BASE:a - BASE + n])).hexdigest()
+        assert got.startswith(h), "unexpected region at %08X" % a
+
+    regs = regions(os.path.join(HERE, "n0nplus.s"))
+    addr = {}
+    for name, a, size, code in regs:
+        assert len(code) <= size, "%s too big: %d > %d" % (name, len(code), size)
+        addr[name] = (a, code)
+        print("region %-3s %08X %3d / %3d bytes" % (name, a, len(code), size))
+
+    # in-image regions: fill whole region with code, pad with 0xBF00-style nops (00 BF)
+    for name in ("D1", "RF"):
+        a, code = addr[name]
+        size = [s for n, x, s, c in regs if n == name][0]
+        pad = bytes(code) + b"\x00\xbf" * ((size - len(code)) // 2)
+        img[a - BASE:a - BASE + size] = pad
+    # END region: append
+    a, code = addr["END"]
+    assert a - BASE == len(img), "END region must start at image end"
+    img += code
+    assert len(img) <= MAX_IMG
+
+    # rnd_cur = the "push {r3, lr}" inside RF
+    rf_a, rf_code = addr["RF"]
+    k = rf_code.rfind(b"\x08\xb5")
+    assert k > 0
+    rnd_cur = rf_a + k
+    hook = addr["END"][0]
+    for src, dst in ((0x0800A1EC, hook), (0x0800DE94, rnd_cur), (0x0800A23A, rnd_cur)):
+        img[src - BASE:src - BASE + 4] = bl(src, dst)
+    print("hook %08X, rnd_cur %08X" % (hook, rnd_cur))
+
+    syx = td3fw.encode(tpl, bytes(img))
+    back, info2 = td3fw.decode(syx)
+    assert back == bytes(img), "round trip failed"
+    os.makedirs(os.path.dirname(os.path.abspath(out_syx)), exist_ok=True)
+    open(out_syx, "wb").write(syx)
+    open(os.path.splitext(out_syx)[0] + ".bin", "wb").write(img)
+    print("wrote", out_syx, len(syx), "bytes; image", len(img), "bytes, checksum",
+          hex(info2["sum"]), "sha256", hashlib.sha256(img).hexdigest()[:12])
+
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A):
+        for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
+            print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

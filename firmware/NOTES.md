@@ -530,3 +530,34 @@ Kalibrierwerte und Notentabelle:
   4 Byte des Aufrufs). `58` antwortet nicht (danach b 0x0800A9B0, kein Ack). Init bei leerem
   EEPROM (0x0800AD12) ruft weiter 0x08006E98 → alle 64, wie nötig.
   Editor: `58` NUR senden, wenn die gepatchte Firmware erkannt ist; auf Stock/n0n bleibt es gesperrt.
+
+## 7. Build „plus“ (24.12.2026, gebaut, am Gerät noch nicht getestet)
+
+Quelle `patch/n0nplus.s`, Bauen mit `patch/build.py` (keystone + capstone):
+`python firmware/patch/build.py I:/Downloads/td-3-n0nx0xed_30.3.0.syx firmware/out/td-3-n0nx0xed_30.3.0-plus.syx`
+Ausgabe (nicht im Repo): `firmware/out/td-3-n0nx0xed_30.3.0-plus.syx`, Image 55 284 Bytes,
+Summe 0x5606EC, sha256 `496249e1a574…`, Re-Encode byte-genau. Version bleibt 30.3.0.
+
+| Was | Wo | Größe |
+|---|---|---|
+| SysEx-Hook + 40/42 Lesen + 44 Track schreiben | 0x0800FF58 (Image-Ende, angehängt) | 156 / 168 B |
+| Ende der Lesebefehle (Nibbles, USB-Senden) | 0x080035FC (toter Stock-Block) | 60 / 88 B |
+| rand_fill neu (Länge + Triolen bleiben) + rnd_cur | 0x08003B88 (rv0s rand_fill, gleicher Einstieg) | 220 / 248 B |
+| Hook `bl 0x0800FF58` | 0x0800A1EC (statt `ldr.w r8,[pc,#0x364]`) | 4 B |
+| Start+Clear → `bl rnd_cur` | 0x0800DE94 (statt `bl 0x08003568`) | 4 B |
+| SysEx `58` → `bl rnd_cur` | 0x0800A23A (statt `bl 0x08006E98`) | 4 B |
+
+Befehle: `40 lo hi n` → `41 lo hi n' …` (RAM), `42 lo hi n` → `43 …` (EEPROM 0..0x3FFF), n ≤ 32;
+`44 i1 i0 v1 v0` → track_set(aktueller Track, i, v), i ≤ 0xFA, bei i = 0xFA v ≤ 0xF9, keine Antwort;
+`58` würfelt das aktive Pattern (keine Antwort). Init bei leerem EEPROM würfelt weiter alle 64
+(jetzt immer 16 Schritte). Build prüft vorher sha256 der Eingabe, die 4-Byte-Stellen und die
+Hashes der überschriebenen Bereiche; Diff zum Original nur in den genannten Bereichen.
+
+**Nicht enthalten (Stufe 2, nach Live-Prüfung mit 40):** RAM schreiben, Program Change. Grund:
+Welche RAM-Variablen n0n für die Pattern-Auswahl wirklich nutzt (Stock-Variablen oder rv0s Kopien
+in 0x20001A44+7/+0x0A/+0x18), ist ungeprüft; das zeigt der Lesebefehl am Gerät.
+
+Flashen (macht der Nutzer): Pattern-Backup (.syx) vorhanden; rv0s Seite →
+„Use a firmware file from your computer instead“ → die -plus.syx → „Unknown TD-3 firmware …
+checksum OK“ → Flash (Ablauf wie in Abschnitt Flash-Versuch: ggf. Chrome neu, Check TD-3, „No“),
+danach Patterns per Restore. Zurück: dieselbe Seite mit rv0s 30.3.0 (eingebaut) oder 1.3.7.
