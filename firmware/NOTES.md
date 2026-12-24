@@ -490,3 +490,22 @@ Kalibrierwerte und Notentabelle:
   `03 30` mit „did not come back in update mode“ ab → Chrome im Task-Manager ganz beenden,
   TD-3 aus/ein (bleibt im Update-Modus), Chrome neu, Ports wählen, Check TD-3, „No“, Flash,
   danach Patterns aus dem Flasher-Backup (.syx, 64 × 123 Byte) mit Restore zurück.
+
+### Zufalls-Patterns (rv0) und Patch-Idee „nur aktives Pattern, Länge behalten“
+
+- n0nx0x2-Pattern = 16 Byte ab EEPROM 0x6000 + Index·16, ein Byte pro Schritt
+  (Decoder 0x080059D8): Low-Nibble 0–12 = Note, 0x0E = **Ende-Marke** (Länge = Index der ersten
+  0x0E, sonst 16), 0x0D nur an Schritt 16 = Triolen-Flag, 0x0F/sonstige = Pause/kein Ton;
+  Bit 7 → Accent, Bit 6 → Slide, Bits 4–5 vermutlich Oktave.
+- Zufallsfunktion 0x08003B88 (start, anzahl): 16-Bit-Xorshift 0x08003060, einmal geseedet aus
+  SysTick + RAM; pro Pattern 16 Zufallsbytes, Nibble > 12 → Flags weg, 0x0D → 0x0F außer
+  Schritt 16; schreibt direkt ins EEPROM. Weil 0x0E zufällig vorkommt (1/16 je Schritt), entsteht
+  eine **zufällige Länge**, und Schritt 16 kann zufällig Triolen einschalten.
+- Aufrufer „alle 64“: 0x08003568 (`0, 0x40`), aufgerufen aus 0x0800DD10 (rv0-Init-Pfad) und
+  0x0800DE94 (Bedingung: [0x20001A44+0x25C] ≤ 99 und zwei Zähler [r6+0xB28], [r6+0xB30] > 1,
+  vermutlich Tastenhaltezeiten → die Start/Stop/Clear-Kombination; noch nicht sicher).
+- Weiterer Aufrufer 0x0800FCFE: ab dem aktuellen Pattern [state+8] Stück (anderer Modus?).
+- Patch-Idee (~50–60 B): bei 0x0800DE94 `bl 0x08003568` → `bl rand_current`. rand_current:
+  idx = 0x0800E524() (aktuelles Pattern·16), alte 16 B lesen, L = Länge, T = Triolen-Flag;
+  0x08003B88(idx, 1); zurücklesen; Schritte < L mit Nibble 0x0E → 0x0F, Schritt L = 0x0E,
+  Schritt 16 = alter Triolen-Zustand; zurückschreiben; Pattern neu laden (0x20000404 = 0xFFFF).
