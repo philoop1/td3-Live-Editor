@@ -638,3 +638,7 @@ Aktiv (Basis 0x20000BE4): 0xBE8 aktueller Slot, 0xBEC erster, 0xBF0 letzter (je 
 aktueller < letzter → +1; sonst vorgemerkt? → Block übernehmen, Flag löschen; sonst aktueller = erster.
 n0n: Kettenlänge = letzter + 1 − erster (0x0800E012). Am Gerät mit echter Kette noch zu prüfen.
 Korrektur zu §4: 0x20000BEC ist der Kettenanfang, nicht „nächster Slot“.
+- Kettenlänge max. 4 in n0n: 0x080096C0 klemmt rv0-Zustand +8 (Anzahl) auf 1..4. Grund: rv0 lädt die
+  16-B-Zusatzdaten aller Kettenpatterns beim Wählen in den Puffer 0x20001B88 (= Zustand+0x144, 4×16 B,
+  0x08002DA4); Zugriff ((aktueller−erster) & 3)·16 (0x08004500). Auf 8: 64 B freies RAM nötig (keins
+  bekannt), Puffer verlegen, 17 Literal- + ≥5 „+0x144“-Zugriffe und alle `& 3` ändern → nicht empfohlen.
