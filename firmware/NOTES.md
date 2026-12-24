@@ -227,13 +227,31 @@ F0 00 20 32 00 01 0A 42 lo hi n F7  →  F0 00 20 32 00 01 0A 43 lo hi n' <2·n'
 
 ### Platz gewinnen
 
-- Stock-Code, den rv0 nicht mehr aufruft (in Stock referenziert, in n0n ohne Verweis; noch einzeln
-  zu prüfen, inkl. Sprungtabellen und Funktionszeiger):
-  - 0x080035FC–0x08003653 (~88 B inkl. Literal-Pool; Stock-Aufruf von 0x080044BE)
-  - 0x08009108–0x0800914B (~68 B; Stock-Sprung von 0x08009092). Ab 0x0800914C liegt schon rv0-Code.
+- **Toter Stock-Code 0x080035FC–0x08003653 (88 B: 70 B Code, 2 B Füllung, 16 B Literal-Pool), geprüft.**
+  In n0n gibt es keinen Aufruf, keinen Literal-Verweis und keine PC-relative Ladung von außen in diesen
+  Bereich. Die nachfolgende Funktion 0x08003654 lebt (b.w von 0x08003684) und bleibt unangetastet.
+  - Was er tat (Stock): Die Hauptschleife (Stock 0x080044BE, von rv0 neu geschrieben) rief ihn einmal
+    pro Durchlauf auf.
+  - War das Flag 0x2000056C gesetzt (0x08003654 setzt es aus Eingang PB15) und das LED-Abbild
+    0x20000398 = 0x00FFFFFF (alle Panel-LEDs aus), zählte er 0x20000550 hoch. Bei 49 setzte er PB5 und
+    löschte PB3, bei 99 umgekehrt, dann zurück auf 0.
+  - PB5 = Gate, PB3 = Accent (aktiv low): siehe Notenausgabe 0x08008004, Pause löscht PB5, Accent
+    löscht PB3.
+  - Ohne das Flag setzte er nur PB5.
+  - Also ein periodisches Gate/Accent-Pulsen im Leerlauf, vermutlich ein Werks-Test oder eine
+    Kalibrierhilfe. Was PB15 ist, ist unklar.
+  - rv0 hat den Aufruf beim Umbau der Hauptschleife entfernt; n0n macht das schon heute nicht mehr.
+- **Korrektur:** 0x08009108 ist **nicht** tot. Es ist die Mitte einer rv0-Funktion ab 0x08009100
+  (ohne push am Anfang), aufgerufen von 0x08004082 und 0x0800FC6A.
+  - Sie berechnet den Pattern-Index g·16 + AB·8 + Slot und schreibt `r3` Blöcke zu 16 B aus
+    0x20001B88 ins **EEPROM ab 0x6000 + Index·16**. Das läuft über den Stock-Schreibpfad 0x08003B0A.
+  - Danach setzt sie 0x20000404 = 0xFFFF (Pattern neu laden) und lädt sofort neu, wenn der
+    Sequencer steht.
+  - Folge: Das EEPROM hat 32 KB, und rv0 benutzt 0x6000–0x63FF (16 B Zusatzdaten pro Pattern).
 - Lesebefehle zusammenlegen (`40 bank lo hi n` statt 40/42) und die RAM-Begrenzung weglassen:
   etwa 20–30 B weniger.
-- Zusammen ≈ 150–200 B, genug für den Notausgang oder einen kleinen Track-Schreibbefehl.
+- **Zusammen also ≈ 110 B statt 150–200 B.** Das reicht für den Overlay-Lader (~30–40 B) und einen
+  RAM-Schreibbefehl (~40–60 B). Ein Track-Schreibbefehl gehört dann ins Overlay.
 
 ### Option Phase 2: Code aus dem EEPROM nachladen (Overlay)
 
@@ -251,8 +269,9 @@ usw.) liegen im externen EEPROM und werden bei Bedarf ins RAM geladen und dort a
 - **Code positionsunabhängig schreiben** (PC-relativ, Aufrufe der Firmware über absolute Adressen
   per `blx rX`), weil die Stackadresse nicht fest ist.
 - **EEPROM-Bereich:** einen freien Bereich festlegen und vorher prüfen. Belegt sind 0x0000–0x17FF
-  (Patterns, Tracks) und 0x3000–0x31FF (Config); bei 0x3FC0 liegt der Selbsttest. Ob die Firmware 16
-  oder 32 KB annimmt, ist offen.
+  (Patterns, Tracks), 0x3000–0x31FF (Config) und 0x6000–0x63FF (rv0-Zusatzdaten pro Pattern); bei
+  0x3FC0 liegt der Selbsttest. Das EEPROM hat 32 KB (rv0 schreibt oberhalb von 0x4000). Weitere
+  rv0-Bereiche vor der Wahl noch suchen (alle ee_read/ee_write-Adressen in n0n).
   Hineinschreiben braucht einmal einen EEPROM-Schreibbefehl im Flash; der wird für Tracks ohnehin
   gebraucht. Er sollte auf erlaubte Bereiche begrenzt sein (Tracks und Overlay, nie Config).
 - **Overlay mit Prüfsumme/Magic** ablegen. Der Lader springt nur, wenn sie stimmt; sonst verwirft er
