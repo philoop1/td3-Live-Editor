@@ -823,8 +823,10 @@
   #tcCalBox[open] > summary { margin-bottom: 8px; }
   #td3cfgView .tcGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
   #td3cfgView .tcGrid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #td3cfgView .tcGlob { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  @media (max-width: 900px) { #td3cfgView .tcGlob { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* compact like a plugin panel: control right next to its name, columns only as wide as needed */
+  #td3cfgView .tcGlob { grid-template-columns: repeat(4, max-content); gap: 10px 40px; }
+  @media (max-width: 900px) { #td3cfgView .tcGlob { grid-template-columns: repeat(2, max-content); } }
+  #td3cfgView .tcGlob label { justify-content: flex-start; gap: 10px; }
   #td3cfgView .tcName { line-height: 1.2; }
   #td3cfgView .tcGlob label.tcBtnL { justify-content: flex-start; }      /* buttons right after the name */
   #td3cfgView .tcGlob .tcName { min-width: 6.5em; }
