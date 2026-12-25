@@ -25,6 +25,7 @@
   button:disabled { color: var(--text); opacity: 1; border-style: dashed; cursor: default; }   /* readable; dashed = not available now */
   button.on { background: #1d4450; border-color: var(--note); }
   .tabs button { padding: 6px 14px; }
+  #info { color: #e6ecf5; font-size: 14px; }   /* which slot the editor shows: bright, a bit bigger */
   .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); font-size: 12px; }
   .pill.good { color: var(--good); } .pill.bad { color: var(--bad); }
   #view { width: 100%; height: auto; display: block; background: #151a23; border-radius: 6px; }
@@ -193,7 +194,7 @@
         <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
-        <span id="undoSlot" class="muted" title="Undo applies to this slot only"></span>
+        <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
         <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
@@ -204,7 +205,7 @@
         <label title="Before the first write to a slot (per session), its old content is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup</label>
       </div>
       <div class="row">
-        <span id="info" class="muted"></span>
+        <span id="info"></span>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
@@ -2512,7 +2513,22 @@ function helpSet(on) {
 }
 $('helpBtn').onclick = () => helpSet(!helpOn);
 document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
-document.addEventListener('mouseover', e => { if (helpOn && !helpTouch) helpShow(helpFind(e.target)); });
+document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
+// over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
+const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), onto the next note: slide or one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
+const HELP_MARKED = ['Marked note', 'Click again: delete it. Drag up / down: all marked notes move together. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
+$('view').addEventListener('mousemove', e => {
+  if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
+  const h = hitStep(e), g = S.geo;
+  let i = h.i >= 0 && h.i < S.edit.length ? h.i : -1;
+  while (i > 0 && S.edit.steps[i].mode === 'tie') i--;            // a held step belongs to its note
+  const st = i >= 0 ? S.edit.steps[i] : null;
+  const onBar = st && st.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - st.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
+  const at = { getBoundingClientRect: () => ({ left: e.clientX + 12, right: e.clientX + 12, top: e.clientY - 4, bottom: e.clientY + 14 }) };
+  if (onBar) helpShow({ el: at, h: S.sel.has(i) ? HELP_MARKED : HELP_NOTE });
+  else helpShow({ el: $('view'), h: HELP['#view'] });
+});
+$('view').addEventListener('mouseleave', () => { if (helpOn && !helpTouch) helpShow(null); });
 document.addEventListener('click', e => {   // finger: a tap shows the help instead of acting
   if (!helpOn || !helpTouch || e.target.closest('#helpBtn')) return;
   const hit = helpFind(e.target);
