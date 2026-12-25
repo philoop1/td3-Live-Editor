@@ -16,7 +16,7 @@
 @   Clear+Start no longer also starts/stops: while the randomize flag (+0x24B = 1) skips key handling,
 @   the held-key mask (+0x268) is still updated, so Start gives no "pressed" edge afterwards.
 @ Chains up to 8 patterns for playback (rv0: 4). rv0 keeps its 4-pattern buffers and state (+7 first,
-@   +8 count <= 4); the real chain is remembered at 0x200015F2 (first, last; unused heap) by K1..K4 and the
+@   +8 count <= 4); the real chain is remembered at 0x200015F2 (first, end; unused heap) by K1..K4 and the
 @   stock chain advance plays up to it (EFF). Patterns outside rv0's 4-window get their 16-byte data
 @   from EEPROM into 0x200015E0 (CP) instead of the 0x20001B88 slot. Editing on the device still works
 @   on the first 4 patterns of the chain.
@@ -124,17 +124,25 @@ fin:
     b.w     0x0800A9B0
 
 @@ region CW 0x08003638 28
-@ wrapper for rv0's chain clamp 0x080096C0 (r0 group, r1 A/B, r2 first, r3 count <= 4).
-@ A count other than 4 ends a remembered long chain: 0x200015F2 (first) gets 0xF0, which matches
-@ no pattern. Callers 0x0800E0D6/E3AC/E430.
-cw:
-    cmp     r3, #4
-    beq     cwd
-    movw    ip, #0x15f0
-    movt    ip, #0x2000
-    strb.w  ip, [ip, #2]
-cwd:
-    b.w     0x080096C0
+@ (name kept; was the clamp wrapper) LED: chain display 0x08004200 lights keys first .. end-1 with
+@ r6 = first, r1 = count. Replaces "add r1, r6; uxtb r1, r1" at 0x0800420C. For rv0's 4-chain whose
+@ first pattern is the remembered one (0x200015F2), end = remembered end (0x200015F3).
+led:
+    add     r1, r6
+    uxtb    r1, r1
+    subs    r0, r1, r6
+    cmp     r0, #4
+    bne     ledd
+    ldr     r3, lit15f2
+    ldrh    r3, [r3]
+    uxtb    r0, r3
+    cmp     r0, r6
+    bne     ledd
+    lsrs    r1, r3, #8
+ledd:
+    bx      lr
+lit15f2:
+    .word   0x200015F2
 
 @@ region VEC 0x080028D4 120
 @ unused (zero) slots of the vector table; the used entries in between are kept as they are.
@@ -167,7 +175,7 @@ k4:
     .word   0x08002AAB
 @ eff: at the stock chain advance 0x0800814C (r1 = 0x20000BE4): r2 = last slot, r0 = current.
 @ If this is rv0's clamped 4-chain (last = first + 3) of the remembered chain (0x200015F2 first,
-@ 0x200015F3 last, written by the key helper K1..K4), play up to its last pattern.
+@ 0x200015F3 end = last + 1, written by the key helper K1..K4), play up to its last pattern.
 eff:
     ldr     r2, [r1, #0xc]
     ldr     r0, [r1, #8]
@@ -181,7 +189,7 @@ eff:
     lsrs    r3, r0, #8
     lsls    r0, r0, #24
     bne     effd
-    nop
+    subs    r3, #1
     cmp     r3, #8
     bge     effd
     cmp     r3, r2
@@ -194,13 +202,13 @@ lit_tmp:
     .word   0x200015E0
 lit_b88:
     .word   0x20001B88
-@ k3: r3 = first, r8 = key distance (1..7), r1 = 0x200015F0
+@ k3: r3 = first, r8 = key distance (1..7), r1 = 0x200015F0; stores end = first + distance + 1
 k3:
     add     r3, r8
+    adds    r3, #1
     strb    r3, [r1, #3]
     usat    r8, #2, r8
     b       k4
-    nop
 
 @@ region SA 0x080054D0 16
 @ rv0 pattern change, before bl 0x080095C4 (r7 = new slot, r4 = rv0 state)
@@ -427,3 +435,7 @@ k1c:
 
 @@ region KD 0x08005314 4
     bl      0x08002A42
+
+@@ region LD 0x0800420C 4
+@ chain LED display: count -> end, see led (region CW)
+    bl      0x08003638

@@ -21,9 +21,6 @@ EXPECT = {
     0x0800A1EC: "dff86483",          # ldr.w r8, [pc, #0x364]        -> bl hook
     0x0800DE94: "f5f768fb",          # bl 0x08003568 (Start+Clear)   -> bl rnd_cur
     0x0800A23A: "fcf72dfe",          # bl 0x08006E98 (SysEx 58)      -> bl rnd_cur
-    0x0800E0D6: "fbf7f3fa",          # bl 0x080096C0 (chain clamp)   -> bl cw
-    0x0800E3AC: "fbf788f9",          # bl 0x080096C0                 -> bl cw
-    0x0800E430: "fbf746f9",          # bl 0x080096C0                 -> bl cw
 }
 REGION_SHA = {                       # sha256 prefix of the original bytes of in-image areas
     (0x080035FC, 88): "9e5d154c33809602",    # dead stock block (gate/accent test pulse)       -> D1
@@ -44,6 +41,7 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x080051FA, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KB
     (0x08005304, 2): "e5b05d8f4b55456f",     # chain keys: cmp r3, #3 (earlier key)                 -> KC
     (0x08005314, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KD
+    (0x0800420C, 4): "644341c0858328aa",     # chain LEDs: add r1, r6; uxtb r1, r1                    -> LD
 }
 
 
@@ -124,9 +122,7 @@ def main(src_syx, out_syx):
     assert k > 0
     rnd_cur = rf_a + k
     hook = addr["END"][0]
-    cw = addr["CW"][0]
-    for src, dst in ((0x0800A1EC, hook), (0x0800DE94, rnd_cur), (0x0800A23A, rnd_cur),
-                     (0x0800E0D6, cw), (0x0800E3AC, cw), (0x0800E430, cw)):
+    for src, dst in ((0x0800A1EC, hook), (0x0800DE94, rnd_cur), (0x0800A23A, rnd_cur)):
         img[src - BASE:src - BASE + 4] = bl(src, dst)
     print("hook %08X, rnd_cur %08X" % (hook, rnd_cur))
 
@@ -147,7 +143,7 @@ def main(src_syx, out_syx):
             if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
                 t = int(i.op_str[1:], 16)
                 assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800E0D6, 0x0800E3AC, 0x0800E430):  # region disassembly: see NOTES / tdis
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 

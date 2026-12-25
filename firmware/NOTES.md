@@ -774,3 +774,16 @@ Umsetzung:
   Per Disassembly geprüft (CW, VEC, K1, K2, beide Tastenstellen), nicht am Gerät.
 - Rest unverändert: LEDs zeigen 4, Editieren wirkt auf die ersten 4. Randfall: 8er-Kette, dann eine
   4er-Kette mit gleichem ersten Pattern auf anderem Weg als die Tasten (z. B. SynthTribe) → spielt 8.
+
+## 12. Stufe 3c: LEDs zeigen die ganze Kette (25.12.2026)
+
+- Nutzer: Editieren in 8er-Ketten wird nicht gebraucht, nur Abspielen; die LEDs sollen alle zeigen.
+- LED-Routine 0x08004200 leuchtet r6 = erstes … r1 = erstes + Anzahl (−1). Bei 0x0800420C
+  (`add r1, r6; uxtb r1, r1`) → `bl led` (Region CW 0x08003638, 28 B): ist es rv0s 4er-Kette und passt
+  das erste Pattern zu 0x200015F2, dann r1 = gemerktes Ende 0x200015F3.
+- 0x200015F3 hält jetzt Ende = letztes + 1 (k3 `adds r3, #1`, EFF `subs r3, #1`).
+- Dafür CW-Wrapper entfernt: die drei Klemmen-Aufrufe 0x0800E0D6/E3AC/E430 sind wieder original.
+  Folge: der Randfall aus 3b (4er-Kette mit gleichem ersten Pattern auf anderem Weg als die Tasten
+  nach einer 8er-Kette spielt 8) bleibt; über die Tasten wird die Kette immer neu gesetzt.
+- Datei `out/td-3-n0nx0xed_30.3.0-plus-stage3c.syx`, Image-sha256 e55b97901d2a…, Prüfsumme 0x564891.
+  Per Disassembly geprüft (led, EFF, k3, Aufrufstellen), nicht am Gerät.
