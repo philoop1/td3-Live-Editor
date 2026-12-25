@@ -1000,7 +1000,15 @@
     clearTimeout(portTimer);
     st.read = false; st.feats = {}; st.ver = null;
     if (document.getElementById('tcPatchList')) renderPatch();
-    portTimer = setTimeout(() => { if (io && io.out() && (!io.in || io.in())) readAll(); }, 400);
+    // right after a reload the TD-3's port may still be closing from the old page: no reply yet.
+    // Try again a few times, otherwise plus is not seen and the old switches (Take / Auto) show.
+    let tries = 0;
+    const go = async () => {
+      if (!(io && io.out() && (!io.in || io.in()))) return;
+      await readAll();
+      if ((!st.ver || (mayProbe(st.ver) && !st.feats.ramRead)) && ++tries < 4) { log('…', null, st.ver ? 'plus probe got no answer – trying again' : 'no reply from the TD-3 yet – asking again'); portTimer = setTimeout(go, 1500); }
+    };
+    portTimer = setTimeout(go, 400);
   }
 
   // for the editor (plus only): which slot plays right now, read from RAM; null = not available
