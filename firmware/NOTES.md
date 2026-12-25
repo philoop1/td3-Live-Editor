@@ -664,3 +664,7 @@ Ketten auf 8: braucht 128 B am Stück (Heap 64 + untere 64 B Stack, nur wenn der
 - Transpose-Skala (Track-Nibble, Taste, 48 t): 0 = ±0, 1..12 = +1..+12 Halbtöne (nur aufwärts), >12 → 0.
   Track-Takt 0x080094E4 → state+0xF → 0x08004F22 → +0x54 / 0x3CC → 0x080064C4 → 0x444 → Notenausgabe.
   Nach dem Einschalten 0 (Dump 01). Aufnahme 0x0800E992 schreibt den eingestellten Transpose ins Nibble.
+- **Stack gemessen (25.12.2026, firmware/ramdumps/stack-2026-12-25.txt):** tiefster benutzter Punkt
+  0x200017B4 → max. ~620 B von 1024 genutzt, darunter 404 B unberührt (0x20001620–0x200017B3).
+  Ein Puffer für 8 Patterns, 128 B am Stück in 0x200015E0–0x2000165F (Heap + untere 64 B Stack), lässt
+  danach noch ~340 B Abstand. Der Stack-Weg ist damit machbar.

@@ -1,0 +1,3 @@
+Stack-Messung 25.12.2026 (n0nx0xed 30.3.0 plus Stufe 2), Dump 1 20:33:16 nach dem Einschalten, Dump 2 20:36:29 nach Benutzung.
+Alles unter 0x200017B4 ist in beiden Dumps 0x00. Niedrigste geänderte/benutzte Adresse: 0x200017B4.
+Volle Dumps im Chat des Nutzers; hier nur das Ergebnis.
