@@ -807,3 +807,19 @@ Umsetzung:
 - Datei `out/td-3-n0nx0xed_30.3.0-plus-stage4.syx`, Datei-sha256 3c4aa71c5648…, Prüfsumme 0x564B6C.
   Per Disassembly geprüft, nicht am Gerät. Offen: ob das Vormerken allein umschaltet (gestoppt/laufend),
   ob die LEDs mitziehen.
+
+## 14. Stufe 4b: Program Change lädt bei gestoppter TD-3 sofort (25.12.2026)
+
+- Test Stufe 4 (Nutzer): Program Change über DIN, gestoppt, Kanal 1 → kein Wechsel; Noten gehen.
+  RAM danach: +0x0D = 0, +0x0E = 0, +0x19 = 0. Deutung: die Vormerkung wird nie angewendet, weil
+  rv0 bei gestopptem Sequencer nach einem Tastendruck selbst `bl 0x08008440` aufruft (0x0800535C);
+  ohne diesen Aufruf gleicht rv0 den Zustand wieder auf die Stock-Werte ab (Klemme 0x080096C0).
+  DIN wird wie USB in 0x080061F0 verarbeitet (DIN-Parser 0x08009B00 → bl 0x080061F0).
+- Gesperrt bleibt: bei laufendem Sequencer lässt 0x08006238 nur CIN 0xB (CC) durch – Program Change
+  geht also nur im Stopp. Lockern bräuchte weitere Bytes.
+- pc3 → pcl (END 0x0800FFE0): Anzahl = 1, und wenn [0x20000428] = 0: push {r0,r1,r3,lr};
+  bl 0x08008440; pop (r0 = 8 und r3 für den Aufrufer erhalten).
+- Platz dafür (Nutzer-OK): Prüfung i/v im Befehl 44 und die RAM-Ende-Begrenzung im Befehl 40 entfernt.
+  Start + Anzahl muss jetzt unter 0x2000 bleiben, sonst HardFault (Web-App muss das begrenzen).
+- Image jetzt 55 296 B = Maximum 0xD800. Datei `out/td-3-n0nx0xed_30.3.0-plus-stage4b.syx`,
+  Datei-sha256 siehe unten, Prüfsumme 0x564DC4. Per Disassembly geprüft, nicht am Gerät.

@@ -44,11 +44,7 @@ trk:
     ldrb    r2, [r7, #3]
     ldrb    r3, [r7, #4]
     orr.w   r2, r3, r2, lsl #4
-    cmp     r1, #0xFA
-    bhi     done
-    bne     tset
-    cmp     r2, #0xF9
-    bhi     done
+@ (index/value check removed for space in stage 4b: the web app sends only i <= 0xFA, v <= 0xF9)
 tset:
     ldr     r0, lit_1a44
     ldrb    r0, [r0, #6]
@@ -75,10 +71,7 @@ rd:
     cmp     r0, #0x42
     beq     eep
     ubfx    r2, r2, #0, #13
-    rsb.w   ip, r2, #0x2000
-    cmp     r3, ip
-    it      hi
-    movhi   r3, ip
+@ (end-of-RAM clamp removed for space in stage 4b: start + n must stay below 0x2000, else HardFault)
     add.w   r2, r2, #0x20000000
     b.w     0x080035FC
 eep:
@@ -91,6 +84,18 @@ eep:
     add     r2, sp, #0xC0
     mov     r1, sp
     b.w     0x080035FC
+@ pcl: Program Change, last part (from pc3): count = 1; if the sequencer is stopped, load at once
+@ like rv0's pattern keys do (0x0800535C: bl 0x08008440). r0 (= 8) and r3 survive for the caller.
+pcl:
+    strb    r1, [r3, #0xe]
+    mov.w   r1, #0x20000000
+    ldr.w   r1, [r1, #0x428]
+    cbnz    r1, pclr
+    push    {r0, r1, r3, lr}
+    bl      0x08008440
+    pop     {r0, r1, r3, pc}
+pclr:
+    bx      lr
     .align 2
 lit_12fc:
     .word   0x200012FC
@@ -369,7 +374,7 @@ rc2:
     b.w     0x0800A9B0
 @ pc2: Program Change, part 2 (from pc1 at 0x0800DD10): r1 = slot, r2 = program, ip = A/B.
 @ Same as one pattern key in rv0's key handler: +0x19 first, +0x56 group, +0x0D A/B, +0x0E count = 1;
-@ rv0 applies it like a key press (0x08004EC0 -> 0x080098C4). Ends in pc3 (0x08003568).
+@ rv0 applies it like a key press (0x08004EC0 -> 0x080098C4). Continues in pc3 (0x08003568) and pcl (END).
 pc2:
     ldr     r3, lit_1a44r
     strb    r1, [r3, #0x19]
@@ -476,8 +481,7 @@ pcr:
 @@ region PC3 0x08003568 8
 @ rv0 stub "rand_fill(0, 64)", only called from the removed wrapper
     strb.w  ip, [r3, #0xd]
-    strb    r1, [r3, #0xe]
-    bx      lr
+    b.w     0x0800FFE0          @ pcl (END)
 
 @@ region PCH 0x08006290 6
     bl      0x0800DD10
