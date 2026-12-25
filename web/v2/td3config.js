@@ -144,7 +144,7 @@
     { key: 'ramRead', name: 'RAM read (40 → 41)', needs: ['ramRead'] },
     { key: 'eepromRead', name: 'EEPROM read (42 → 43)', needs: ['eepromRead'] },
     { key: 'trackWrite', name: 'Track write (44)', needs: ['ramRead', 'eepromRead'] },
-    { key: 'randomize', name: 'Randomize current pattern (58)', needs: ['ramRead', 'eepromRead'] },
+    { key: 'randomize', name: 'Randomize (58)', needs: ['ramRead', 'eepromRead'] },
     { key: 'ramInspect', name: 'RAM inspector (40, read only)', needs: ['ramRead', 'eepromRead'] },
     { key: 'transpose', name: 'Transpose at once (48, stage 2)', needs: ['ramRead', 'eepromRead'] },
     { key: 'instantWrite', name: 'Editor writes at once (78 plays at once, stage 2)', needs: ['ramRead', 'eepromRead'] },
@@ -697,9 +697,10 @@
     trkRender();
   }
   async function randomize() {
-    if (!st.feats.randomize) return;
-    if (!confirm('Randomize the pattern that is active on the TD-3?\n\nIts notes, accents and slides are replaced at once (length and triplets stay). There is no undo here – save the pattern first if you need it.')) return;
-    await xfer(B.randomize(st.feats.randomize === true), 'randomize current pattern (58, plus firmware)');
+    if (!st.feats.randomize) return false;
+    if (!confirm('Randomize the pattern that is active on the TD-3?\n\nIts notes, accents and slides are replaced at once (length and triplets stay). There is no undo here – save the pattern first if you need it.')) return false;
+    await xfer(B.randomize(st.feats.randomize === true), 'randomize (58, plus firmware)');
+    return true;
   }
 
   // ---- transpose (48) and instant write (stage 2) ----
@@ -934,7 +935,7 @@
         <div id="tcPOut" style="margin-top:6px"></div>
       </div>
       <div id="tcPlus" hidden style="margin-top:10px">
-        <div class="row"><button id="tcRnd" class="danger" title="58: new notes, accents and slides for the active pattern; length and triplets stay">🎲 Randomize current pattern…</button></div>
+        <div class="row"><button id="tcRnd" class="danger" title="58: new notes, accents and slides for the active pattern; length and triplets stay">🎲 Randomize…</button></div>
         <div class="row" style="margin-top:8px"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
           <span id="tcTrkState" class="muted"></span></div>
         <div id="tcTrkHead" hidden class="row" style="margin-top:6px">Track <b id="tcTrkNo"></b>
@@ -1105,5 +1106,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
 })(typeof window !== 'undefined' ? window : this);

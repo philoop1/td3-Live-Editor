@@ -210,6 +210,7 @@
         <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
+        <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write</label>
         <label id="instantWrap" hidden title="Plus firmware: every change goes out at once (no 300 ms wait, at most one write per 60 ms); stage 2 plays it at once, also while running"><input id="instantSw" type="checkbox"> at once</label>
         <label id="liveWrap" hidden title="Patched firmware (plus): the editor follows the pattern the TD-3 plays and every change is written to it at once. Off: nothing is written, nothing followed – to try things safely"><input id="liveSw" type="checkbox"> Live</label>
@@ -996,6 +997,11 @@ for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.va
 // ---------- take the running pattern ----------
 // Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
 // its slot in the background; at 100 % writing is switched on.
+$('rndBtn').onclick = async () => {
+  if (!await TD3CFG.randomize()) return;
+  await sleep(150);
+  await takeFromRam(true);          // show the new notes in the editor
+};
 $('takeBtn').onclick = async () => {
   if (S.scanning) return;
   if (S.editDirty && !confirm('Replace your edits in the editor with the running pattern?')) return;
@@ -1679,7 +1685,7 @@ function syncInstant() {
 }
 $('instantSw').onchange = () => { save('td3.instantWrite', $('instantSw').checked); syncInstant(); };
 syncInstant();
-TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); syncInstant(); setTimeout(sgPlusMode, 0); } });   // later: init runs before the song part exists
+TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); $('rndBtn').hidden = !TD3CFG.state.feats.randomize; syncInstant(); setTimeout(sgPlusMode, 0); } });   // later: init runs before the song part exists
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
@@ -2487,6 +2493,7 @@ const HELP = {
   'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
   '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
+  '#rndBtn': ['Randomize', 'Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay). The editor then fetches it. No undo on the TD-3.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
   '#restoreBtn': ['Restore', 'Writes the slot back as it was when it was first fetched or taken in this session – your edits since then are undone (Undo can bring them back).'],
