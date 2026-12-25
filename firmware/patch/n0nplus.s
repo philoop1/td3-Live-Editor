@@ -490,3 +490,7 @@ pcr:
 @@ region BOOT 0x0800AD12 4
 @ blank EEPROM at start: no longer generate all 64 patterns (user decision 25.12.2026)
     nop.w
+
+@@ region RUN 0x0800623A 2
+    @ running: was "bne 0x080062AE" (only CC passes); now "blo": CIN 0xB-0xE pass (CC, Program Change, pressure, pitch bend)
+    .hword 0xD338

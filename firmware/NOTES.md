@@ -825,3 +825,10 @@ Umsetzung:
   Datei-sha256 siehe unten, Prüfsumme 0x564DC4. Per Disassembly geprüft, nicht am Gerät.
 - Am Gerät bestätigt (Nutzer, 26.12.2026): Stufe 4b, Program Change schaltet im Stopp sofort um. Läuft der Sequencer, passiert nichts: Die Sperre bei 0x08006238 lässt dann nur CIN 0xB (CC) durch.
 - Idee für Stufe 4c (0 Byte): 0x0800623A `bne 0x080062AE` (38 D1) → `blo 0x080062AE` (38 D3). Im Lauf kommen dann CIN 0xB–0xE durch: CC wie bisher, Program Change (pc1 setzt das Pending, umgeschaltet wird am Pattern-Ende wie bei einer Taste), Channel Pressure (tbb → Epilog, ignoriert), Pitch Bend (Handler 0x080063DC, wirkt dann auch im Lauf). Noten (8/9) bleiben im Lauf gesperrt.
+
+## 15. Stufe 4c: Program Change auch im Lauf
+
+- Region RUN 0x0800623A (2 Byte): `bne` → `blo` (38 D1 → 38 D3). Gegenüber 4b ändert sich genau ein Byte im Image (0x0800623B).
+- Im Lauf kommen dann CC, Program Change, Channel Pressure und Pitch Bend durch. Noten bleiben im Lauf gesperrt.
+- Program Change im Lauf: pc1/pc2/PC3 setzen das Pending, pcl ruft 0x08008440 nicht auf (läuft). Umgeschaltet wird am Pattern-Ende über 0x080098C4, wie bei einem Tastendruck im Lauf.
+- Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage4c.syx`, Image 55296 Byte, Prüfsumme 0x564DC6, Image-sha256 3fcc390a039b. Am Gerät noch nicht getestet.
