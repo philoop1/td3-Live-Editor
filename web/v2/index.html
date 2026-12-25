@@ -1249,8 +1249,18 @@ function midiShutdown() {
   } catch (e) {}
   S.input = S.output = null;
 }
+// only pagehide: beforeunload also fires when the page stays (downloads, a cancelled leave) and
+// would leave the app without MIDI ("no MIDI output")
 addEventListener('pagehide', midiShutdown);
-addEventListener('beforeunload', midiShutdown);
+// back from the back/forward cache (or the page stayed after all): MIDI on again
+function midiRestore() {
+  if (!S.unloading) return;
+  S.unloading = false;
+  if (S.midi) { S.midi.onstatechange = fillPorts; S.boundIds = null; fillPorts(); }
+  setTimeout(ramFollow, 500);
+}
+addEventListener('pageshow', midiRestore);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') midiRestore(); });
 
 // ---------- playback ----------
 let player = null;
