@@ -895,9 +895,7 @@
           <label class="tcMono" title="Mono only"><span class="tcName">Priority</span> <select id="tcPolyPrio"><option value="0">Low</option><option value="1">High</option><option value="2" selected>Last</option></select></label>
           <span class="row" style="gap:6px"><button id="tcPolyOn">Enable</button> <button id="tcPolyOff">Disable</button></span>
         </div>
-        <p class="muted" style="margin:8px 0 0">Enable sends 03 21 · 79 00 · 7A devices · 7C mode (Mono: voice, priority; otherwise 00 00) · 03 20. Disable sends 03 00. The state is read with ↻ Read from TD-3.</p>
       </div></div>
-      <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
     </div>
 
     <details class="tcSec" id="tcCalBox"><summary><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2></summary>
@@ -923,8 +921,10 @@
     </details>
 
     <div class="tcSec"><h2>Patched firmware</h2>
-      <p class="muted" id="tcPatchNote"></p>
-      <div id="tcPatchList"></div>
+      <div class="tcBox"><h3>Features</h3>
+        <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
+        <div id="tcPatchList"></div>
+      </div>
       <div id="tcPatchTools" hidden style="margin-top:8px">
         <div class="row"><label>Address (hex) <input id="tcPAddr" value="03F4" style="width:70px"></label>
           <label>Bytes <input id="tcPN" type="number" min="1" max="32" value="16" style="width:56px"></label>
