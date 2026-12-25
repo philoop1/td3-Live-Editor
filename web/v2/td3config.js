@@ -885,20 +885,18 @@
         // few values: buttons (the hidden menu keeps the value and sends the change)
         ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row tcBtns" data-k="${s.key}" style="gap:0;flex-wrap:nowrap">${s.names.map((n, v) => `<button data-v="${v}">${esc(n)}</button>`).join('')}</span>
              <select id="tcS_${s.key}" hidden>${opt(s)}</select></label>`
-        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div></div>`).join('')}</div>
+        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div></div>`).join('')}
+      <div class="tcBox"><h3>Poly chain <span id="tcPolyState" class="pill" style="text-transform:none;letter-spacing:0">–</span></h3>
+        <div class="tcGrid tcGlob">
+          <label>${twoLines('Voice mode')} <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
+          <label>${twoLines('Total devices')} <select id="tcPolyDev">${Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+          <label class="tcMono" title="Mono only. Whether the number is 0- or 1-based is still open (NOTES.md); the TD-3 only limits it to Total devices.">${twoLines('Voice no.')} <select id="tcPolyNr"></select></label>
+          <label class="tcMono" title="Mono only"><span class="tcName">Priority</span> <select id="tcPolyPrio"><option value="0">Low</option><option value="1">High</option><option value="2" selected>Last</option></select></label>
+          <span class="row" style="gap:6px"><button id="tcPolyOn">Enable</button> <button id="tcPolyOff">Disable</button></span>
+        </div>
+        <p class="muted" style="margin:8px 0 0">Enable sends 03 21 · 79 00 · 7A devices · 7C mode (Mono: voice, priority; otherwise 00 00) · 03 20. Disable sends 03 00. The state is read with ↻ Read from TD-3.</p>
+      </div></div>
       <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
-    </div>
-
-    <div class="tcSec"><h2>Poly chain</h2>
-      <div class="row"><button id="tcPolyRead">Read</button> <span id="tcPolyState" class="pill">–</span></div>
-      <div class="row" style="margin-top:8px">
-        <label>Voice mode <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
-        <label>Total devices <select id="tcPolyDev">${Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
-        <label class="tcMono" title="Mono only. Whether the number is 0- or 1-based is still open (NOTES.md); the TD-3 only limits it to Total devices.">Voice no. <select id="tcPolyNr"></select></label>
-        <label class="tcMono">Priority <select id="tcPolyPrio"><option value="0">Low</option><option value="1">High</option><option value="2" selected>Last</option></select></label>
-        <button id="tcPolyOn">Enable</button> <button id="tcPolyOff">Disable</button>
-      </div>
-      <p class="muted">Enable sends 03 21 · 79 00 · 7A devices · 7C mode (Mono: voice, priority; otherwise 00 00) · 03 20. Disable sends 03 00.</p>
     </div>
 
     <details class="tcSec" id="tcCalBox"><summary><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2></summary>
@@ -1009,7 +1007,6 @@
       for (const b of box.querySelectorAll('button')) b.onclick = e => { e.preventDefault(); setSetting(s, Number(b.dataset.v)); };
     }
     mtInit();
-    $('tcPolyRead').onclick = readPoly;
     $('tcPolyDev').onchange = fillNr; $('tcPolyMode').onchange = fillNr; fillNr();
     $('tcPolyOn').onclick = polyEnable; $('tcPolyOff').onclick = polyDisable;
     $('tcCalStart').onclick = calStart; $('tcCalExit').onclick = calExit;
