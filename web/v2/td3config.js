@@ -458,6 +458,7 @@
       }
     }
     st.probed = mayProbe(st.ver); st.feats = patchFeatures(probed); st.no48 = false;
+    renderVersion();                                   // now with "plus" when the probes answered
     $('tcTrState').textContent = ''; delete $('tcTrState').dataset.extra;
     renderPatch();
     if (st.feats.transpose) await trLoad();
@@ -764,7 +765,9 @@
   // ---------- rendering ----------
   function renderVersion() {
     const v = st.ver;
-    $('tcVer').textContent = v ? `${v.text} – ${v.kind}` : 'unknown (no reply)';
+    const f = st.feats || {};
+    const plus = f.ramRead && f.eepromRead ? ' plus' : '';
+    $('tcVer').textContent = v ? `${v.text} – ${v.kind}${plus}` : 'unknown (no reply)';
     $('tcVer').className = 'pill' + (v ? ' good' : ' bad');
     // no reply at all: the connection, not the firmware – say what to check
     const out = io && io.out(), inp = io && io.in && io.in();
