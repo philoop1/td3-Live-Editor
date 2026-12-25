@@ -687,3 +687,23 @@ Daraus folgt rv0s Grenze „64 Schritte pro Kette“. Für 8 Patterns müsste je
 mehr. Dazu kommen: alle Arrays verlegen (die meisten werden über state+Offset adressiert, also keine
 einfachen Literal-Tausche), Klemme 0x080096C0, &3 → &7 an 4 Stellen, die Tastenauswertung 1–4/5–8
 (nicht gefunden). **Nicht empfohlen.** Längere Folgen: Song-Modus der App oder Track.
+
+### „8 nur zum Abspielen“ – Prüfung (25.12.2026, nur Code)
+
+- Die Stock-Kette (0xBEC erster, 0xBF0 letzter, Fortschalten 0x080077D0) kann 8. Die Tasten setzt Stock;
+  rv0 übernimmt erster/Anzahl in 0x0800E0D6 (r7 = 0xBEC, r6 = 0xBF0+1−0xBEC) und klemmt in 0x080096C0 auf
+  4. Danach schreibt rv0 den letzten Slot zurück: erster+Anzahl−1 (0x08002E16; Pending 0x08004F0E,
+  0x08005588). Eine Aufteilung 1–4/5–8 steht dort nicht im Code → 2–5 müsste schon gehen (am Gerät testen).
+- Wer die Schritt-Arrays (state+0x84/0xC4/0x104) liest: 0x080042A4, 0x08004D10 (Slide setzen),
+  0x08006E38 (Edit-Einstieg mit Schnappschuss 0x0800692C), 0x0800FA86 – alles Bearbeiten/Anzeige,
+  erreichbar aus rv0s Modus-Code 0x0800F8xx–FCxx, auch während die TD-3 läuft (Live-Edit am Gerät).
+  Aufbau 0x08004FFC mit Anzahl = state+8 (aus 0x08002DDA nur gestoppt, 0x08007B48, 0x0800E094, 0x0800FC40).
+- LED-Anzeige der Kette 0x08004200 läuft schon über alle 8 Tasten.
+- Machbarer Weg: state+8 bleibt ≤4 (alle rv0-Puffer sicher), die echte Anzahl (≤8) kommt in ein freies
+  Byte (Heap 0x200015E0); 0x08002E16/0x08004F0E/0x08005588 rechnen den letzten Slot mit der echten
+  Anzahl; beim Pattern-Wechsel (0x08004500, 0x080054D2/FE, 0x08008466) bei echter Anzahl >4 den
+  16-B-Block des aktuellen Patterns aus EEPROM 0x6000+Index·16 in den Slot (akt−erster)&3 nachladen;
+  Bearbeiten am Gerät sperren, solange die echte Anzahl >4 ist. Sonst schreibt Speichern (0x08009100)
+  Daten von Pattern 5–8 auf die Plätze 1–4.
+- Schätzung ~90–110 B Code; frei ~76 B → vorher 40/42 zusammenlegen (~20–30 B). Risiko mittel: eine
+  übersehene Bearbeitungs- oder Speicherstelle kann Zusatzdaten falscher Patterns im EEPROM speichern.
