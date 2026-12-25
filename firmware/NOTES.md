@@ -787,3 +787,23 @@ Umsetzung:
   nach einer 8er-Kette spielt 8) bleibt; über die Tasten wird die Kette immer neu gesetzt.
 - Datei `out/td-3-n0nx0xed_30.3.0-plus-stage3c.syx`, Image-sha256 e55b97901d2a…, Prüfsumme 0x564891.
   Per Disassembly geprüft (led, EFF, k3, Aufrufstellen), nicht am Gerät.
+
+## 13. Stufe 4: Program Change empfangen (25.12.2026)
+
+- Nutzerentscheidung: die Erstbefüllung „alle 64 Patterns würfeln“ bei leerem EEPROM (Start 0x0800AD12,
+  Kennung 0xA5 bei 0x3080 fehlt) wird nicht gebraucht → `bl 0x08006E98` durch `nop.w` ersetzt.
+  Frei dadurch: rv0-Wrapper 0x0800DD10 (32 B) und Stub 0x08003568 (8 B). 0x08006E98 (4 B) ist jetzt
+  ebenfalls unbenutzt. Leeres EEPROM hieße jetzt: Patterns bleiben 0xFF (16 Pausen).
+- MIDI-Ereignis-Handler 0x080061F0: bei 0x08006290 `subs r0,#4; add.w ip,sp,#8` → `bl pc1; nop`.
+  Kanal ist vorher geprüft. Bei CIN 0xC bleibt r0 = 8, die tbb-Tabelle 0x080062A0 beendet den Handler
+  wie vorher. r3 (0x200012FC) darf im PC-Fall überschrieben werden (nur noch für einen Ladebefehl).
+- Program 0–63 → Gruppe p>>4 (+0x56), A/B (p>>3)&1 (+0x0D), Pattern p&7 (+0x19), Anzahl 1 (+0x0E):
+  dieselben Felder wie ein Pattern-Tastendruck in rv0s Tastenroutine 0x08005164; rv0 übernimmt sie
+  über 0x08004EC0 → 0x080098C4. 64–127 ignoriert. Kein An/Aus-Schalter (Platz).
+- Code: pc1 0x0800DD10 → pc2 0x08003C6C (im zusammengelegten Bereich RF+RC, RC liegt jetzt bei
+  0x08003C40, LV springt dorthin) → pc3 0x08003568.
+- Keystone-Falle: nach `.align` werden absolute `b.w`-Ziele um die Füllbytes verschoben. `.align` nur
+  nach dem letzten absoluten Sprung einer Region, sonst `nop` als Füllung.
+- Datei `out/td-3-n0nx0xed_30.3.0-plus-stage4.syx`, Datei-sha256 3c4aa71c5648…, Prüfsumme 0x564B6C.
+  Per Disassembly geprüft, nicht am Gerät. Offen: ob das Vormerken allein umschaltet (gestoppt/laufend),
+  ob die LEDs mitziehen.

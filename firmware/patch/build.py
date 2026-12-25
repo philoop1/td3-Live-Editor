@@ -41,6 +41,10 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x080051FA, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KB
     (0x08005304, 2): "e5b05d8f4b55456f",     # chain keys: cmp r3, #3 (earlier key)                 -> KC
     (0x08005314, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KD
+    (0x0800DD10, 32): "86cde63b0c0e4956",    # rv0 wrapper "all 64 patterns" (blank EEPROM only)    -> PC1
+    (0x08003568, 8): "0471e481d424ecb4",     # rv0 stub rand_fill(0, 64)                            -> PC3
+    (0x08006290, 6): "8d317346cf31a9a4",     # MIDI event handler: subs r0, #4; add.w ip, sp, #8    -> PCH
+    (0x0800AD12, 4): "697c28664e23ca29",     # start, blank EEPROM: bl 0x08006E98                   -> BOOT
     (0x0800420C, 4): "644341c0858328aa",     # chain LEDs: add r1, r6; uxtb r1, r1                    -> LD
 }
 
@@ -143,7 +147,7 @@ def main(src_syx, out_syx):
             if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
                 t = int(i.op_str[1:], 16)
                 assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C):  # region disassembly: see NOTES / tdis
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C, 0x08006290, 0x0800AD12):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 

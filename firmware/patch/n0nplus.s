@@ -255,7 +255,7 @@ k3:
     str.w   r8, [r4, #0x268]
     .word   0x82abf000
 
-@@ region RF 0x08003B88 200
+@@ region RF 0x08003B88 248
 @ Replaces rv0's rand_fill(r0 = first pattern offset (index*16), r1 = count) in place (same entry,
 @ same callers: 0x08003568 "all 64" for blank EEPROM, 0x0800FCFE). New: every pattern keeps its old
 @ length (first step with low nibble 0xE) and its triplet flag (step 16 low nibble 0xD); random steps
@@ -339,11 +339,10 @@ rnd_cur:
     movs    r1, #1
     pop     {r3, lr}
     b       rf
-    .align 2
-lit_1a44r:
-    .word   0x20001A44
 
-@@ region RC 0x08003C50 48
+    nop                         @ pad: rc at 0x08003C40 (no .align: keystone then shifts absolute b.w targets)
+@ (was region RC 0x08003C50; RF and RC are one region now so that pc2 and the literal fit)
+@ rc must stay at 0x08003C40 (LV), pc2 at 0x08003C6C (PC1)
 @ end of the 0x78 pattern write (from LV): r1 = play buffer 0x20000D54, already copied, IRQs off.
 @ note index = number of note steps (bit set in +0x34 and not in +0x36) before the current step,
 @ exactly what the step code (0x08008004) would have counted itself.
@@ -368,6 +367,19 @@ rc2:
     str.w   r1, [r2, #0x42c]
     cpsie   i
     b.w     0x0800A9B0
+@ pc2: Program Change, part 2 (from pc1 at 0x0800DD10): r1 = slot, r2 = program, ip = A/B.
+@ Same as one pattern key in rv0's key handler: +0x19 first, +0x56 group, +0x0D A/B, +0x0E count = 1;
+@ rv0 applies it like a key press (0x08004EC0 -> 0x080098C4). Ends in pc3 (0x08003568).
+pc2:
+    ldr     r3, lit_1a44r
+    strb    r1, [r3, #0x19]
+    lsrs    r1, r2, #4
+    strb.w  r1, [r3, #0x56]
+    movs    r1, #1
+    b.w     0x08003568
+    .align 2                    @ only after the last absolute b.w of the region (keystone)
+lit_1a44r:
+    .word   0x20001A44
 
 @@ region LV 0x0800A8D4 20
 @ in the 0x78 handler, after "running: 0x20000404 = 0xFFFF" (kept, so the pattern start still reloads
@@ -381,7 +393,7 @@ lv1:
     strb    r2, [r1, r0]
     subs    r0, #1
     bpl     lv1
-    b.w     0x08003C50
+    b.w     0x08003C40          @ rc (inside region RF)
 
 @@ region T48A 0x080075BC 24
 @ 48 t: r7 = &msg[7]
@@ -439,3 +451,38 @@ k1c:
 @@ region LD 0x0800420C 4
 @ chain LED display: count -> end, see led (region CW)
     bl      0x08003638
+
+@@ region PC1 0x0800DD10 32
+@ Program Change receive. rv0's wrapper "generate all 64 patterns" (only reached on a blank EEPROM at
+@ start, 0x0800AD12, removed) is reused. Called (bl) from the MIDI event handler 0x08006290 instead of
+@ "subs r0, r0, #4; add.w ip, sp, #8" (r0 = USB-MIDI CIN, channel already checked; r3 = 0x200012FC,
+@ only used for the following load). CIN 0xC = Program Change: r0 stays 8, so the table at 0x080062A0
+@ ends the handler as before. Program 0..63 = group p>>4, A/B (p>>3)&1, pattern p&7; 64..127 ignored.
+pc1:
+    subs    r0, #4
+    add.w   ip, sp, #8
+    cmp     r0, #8
+    bne     pcr
+    ldrb.w  r2, [sp, #10]
+    cmp     r2, #64
+    bhs     pcr
+    lsls    r1, r2, #29
+    lsrs    r1, r1, #29
+    ubfx    ip, r2, #3, #1
+    b.w     0x08003C6C
+pcr:
+    bx      lr
+
+@@ region PC3 0x08003568 8
+@ rv0 stub "rand_fill(0, 64)", only called from the removed wrapper
+    strb.w  ip, [r3, #0xd]
+    strb    r1, [r3, #0xe]
+    bx      lr
+
+@@ region PCH 0x08006290 6
+    bl      0x0800DD10
+    nop
+
+@@ region BOOT 0x0800AD12 4
+@ blank EEPROM at start: no longer generate all 64 patterns (user decision 25.12.2026)
+    nop.w
