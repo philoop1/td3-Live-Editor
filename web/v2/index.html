@@ -269,6 +269,10 @@
   <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
   <div id="ovGrid"></div>
 </div>
+<div id="arrTabs" class="row tabs" hidden style="margin-bottom:12px">
+  <button id="arrTrack" title="Track: bars from one group, written into one of the TD-3's 7 tracks – the TD-3 plays it by itself">Track</button>
+  <button id="arrSong" title="Song: any patterns in a row, played through one slot while the app runs">Song</button>
+</div>
 <div id="trackView" class="panel" hidden>
   <h2>Track – bars from the chosen group</h2>
   <div class="row" style="justify-content: space-between">
@@ -348,6 +352,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 // track builder state (Patterns tab); here so the overview can use it from the start
+const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
 const S = {
   mode: 'edit',                 // single page: always the editor
@@ -1640,7 +1645,7 @@ let ovUndo = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
-  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('songView').hidden = v !== 'over'; $('trackView').hidden = v !== 'over';
+  $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('arrTabs').hidden = v !== 'over'; $('songView').hidden = v !== 'over' || ARR.m !== 'song'; $('trackView').hidden = v !== 'over' || ARR.m !== 'track';
   $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config';
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
   $('tabConfig').classList.toggle('on', v === 'config');
@@ -1649,6 +1654,14 @@ function showView(v) {
 }
 $('tabEditor').onclick = () => showView('editor');
 $('tabOver').onclick = () => showView('over');
+// Patterns tab: Track or Song below the tiles (one at a time)
+function arrSet(m) {
+  ARR.m = m; save('td3.arrMode', m);
+  $('arrTrack').classList.toggle('on', m === 'track'); $('arrSong').classList.toggle('on', m === 'song');
+  if (!$('overView').hidden) showView('over');
+}
+$('arrTrack').onclick = () => arrSet('track'); $('arrSong').onclick = () => arrSet('song');
+$('arrTrack').classList.toggle('on', ARR.m === 'track'); $('arrSong').classList.toggle('on', ARR.m === 'song');
 $('tabConfig').onclick = () => showView('config');
 // "at once" next to Auto-write: shown only while the TD-3 Config tab has detected the plus firmware
 S.plus = { instantWrite: false };
@@ -1724,15 +1737,15 @@ function tileHtml(g, p) {
     info = (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '');
     pic = miniSvg(pat);
   }
-  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '') + (g === TK.g ? ' tkOn' : ' tkOff');
-  const add = g === TK.g ? `<button class="tkAdd" title="Add as a bar to the track">+</button>` : '';
+  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '') + (ARR.m !== 'track' ? '' : g === TK.g ? ' tkOn' : ' tkOff');
+  const add = ARR.m === 'track' && g === TK.g ? `<button class="tkAdd" title="Add as a bar to the track">+</button>` : '';
   return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}${add}</span></div>${pic}</div>`;
 }
 function renderOverview() {
   if ($('overView').hidden) return;
   let h = '';
   for (let g = 0; g < 4; g++) {
-    h += `<div class="ovG${g === TK.g ? ' sel' : ''}" data-g="${g}" title="Choose group ${['I', 'II', 'III', 'IV'][g]} for the track">${['I', 'II', 'III', 'IV'][g]}</div>`;
+    h += `<div class="ovG${ARR.m === 'track' && g === TK.g ? ' sel' : ''}" data-g="${g}" title="Choose group ${['I', 'II', 'III', 'IV'][g]} for the track">${['I', 'II', 'III', 'IV'][g]}</div>`;
     for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
   }
   $('ovGrid').innerHTML = h;
@@ -1830,7 +1843,7 @@ function ovMoveGhost(x, y) {
 }
 $('ovGrid').addEventListener('pointerdown', e => {
   const gl = e.target.closest('.ovG');
-  if (gl) { tkSetGroup(+gl.dataset.g); return; }
+  if (gl) { if (ARR.m === 'track') tkSetGroup(+gl.dataset.g); return; }
   const ad = e.target.closest('.tkAdd');
   if (ad) { e.preventDefault(); const t = ad.closest('.tile'); tkAdd(+t.dataset.g, +t.dataset.p); return; }
   const t = e.target.closest('.tile');
