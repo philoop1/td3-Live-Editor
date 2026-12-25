@@ -236,6 +236,23 @@
     return lines.join('\n');
   }
 
+  // stack dump for the firmware session (chain length question): RAM 0x1620–0x1A1F, read only
+  const STACK_FROM = 0x1620, STACK_N = 0x400;
+  function stackText(label, mem, when) {
+    const lines = ['# ' + (label || '(no label)') + (when ? '  (' + when + ')' : '')];
+    for (let a = STACK_FROM; a < STACK_FROM + STACK_N; a += 16) {
+      const row = []; for (let i = a; i < a + 16; i++) row.push(mem[i] == null ? '··' : hx([mem[i]]));
+      lines.push('0x' + (0x20000000 + a).toString(16).toUpperCase() + '  ' + row.join(' '));
+    }
+    return lines.join('\n');
+  }
+  // lowest address whose byte differs between two dumps (null = none / missing)
+  function stackFirstDiff(m1, m2) {
+    if (!m1 || !m2) return null;
+    for (let a = STACK_FROM; a < STACK_FROM + STACK_N; a++) if (m1[a] != null && m2[a] != null && m1[a] !== m2[a]) return 0x20000000 + a;
+    return null;
+  }
+
   // the running slot (NOTES.md, measured on the device): group 0x3F8 (u32, 0..3; a group chosen on
   // the switch counts only after a pattern key, 0x3F8 is what plays), A/B 0xBF4 (u8), slot 0xBE8
   // (u32, 0..7), loaded pattern 0x404 (u16 EEPROM address, >>6 = index, 0xFFFF = reload)
@@ -371,7 +388,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -534,11 +551,11 @@
   }
 
   // patched firmware
-  async function readBlocks(cmd, reqs, label) {
+  async function readBlocks(cmd, reqs, label, silent = false) {
     const mem = {};
     for (const q of splitReads(reqs)) {
       const bytes = cmd === 0x40 ? B.ramRead(q.addr, q.n) : B.eepromRead(q.addr, q.n);
-      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1]);
+      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1], 800, silent, silent);
       const d = r && decodeNibbles(r.data);
       if (!d) return null;
       d.bytes.forEach((b, i) => { mem[d.addr + i] = b; });
@@ -589,6 +606,32 @@
     if (!mem) return null;
     const bytes = []; for (let i = 0; i < 256; i++) bytes.push(mem[trackAddr(t) + i] | 0);
     return bytes;
+  }
+  // ---- stack dump (last two kept, also over a reload) ----
+  function stackLoad() { try { return JSON.parse(localStorage.getItem('td3.stackDumps') || '[]'); } catch { return []; } }
+  function stackShow() {
+    const d = stackLoad();
+    $('tcStackState').textContent = d.length ? d.map((x, i) => `dump ${i + 1}: ${x.when}`).join(' · ') : 'no dump yet';
+    const a = d.length === 2 ? stackFirstDiff(d[0].mem, d[1].mem) : null;
+    $('tcStackDiff').textContent = d.length < 2 ? '' : a == null ? 'dump 1 and dump 2 are the same' : 'lowest address that differs between dump 1 and dump 2: 0x' + a.toString(16).toUpperCase();
+  }
+  async function stackDump() {
+    const btn = $('tcStackDump'); btn.disabled = true; $('tcStackState').textContent = 'reading 1 KB …';
+    try {
+      const reqs = []; for (let k = 0; k < STACK_N / 32; k++) reqs.push({ addr: STACK_FROM + k * 32, n: 32 });
+      const mem = await readBlocks(0x40, reqs, 'stack', true);
+      if (!mem) { $('tcStackState').textContent = 'no reply'; return; }
+      const d = stackLoad(); d.push({ when: new Date().toLocaleString(), mem }); while (d.length > 2) d.shift();
+      localStorage.setItem('td3.stackDumps', JSON.stringify(d));
+      stackShow(); log('…', null, 'stack dump read (0x20001620–0x20001A1F, 32 reads)');
+    } finally { btn.disabled = false; }
+  }
+  function stackCopy() {
+    const d = stackLoad(); if (!d.length) { $('tcStackState').textContent = 'no dump yet'; return; }
+    const a = d.length === 2 ? stackFirstDiff(d[0].mem, d[1].mem) : null;
+    const t = d.map((x, i) => stackText(`stack dump ${i + 1}${$('tcInspLabel').value.trim() ? ' – ' + $('tcInspLabel').value.trim() : ''}`, x.mem, x.when)).join('\n\n') +
+      (d.length === 2 ? '\n\n# lowest address that differs between dump 1 and dump 2: ' + (a == null ? 'none' : '0x' + a.toString(16).toUpperCase()) : '');
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => { $('tcStackState').textContent = 'copied'; }, () => { $('tcStackState').textContent = 'copy failed'; });
   }
   async function trkLoad() {
     const t = await readCurTrack();
@@ -881,6 +924,11 @@
           <span id="tcInspState" class="muted"></span></div>
         <p class="muted">Read only. Coloured: Snapshot = changed since the previous snapshot; Live = differs from the last snapshot.</p>
         <div id="tcInspOut"></div>
+        <div class="row" style="margin-top:10px"><button id="tcStackDump" title="Reads RAM 0x20001620–0x20001A1F (1 KB, 32 reads, read only) and keeps the last two dumps">Stack dump</button>
+          <button id="tcStackCopy" title="Label line + both dumps (address and hex, 16 bytes per line)">Copy as text</button>
+          <span id="tcStackState" class="muted"></span></div>
+        <p class="muted">Dump 1 directly after switching on, then use everything for a few minutes (play, chains, live edit, track, randomize, read config), then dump 2.</p>
+        <div id="tcStackDiff" class="muted"></div>
       </div>
     </div>
 
@@ -935,6 +983,7 @@
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
     $('tcTr').oninput = e => { const v = Number(e.target.value); $('tcTrVal').textContent = v ? '+' + v : '0'; };
     $('tcTr').onchange = e => trSet(Number(e.target.value));
+    $('tcStackDump').onclick = stackDump; $('tcStackCopy').onclick = stackCopy; stackShow();
     $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
     $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
     $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };

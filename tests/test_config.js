@@ -349,5 +349,16 @@ test('track builder in the Patterns tab', () => {
   assert(/id="trackView"/.test(html) && /id="tkWrite"/.test(html) && /id="tkSave"/.test(html), 'panel');
   assert(/writeTrack/.test(fs.readFileSync(path.join(__dirname, '../web/v2/td3config.js'), 'utf8')), 'writeTrack exported');
 });
+test('stack dump: text with full addresses, 64 lines, lowest differing address', () => {
+  const m1 = {}, m2 = {};
+  for (let a = C.STACK_FROM; a < C.STACK_FROM + C.STACK_N; a++) { m1[a] = 0xAA; m2[a] = 0xAA; }
+  assert(C.stackFirstDiff(m1, m2) === null, 'same = null');
+  m2[0x1900] = 0x12; m2[0x19F0] = 0x34;
+  assert(C.stackFirstDiff(m1, m2) === 0x20001900, 'lowest differing');
+  const t = C.stackText('x', m2, 'now').split('\n');
+  assert(t.length === 65 && t[0] === '# x  (now)' && t[1].startsWith('0x20001620  AA AA'), 'header and first line');
+  assert(t[64].startsWith('0x20001A10'), 'last line');
+  assert(C.splitReads([{ addr: C.STACK_FROM, n: C.STACK_N }]).every(q => q.n <= 32), 'reads of max. 32 bytes');
+});
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
