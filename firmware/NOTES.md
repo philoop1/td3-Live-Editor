@@ -709,3 +709,20 @@ einfachen Literal-Tausche), Klemme 0x080096C0, &3 → &7 an 4 Stellen, die Taste
   übersehene Bearbeitungs- oder Speicherstelle kann Zusatzdaten falscher Patterns im EEPROM speichern.
 - Am Gerät bestätigt (Nutzer, 25.12.2026): Kette 2–5 geht, 8er-Kette im Play-Modus nicht → keine feste
   Aufteilung 1–4/5–8, nur die Klemme auf 4 (0x080096C0), wie aus dem Code erwartet.
+
+### Bauplan „8 zum Abspielen“ (Stand 25.12.2026, noch nicht gebaut)
+
+- Erkenntnis: rv0 dekodiert beim Pattern-Wechsel die 16 B des Patterns in den Abspielpuffer
+  (0x08005514: 0x080059D8(B88-Slot → 0x20000D54)). Die 16-B-Blöcke sind also die eigentliche Abspielquelle.
+- Bausteine: cw (Klemme-Wrapper, merkt erster/Ende in RAM 0x200015F0, ~26 B), eff (Fortschalten
+  0x0800814C: letzter = max(0xBF0, gemerktes Ende−1), nur wenn 0xBEC = gemerkter erster und 0xBF0−0xBEC = 3,
+  ~38 B), cp (Zeiger auf die 16 B: B88-Slot für k = akt−(+7) < 4, sonst EEPROM → 0x200015E0, ~36 B), Stellen
+  A 0x080054D0, B 0x080054FC, C 0x08004500, D 0x080093FC in place; Literale ~8 B. Zusammen ~110 B.
+- Nutzerwunsch Write-Modus: Beim Umschalten auf Write die 4er-Fenster-Gruppe mit dem laufenden Pattern
+  bearbeiten (+7 = max(erster, akt−3), B88 über 0x080093E0 neu laden), Wiedergabe bleibt 8 lang. ~30 B,
+  Einstiegsstelle vermutlich 0x0800F8D2 (bl 0x08007B44 / 0x08006E38) – noch zu bestätigen.
+- Nutzer-Bug: Clear+Start im Write-Modus würfelt (0x0800DE94, Zähler 0xB28/0xB30, Flag +0x24B), aber Start
+  schaltet zusätzlich Stopp. Start-Handler noch zu finden; er soll bei gesetztem +0x24B nichts tun.
+- Platz: frei ~76 B verstreut. Zusätzlich möglich: unbenutzte (Null-)Einträge der Vektortabelle,
+  0x08002910–0x08002947 (56 B), 0x080028D4–E7 (20), 0x080028EC–FF (20). Risiko: Würde je ein solcher
+  Interrupt aktiviert, stürzt das Gerät ab – das tut es mit Eintrag 0 aber heute schon.
