@@ -642,3 +642,9 @@ Korrektur zu §4: 0x20000BEC ist der Kettenanfang, nicht „nächster Slot“.
   16-B-Zusatzdaten aller Kettenpatterns beim Wählen in den Puffer 0x20001B88 (= Zustand+0x144, 4×16 B,
   0x08002DA4); Zugriff ((aktueller−erster) & 3)·16 (0x08004500). Auf 8: 64 B freies RAM nötig (keins
   bekannt), Puffer verlegen, 17 Literal- + ≥5 „+0x144“-Zugriffe und alle `& 3` ändern → nicht empfohlen.
+- Puffer 0x20001B88 (rv0-Zusatzdaten der Kette): gefüllt beim Wählen (0x08002DA4), am Gerät bearbeitet
+  (z. B. 0x08004DD4 setzt Bit 6 = Slide), Blockkopien über 0x08005398 (aus 0x0800EBC2/0x0800FDB0/
+  0x0800FE16), gespeichert über 0x08009100 nach EEPROM 0x6000. Der Stock-Befehl 78 (0x08003A24) schreibt
+  nur das 56-B-Behringer-Format und 0x20000D54, nicht die 16 B → App-Live-Edit und rv0-Gerät-Edit können
+  auseinanderlaufen (Länge/Triolen). Welche Länge beim Abspielen gilt (+0x32 im Stock-Puffer oder 0xE im
+  16-B-Block), ist noch zu prüfen.
