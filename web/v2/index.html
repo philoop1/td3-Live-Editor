@@ -205,12 +205,12 @@
         <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
         <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step)"><input id="tripSw" type="checkbox"> tripl</label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
-        <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write</label>
         <label id="instantWrap" hidden title="Plus firmware: every change goes out at once (no 300 ms wait, at most one write per 60 ms); stage 2 plays it at once, also while running"><input id="instantSw" type="checkbox"> at once</label>
         <label id="liveWrap" hidden title="Patched firmware (plus): the editor follows the pattern the TD-3 plays and every change is written to it at once. Off: nothing is written, nothing followed – to try things safely"><input id="liveSw" type="checkbox"> Live</label>
