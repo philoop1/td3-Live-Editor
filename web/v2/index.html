@@ -1965,7 +1965,9 @@ function sgPlusMode() {
 function sgModeUi() {
   const m = $('sgMode').value;
   $('sgHelp').textContent = SG_HELP[m];
-  $('sgBpm').closest('label').style.opacity = m === 'clock' || m === 'ram' ? '.45' : '1';
+  // not used with TD-3 clock / RAM: dashed border (readable, no dimming)
+  $('sgBpm').style.borderStyle = m === 'clock' || m === 'ram' ? 'dashed' : '';
+  $('sgBpm').title = m === 'clock' || m === 'ram' ? 'Not used in this timing mode (the TD-3 sets the tempo)' : '';
 }
 $('sgMode').onchange = () => { save(S.plus && S.plus.ramSong ? 'td3.songModePlus' : 'td3.songMode', $('sgMode').value); sgModeUi(); };
 $('sgBpm').onchange = () => { save('td3.songBpm', Number($('sgBpm').value)); if (SG.follower) SG.follower.setTempo(sgMsps()); };

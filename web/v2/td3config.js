@@ -782,6 +782,7 @@
     const g = st.globals;
     for (const s of SETTINGS) { const el = $('tcS_' + s.key); if (el && g) el.value = g[s.key]; }
     if (g) mtRender(g.mtrig);
+    btnRender();
     $('tcGState').textContent = g ? 'read ' + new Date().toTimeString().slice(0, 8) : '';
   }
   function renderPatch() {
@@ -825,6 +826,8 @@
   #td3cfgView .tcGlob { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   @media (max-width: 900px) { #td3cfgView .tcGlob { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   #td3cfgView .tcName { line-height: 1.2; }
+  #td3cfgView .tcGlob label.tcBtnL { justify-content: flex-start; }      /* buttons right after the name */
+  #td3cfgView .tcGlob .tcName { min-width: 6.5em; }
   #td3cfgView .tcGlob select { width: 8.5em; }   /* same width everywhere (MIDI In has a long option) */
   #td3cfgView .tcSec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
   #td3cfgView .danger { border-color: var(--bad); color: var(--bad); }
@@ -843,6 +846,11 @@
   `;
   // global settings in three rows: MIDI · trigger / clock · the rest; every name on two lines
   const GLOB_ORDER = ['out', 'in', 'transpose', 'bend', 'mtrig', 'pol', 'rate', 'clock', 'prio', 'accent'];
+  const BTN_KEYS = ['pol', 'prio'];
+  function btnRender() {
+    for (const k of BTN_KEYS) for (const b of document.querySelectorAll(`.tcBtns[data-k="${k}"] button`))
+      b.classList.toggle('on', !!st.globals && Number(b.dataset.v) === st.globals[k]);
+  }
   function twoLines(name) { const i = name.lastIndexOf(' '); return `<span class="tcName">${esc(name.slice(0, i))}<br>${esc(name.slice(i + 1))}</span>`; }
   function html() {
     const opt = (s) => { let h = ''; for (let v = s.lo; v <= s.hi; v++) h += `<option value="${v}">${esc(label(s, v))}</option>`; return h; };
@@ -857,9 +865,13 @@
     <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
       <div class="tcGrid tcGlob">${GLOB_ORDER.map(k => SETTINGS.find(x => x.key === k)).map(s => s.key === 'mtrig'
         // one byte on the TD-3 (0 off, 1 on + slide, 2 on + legato), shown as SynthTribe does: switch + mode
-        ? `<label>${twoLines(s.name)} <span class="row" style="gap:4px;flex-wrap:nowrap;white-space:nowrap"><button id="tcMtOn" title="Multiple trigger on / off">Off</button>
+        ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row" style="gap:4px;flex-wrap:nowrap;white-space:nowrap"><button id="tcMtOn" title="Multiple trigger on / off">Off</button>
              <span id="tcMtMode" class="row" style="gap:0;flex-wrap:nowrap"><button data-m="1" title="On: notes are slid (14 01 00)">Slide</button><button data-m="2" title="On: notes are legato (14 02 00)">Legato</button></span></span>
              <select id="tcS_mtrig" hidden>${opt(s)}</select></label>`
+        : BTN_KEYS.includes(s.key)
+        // few values: buttons (the hidden menu keeps the value and sends the change)
+        ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row tcBtns" data-k="${s.key}" style="gap:0;flex-wrap:nowrap">${s.names.map((n, v) => `<button data-v="${v}">${esc(n)}</button>`).join('')}</span>
+             <select id="tcS_${s.key}" hidden>${opt(s)}</select></label>`
         : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
       <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
     </div>
@@ -969,7 +981,7 @@
     sel.innerHTML = ''; for (let i = 0; i <= n; i++) sel.innerHTML += `<option value="${i}">${i}</option>`;
     sel.value = keep && Number(keep) <= n ? keep : '1';
     const mono = $('tcPolyMode').value === '3';
-    for (const el of document.querySelectorAll('.tcMono')) el.style.opacity = mono ? 1 : 0.6;
+    for (const el of document.querySelectorAll('.tcMono')) for (const f of el.querySelectorAll('select')) f.style.borderStyle = mono ? '' : 'dashed';
     $('tcPolyNr').disabled = $('tcPolyPrio').disabled = !mono;
   }
 
@@ -979,6 +991,10 @@
     const view = $('td3cfgView'); view.innerHTML = html();
     $('tcReadAll').onclick = readAll;
     for (const s of SETTINGS) $('tcS_' + s.key).onchange = e => setSetting(s, Number(e.target.value));
+    for (const box of document.querySelectorAll('.tcBtns')) {
+      const s = SETTINGS.find(x => x.key === box.dataset.k);
+      for (const b of box.querySelectorAll('button')) b.onclick = e => { e.preventDefault(); setSetting(s, Number(b.dataset.v)); };
+    }
     mtInit();
     $('tcPolyRead').onclick = readPoly;
     $('tcPolyDev').onchange = fillNr; $('tcPolyMode').onchange = fillNr; fillNr();
