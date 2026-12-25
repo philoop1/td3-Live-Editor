@@ -661,3 +661,6 @@ Korrektur zu §4: 0x20000BEC ist der Kettenanfang, nicht „nächster Slot“.
 
 Ketten auf 8: braucht 128 B am Stück (Heap 64 + untere 64 B Stack, nur wenn der Stack nie unter
 0x20001660 reicht) oder zwei Hälften (1–4 alt, 5–8 im Heap, ~40 B Flash für die Umrechnung).
+- Transpose-Skala (Track-Nibble, Taste, 48 t): 0 = ±0, 1..12 = +1..+12 Halbtöne (nur aufwärts), >12 → 0.
+  Track-Takt 0x080094E4 → state+0xF → 0x08004F22 → +0x54 / 0x3CC → 0x080064C4 → 0x444 → Notenausgabe.
+  Nach dem Einschalten 0 (Dump 01). Aufnahme 0x0800E992 schreibt den eingestellten Transpose ins Nibble.
