@@ -707,3 +707,5 @@ einfachen Literal-Tausche), Klemme 0x080096C0, &3 → &7 an 4 Stellen, die Taste
   Daten von Pattern 5–8 auf die Plätze 1–4.
 - Schätzung ~90–110 B Code; frei ~76 B → vorher 40/42 zusammenlegen (~20–30 B). Risiko mittel: eine
   übersehene Bearbeitungs- oder Speicherstelle kann Zusatzdaten falscher Patterns im EEPROM speichern.
+- Am Gerät bestätigt (Nutzer, 25.12.2026): Kette 2–5 geht, 8er-Kette im Play-Modus nicht → keine feste
+  Aufteilung 1–4/5–8, nur die Klemme auf 4 (0x080096C0), wie aus dem Code erwartet.
