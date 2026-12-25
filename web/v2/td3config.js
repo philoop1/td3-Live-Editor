@@ -869,10 +869,9 @@
   function html() {
     const opt = (s) => { let h = ''; for (let v = s.lo; v <= s.hi; v++) h += `<option value="${v}">${esc(label(s, v))}</option>`; return h; };
     return `
-    <div class="row" style="justify-content:space-between">
-      <div class="row"><button id="tcReadAll" title="Version, settings and poly chain state (08 00, 75, 02, 7E)">↻ Read from TD-3</button>
-        <span>Firmware</span> <span id="tcVer" class="pill">–</span></div>
+    <div class="row"><button id="tcReadAll" title="Version, settings and poly chain state (08 00, 75, 02, 7E)">↻ Read from TD-3</button>
       <span class="muted">Every message sent and received is in the log at the bottom.</span>
+      <span style="margin-left:12px">Firmware</span> <span id="tcVer" class="pill">–</span>
     </div>
     <p id="tcConnHint" class="warn" hidden></p>
 
