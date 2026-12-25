@@ -87,12 +87,12 @@
   #editMain:fullscreen #rotateHint { display: none !important; }
   #editMain:-webkit-full-screen #rotateHint { display: none !important; }
   #editMain:fullscreen #fsExit { display: inline-block; }
-  #editMain:fullscreen .cell .flags { display: none; }
+  #editMain:fullscreen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 10px; }
   #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
   #editMain:fullscreen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
   #editMain:fullscreen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
   #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
-  #editMain:-webkit-full-screen .cell .flags { display: none; }
+  #editMain:-webkit-full-screen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 10px; }
   #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
   #editMain:-webkit-full-screen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
   #editMain:-webkit-full-screen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
@@ -101,12 +101,16 @@
   #editMain:fullscreen > .row:first-child { overflow-x: auto; }
   #editMain:fullscreen > .row:first-child label { white-space: nowrap; }
   #editMain:fullscreen > .row:first-child button, #editMain:fullscreen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
-  #editMain:fullscreen #undoSlot, #editMain:fullscreen #info { display: none; }
+  #editMain:fullscreen #undoSlot { display: none; }
+  #editMain:fullscreen #playRow { margin-top: 6px; }
+  #editMain:fullscreen #playRow button, #editMain:fullscreen #playRow input { padding: 3px 7px; }
   #editMain:-webkit-full-screen > .row:first-child, #editMain:-webkit-full-screen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
   #editMain:-webkit-full-screen > .row:first-child { overflow-x: auto; }
   #editMain:-webkit-full-screen > .row:first-child label { white-space: nowrap; }
   #editMain:-webkit-full-screen > .row:first-child button, #editMain:-webkit-full-screen > .row:first-child select { padding: 3px 7px; white-space: nowrap; }
-  #editMain:-webkit-full-screen #undoSlot, #editMain:-webkit-full-screen #info { display: none; }
+  #editMain:-webkit-full-screen #undoSlot { display: none; }
+  #editMain:-webkit-full-screen #playRow { margin-top: 6px; }
+  #editMain:-webkit-full-screen #playRow button, #editMain:-webkit-full-screen #playRow input { padding: 3px 7px; }
   #editMain:-webkit-full-screen #fsExit { display: inline-block; }
   /* song view */
   .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
@@ -217,7 +221,7 @@
   </div>
 
   <div class="panel" id="editPanel">
-    <div class="row">
+    <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 (MIDI Start) – with Send clock also the clock at the BPM (TD-3 on external / MIDI clock); again: Stop">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
       <label title="Send MIDI clock at the BPM with Start (the TD-3 must be set to external / MIDI clock)"><input id="sendClock" type="checkbox"> Send clock</label>
@@ -2421,7 +2425,13 @@ $('fsBtn').onclick = () => {
   const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {});
 };
 $('fsExit').onclick = fsLeave;
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; draw(); });
+// editor full screen: Play / BPM / ▲▼ / Rotate come along (moved under the editor, back on exit)
+function fsPlayRow() {
+  const fs = (document.fullscreenElement || document.webkitFullscreenElement) === $('editMain');
+  if (fs && $('playRow').parentElement !== $('editMain')) $('editMain').appendChild($('playRow'));
+  else if (!fs && $('playRow').parentElement !== $('editPanel')) $('editPanel').prepend($('playRow'));
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsPlayRow(); gridBuiltFor = ''; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
 
