@@ -58,6 +58,12 @@ test('patched firmware commands', () => {
   eq(C.B.trackWrite(0, C.barByte(1, 2, 3)), '44 00 00 03 0A');   // B3, transpose 3 = 0x3A
   eq(C.B.trackWrite(249, 0xFF), '44 0F 09 0F 0F');
   assert.throws(() => C.B.trackWrite(0xFB, 0));       // index > 0xFA
+  eq(C.B.ramRead(0x1FE0, 32), '40 60 3F 20');          // last allowed block ends exactly at 0x2000
+  assert.throws(() => C.B.ramRead(0x1FE1, 32));       // would read past 0x2000: HardFault on stage 4b
+  assert.throws(() => C.B.ramRead(0x2000, 1));
+  assert.throws(() => C.B.ramRead(-1, 1));
+  const fixed = [...C.inspectRequests(), ...C.splitReads(C.RUN_READS), C.SONG_POS_READ, { addr: C.STACK_FROM, n: C.STACK_N }];
+  for (const q of fixed) assert.ok(q.addr + q.n <= 0x2000, 'fixed RAM read past 0x2000');
   assert.throws(() => C.B.trackWrite(0xFA, 0xFA));    // length-1 <= 0xF9
   assert.throws(() => C.B.trackWrite(3, 0x100));
 });

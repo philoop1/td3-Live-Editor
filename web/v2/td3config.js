@@ -42,6 +42,7 @@
   const CAL_POINTS = 5;                                     // 0..4 = 1 V .. 5 V
   const CAL_UP = 0x01, CAL_DOWN = 0x02, CAL_SHOW = 0x00;    // 01 = PWM value up, 02 = down, 00 = output only
 
+  const RAM_END = 0x2000;          // 40 reads only below this (13-bit address; stage 4b has no check)
   const B = {
     version: () => msg(0x08, 0x00),                         // -> 09 00 a b c
     readGlobals: () => msg(0x75),                           // -> 76 + 10 bytes
@@ -71,7 +72,13 @@
     calDefault: () => msg(0x0D, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00),
     calExit: () => msg(0x03, 0x00),
     // ---- patched firmware (NOTES.md §5, phase 1, read only; unlocked only by the read probe) ----
-    ramRead: (addr, n) => msg(0x40, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),      // -> 41 lo hi n' nibbles
+    // stage 4b dropped the range check in the firmware: a read past 0x2000 HardFaults the TD-3
+    // (power cycle needed), so the app refuses it here – addr 0..0x1FFF and addr + n <= 0x2000
+    ramRead(addr, n) {
+      n = clamp(n, 1, 32);
+      if (!Number.isInteger(addr) || addr < 0 || addr + n > RAM_END) throw new Error('RAM read must stay below 0x2000');
+      return msg(0x40, addr & 0x7F, (addr >> 7) & 0x7F, n);                               // -> 41 lo hi n' nibbles
+    },
     eepromRead: (addr, n) => msg(0x42, addr & 0x7F, (addr >> 7) & 0x7F, clamp(n, 1, 32)),   // -> 43 lo hi n' nibbles
     // ---- firmware "plus" (NOTES.md §7): 40 / 42 / 44 / 58 ----
     // 44 i1 i0 v1 v0 (nibbles, high first), no reply: bar i of the track SELECTED ON THE TD-3.
