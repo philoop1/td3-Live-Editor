@@ -743,3 +743,14 @@ Image-sha256 2bc84669f0c5. Neue/geänderte Bereiche (alle per Disassembly geprü
 Bekannt: Bearbeiten am Gerät während einer 8er-Kette wirkt auf die ersten 4 Patterns der Kette; das
 Write-Fenster „Gruppe des laufenden Patterns“ ist noch nicht drin (Einstieg/Speicherzeitpunkt unklar).
 LEDs zeigen bei 8er-Ketten nur die ersten 4.
+
+## 10. Eigenes Flash-Skript `firmware/flash.py` (25.12.2026)
+
+Windows, keine Zusatzpakete (winmm über ctypes). Protokoll wie rv0s Flasher: 02 → 03 Modus (00 läuft,
+31 Update), 03 30 → 01 (Neustart bzw. Start), danach jeder Block der Datei → 01 00 00.
+- `python firmware\flash.py DATEI.syx`: prüft Datei (Größe, Prüfsumme, sha256), sichert alle 64 Patterns
+  (77/78) in `TD-3_patterns_backup_….syx` im aktuellen Ordner, fragt nach, flasht. Bricht es ab: noch einmal
+  starten, es macht im Update-Modus weiter.
+- `--no-backup`, `--yes`, `--port NAME` (Standard „TD-3“), `--list`, `--selftest [DATEI]` (simulierte TD-3).
+- Getestet: nur gegen die Simulation und `--list` (liest nur Portnamen). Echte MIDI-Übertragung über winmm
+  noch nicht am Gerät geprüft – wenn es hakt, bleibt die TD-3 im Update-Modus, dann rv0s Flasher nehmen.
