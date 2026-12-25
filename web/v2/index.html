@@ -712,11 +712,13 @@ $('view').addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) { cancelDrag(); return; }   // second finger: pinch, not editing
   lastPointer = ev.pointerType || 'mouse';
   if (S.mode !== 'edit' || !S.geo) return;
-  if (ev.button === 2) {
-    // right button: drag = mark notes with a rectangle
+  if (ev.button === 2 || (ev.button === 0 && ev.shiftKey)) {
+    // right button, or Shift + left button (Opera's mouse gestures take right-button drags):
+    // drag = mark notes with a rectangle
     const h = hitStep(ev);
+    ev.preventDefault();
     $('view').setPointerCapture(ev.pointerId);
-    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true };
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1 };
     return;
   }
   if (ev.button !== 0) return;
@@ -758,7 +760,7 @@ $('view').addEventListener('pointermove', ev => {
   const h = hitStep(ev), g = S.geo;
   const dx = Math.abs(h.x - drag.x0), dy = Math.abs(h.y - drag.y0);
   if (drag.kind === 'rpending') {
-    if (ev.pointerType === 'mouse' && !(ev.buttons & 2)) { endDrag(); return; }   // button already up
+    if (ev.pointerType === 'mouse' && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     if (dx < g.w * 0.25 && dy < g.semi * 0.8) return;
     drag.kind = 'band';
     S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
@@ -784,7 +786,7 @@ $('view').addEventListener('pointermove', ev => {
     } else return;
   }
   if (drag.kind === 'band') {
-    if (ev.pointerType === 'mouse' && !(ev.buttons & 2) && drag.right) { endDrag(); return; }   // button already up
+    if (ev.pointerType === 'mouse' && drag.right && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     S.band.x1 = h.x; S.band.y1 = h.y;
     bandSelect(); draw();
     return;
@@ -834,7 +836,7 @@ $('view').addEventListener('pointercancel', cancelDrag);
 // the right button's release does not always reach the graph: end a marking rectangle on
 // any release in the window too
 addEventListener('pointerup', () => { if (drag && drag.right) endDrag(); });
-addEventListener('mouseup', ev => { if (ev.button === 2 && drag && drag.right) endDrag(); });
+addEventListener('mouseup', ev => { if ((ev.button === 2 || ev.button === 0) && drag && drag.right) endDrag(); });
 
 // ---------- move notes up / down ----------
 // the marked notes, or all notes when none is marked; nothing moves if one would leave C1..C4
