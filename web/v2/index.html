@@ -209,6 +209,7 @@
         <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <label id="edTrWrap" hidden>Transpose <select id="edTr"></select></label>
         <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
@@ -1007,6 +1008,8 @@ for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.va
 // ---------- take the running pattern ----------
 // Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
 // its slot in the background; at 100 % writing is switched on.
+for (let t = 0; t <= 12; t++) $('edTr').add(new Option(t ? '+' + t : '0', t));
+$('edTr').onchange = () => TD3CFG.trSet(Number($('edTr').value));
 $('rndBtn').onclick = async () => {
   if (!await TD3CFG.randomize()) return;
   await sleep(150);
@@ -2523,6 +2526,7 @@ const HELP = {
   'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
   '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
+  '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],
   '#rndBtn': ['Randomize', 'Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay). The editor then fetches it. No undo on the TD-3.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],

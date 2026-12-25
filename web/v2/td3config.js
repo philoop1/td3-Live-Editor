@@ -710,7 +710,8 @@
   }
   async function trLoad() {
     const v = await readByte(TRANSPOSE_SEL_ADDR, 'RAM chosen transpose');
-    if (v != null && v <= 12) { $('tcTr').value = v; $('tcTrVal').textContent = v ? '+' + v : '0'; }
+    const el = document.getElementById('edTr');                 // the transpose menu in the editor bar
+    if (el && v != null && v <= 12) el.value = v;
   }
   async function trSet(t) {
     if (!st.feats.transpose || st.no48) return;
@@ -804,11 +805,12 @@
       'Not probed: the read probe is sent only when 08 00 reports n0nx0xed 30.3.x (stock 1.3.7 never gets unknown commands).';
     for (const el of document.querySelectorAll('.tcRam')) el.disabled = !st.feats.ramRead;
     for (const el of document.querySelectorAll('.tcEep')) el.disabled = !st.feats.eepromRead;
-    $('tcPlus').hidden = !(st.feats.trackWrite || st.feats.randomize);
-    $('tcTrkLoad').disabled = !st.feats.trackWrite; $('tcRnd').disabled = !st.feats.randomize;
+    $('tcPlus').hidden = !st.feats.trackWrite;
+    $('tcTrkLoad').disabled = !st.feats.trackWrite;
     if (!st.feats.trackWrite) { st.trk = null; }
     const ui = plusUi(st.feats, st.no48);
-    $('tcTrBox').hidden = !ui.trShown; $('tcTr').disabled = !ui.trEnabled;
+    const trW = document.getElementById('edTrWrap');
+    if (trW) { trW.hidden = !ui.trShown; $('edTr').disabled = !ui.trEnabled; trW.title = ui.trMsg || 'Plus firmware: transposes the playing pattern at once (48, 0 to +12 semitones), like the transpose key'; }
     if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
     $('tcIwHint').hidden = !ui.iwShown;
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
@@ -934,8 +936,7 @@
         <div id="tcPOut" style="margin-top:6px"></div>
       </div>
       <div id="tcPlus" hidden style="margin-top:10px">
-        <div class="row"><button id="tcRnd" class="danger" title="58: new notes, accents and slides for the active pattern; length and triplets stay">🎲 Randomize…</button></div>
-        <div class="row" style="margin-top:8px"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
+        <div class="row"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
           <span id="tcTrkState" class="muted"></span></div>
         <div id="tcTrkHead" hidden class="row" style="margin-top:6px">Track <b id="tcTrkNo"></b>
           <label>Length <input id="tcTrkLen" type="number" min="1" max="250" style="width:64px"></label>
@@ -943,10 +944,7 @@
           <span class="muted">Only changed bars are sent (44, ~25 ms apart), then read back with 42. Writes always go to the track selected on the TD-3.</span></div>
         <div id="tcTrkBars"></div>
       </div>
-      <div id="tcTrBox" hidden class="row" style="margin-top:10px">
-        <label title="48 t: transpose at once (0–12); read back from 0x20000444">Transpose <input id="tcTr" type="range" min="0" max="12" step="1" value="0" style="width:180px"></label>
-        <b id="tcTrVal">0</b> <span id="tcTrState" class="muted"></span>
-      </div>
+      <span id="tcTrState" hidden></span>
       <p id="tcIwHint" hidden class="muted">Write at once (78 plays at once on stage 2): the switch “at once” next to Auto-write in the editor.</p>
       <div id="tcInsp" hidden style="margin-top:12px">
         <h2>RAM inspector</h2>
@@ -1017,11 +1015,10 @@
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
-    $('tcTr').oninput = e => { const v = Number(e.target.value); $('tcTrVal').textContent = v ? '+' + v : '0'; };
-    $('tcTr').onchange = e => trSet(Number(e.target.value));
+
     $('tcStackDump').onclick = stackDump; $('tcStackCopy').onclick = stackCopy; stackShow();
     $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
-    $('tcRnd').onclick = randomize; $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
+ $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
     $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };
     $('tcLogClear').onclick = () => { $('tcLog').innerHTML = ''; };
     $('tcLogCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('tcLog').innerText);
@@ -1105,5 +1102,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, trSet, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
 })(typeof window !== 'undefined' ? window : this);
