@@ -38,6 +38,12 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x080093FC, 18): "66fe75cfde54103b",    # end of 0x080093E0: B88 slot                          -> SD
     (0x0800814C, 4): "42308e6f16b858d2",     # stock chain advance: load last/current              -> SE
     (0x0800DF14, 14): "a21fadb52f302d19",    # key scan: skip while randomize flag = 1             -> SF
+    (0x08002A3E, 14): "d03cc38283f2d7d7",    # dead stock delay loop (no reference)                 -> K1
+    (0x080086DA, 14): "5f5e6c6e8225cccb",    # dead LED-mode tail                                   -> K2
+    (0x080051EA, 2): "e5b05d8f4b55456f",     # chain keys: cmp r3, #3 (later key)                   -> KA
+    (0x080051FA, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KB
+    (0x08005304, 2): "e5b05d8f4b55456f",     # chain keys: cmp r3, #3 (earlier key)                 -> KC
+    (0x08005314, 4): "d8650a31574c2a8e",     # chain keys: add.w r8, r8, #1                         -> KD
 }
 
 

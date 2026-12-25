@@ -16,7 +16,7 @@
 @   Clear+Start no longer also starts/stops: while the randomize flag (+0x24B = 1) skips key handling,
 @   the held-key mask (+0x268) is still updated, so Start gives no "pressed" edge afterwards.
 @ Chains up to 8 patterns for playback (rv0: 4). rv0 keeps its 4-pattern buffers and state (+7 first,
-@   +8 count <= 4); the real chain is remembered at 0x200015F0 (first, end; unused heap) by CW and the
+@   +8 count <= 4); the real chain is remembered at 0x200015F2 (first, last; unused heap) by K1..K4 and the
 @   stock chain advance plays up to it (EFF). Patterns outside rv0's 4-window get their 16-byte data
 @   from EEPROM into 0x200015E0 (CP) instead of the 0x20001B88 slot. Editing on the device still works
 @   on the first 4 patterns of the chain.
@@ -124,15 +124,16 @@ fin:
     b.w     0x0800A9B0
 
 @@ region CW 0x08003638 28
-@ wrapper for rv0's chain clamp 0x080096C0 (r0 group, r1 A/B, r2 first, r3 count from the keys):
-@ remember first and end = first + raw count, then clamp as before. Callers 0x0800E0D6/E3AC/E430.
+@ wrapper for rv0's chain clamp 0x080096C0 (r0 group, r1 A/B, r2 first, r3 count <= 4).
+@ A count other than 4 ends a remembered long chain: 0x200015F2 (first) gets 0xF0, which matches
+@ no pattern. Callers 0x0800E0D6/E3AC/E430.
 cw:
+    cmp     r3, #4
+    beq     cwd
     movw    ip, #0x15f0
     movt    ip, #0x2000
-    strb.w  r2, [ip]
-    adds    r3, r2
-    strb.w  r3, [ip, #1]
-    subs    r3, r2
+    strb.w  ip, [ip, #2]
+cwd:
     b.w     0x080096C0
 
 @@ region VEC 0x080028D4 120
@@ -159,13 +160,14 @@ cpe:
     ldr     r0, lit_tmp
     pop     {r4, pc}
     .word   0x08002AAB
-    nop
-    nop
-    nop
+k4:
+    add.w   r8, r8, #1
+    bx      lr
     nop
     .word   0x08002AAB
 @ eff: at the stock chain advance 0x0800814C (r1 = 0x20000BE4): r2 = last slot, r0 = current.
-@ If this is rv0's clamped 4-chain (last = first + 3) of the remembered chain, play up to its end.
+@ If this is rv0's clamped 4-chain (last = first + 3) of the remembered chain (0x200015F2 first,
+@ 0x200015F3 last, written by the key helper K1..K4), play up to its last pattern.
 eff:
     ldr     r2, [r1, #0xc]
     ldr     r0, [r1, #8]
@@ -173,13 +175,13 @@ eff:
     cmp     r0, r2
     bne     effd
     ldr     r3, lit_tmp
-    ldrh    r3, [r3, #16]
+    ldrh    r3, [r3, #18]
     subs    r0, #3
     eors    r0, r3
     lsrs    r3, r0, #8
     lsls    r0, r0, #24
     bne     effd
-    subs    r3, #1
+    nop
     cmp     r3, #8
     bge     effd
     cmp     r3, r2
@@ -192,11 +194,12 @@ lit_tmp:
     .word   0x200015E0
 lit_b88:
     .word   0x20001B88
-    nop
-    nop
-    nop
-    nop
-    nop
+@ k3: r3 = first, r8 = key distance (1..7), r1 = 0x200015F0
+k3:
+    add     r3, r8
+    strb    r3, [r1, #3]
+    usat    r8, #2, r8
+    b       k4
     nop
 
 @@ region SA 0x080054D0 16
@@ -391,3 +394,36 @@ t48:
     b.w     0x0800A9B0
     nop
     .word   0x20001A44
+
+@@ region K1 0x08002A3E 14
+@ Chain keys (rv0 0x08005164): two pattern keys up to 8 apart (rv0: 4). Replaces "add.w r8, r8, #1"
+@ after "count - 1 = r8". Remembers first and last at 0x200015F2/3 and hands rv0 a count of at
+@ most 4, so its 4-pattern buffers stay safe. Dead stock delay loop (no reference).
+k1f:
+    mov     r3, r7
+    b       k1c
+k1r:
+    ldrb.w  r3, [r4, #0x5b]
+k1c:
+    b.w     0x080086DA
+
+@@ region K2 0x080086DA 14
+@ dead LED-mode tail (only reached from the dead branch at 0x080086A4)
+    movw    r1, #0x15f0
+    movt    r1, #0x2000
+    strb    r3, [r1, #2]
+    b.w     0x08002940
+
+@@ region KA 0x080051EA 2
+@ second key lower than the first: distance limit 3 -> 7 (first = r7)
+    cmp     r3, #7
+
+@@ region KB 0x080051FA 4
+    bl      0x08002A3E
+
+@@ region KC 0x08005304 2
+@ second key higher than the first: distance limit 3 -> 7 (first = +0x5B)
+    cmp     r3, #7
+
+@@ region KD 0x08005314 4
+    bl      0x08002A42

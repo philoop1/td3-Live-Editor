@@ -754,3 +754,23 @@ Windows, keine Zusatzpakete (winmm über ctypes). Protokoll wie rv0s Flasher: 02
 - `--no-backup`, `--yes`, `--port NAME` (Standard „TD-3“), `--list`, `--selftest [DATEI]` (simulierte TD-3).
 - Getestet: nur gegen die Simulation und `--list` (liest nur Portnamen). Echte MIDI-Übertragung über winmm
   noch nicht am Gerät geprüft – wenn es hakt, bleibt die TD-3 im Update-Modus, dann rv0s Flasher nehmen.
+
+## 11. Stufe 3b: Ketten-Tasten bis 8 (25.12.2026)
+
+Befund am Gerät mit Stufe 3: Kette > 4 wird verworfen, es bleibt ein einzelnes Pattern. Ursache: rv0s
+Tastenauswertung 0x08005164 nimmt die Kette nur bei Tastenabstand ≤ 3 an (`cmp r3, #3` bei 0x080051EA,
+neue Taste tiefer, und 0x08005304, neue Taste höher). Die Klemme 0x080096C0 sieht nie mehr als 4.
+Die Länge geht von +0xE über 0x080098C4 direkt nach +8 (8 Leser, u. a. Undo-Kopie 0x08006934 und
+Builder 0x08007B46, beide nur für 4 Pattern) – also darf dort nie mehr als 4 stehen.
+
+Umsetzung:
+- KA/KC: Grenze 3 → 7. KB/KD: `add.w r8, r8, #1` → `bl k1f`/`bl k1r`.
+- K1 (0x08002A3E, tote Warteschleife) → K2 (0x080086DA, toter LED-Rest) → k3/k4 (freie Vektor-Slots):
+  merkt erstes Pattern (0x200015F2) und letztes (0x200015F3), gibt rv0 die Anzahl min(Abstand+1, 4).
+  Erstes Pattern: neue Taste tiefer → r7, sonst +0x5B (r2 ist nach `bl 0x08009570` zerstört).
+- CW: Anzahl ≠ 4 → 0x200015F2 = 0xF0 (passt zu keinem Pattern, lange Kette vergessen).
+- EFF liest jetzt 0x200015F2/3 (erstes, letztes) statt 0x15F0/1 (erstes, Ende).
+- Datei `out/td-3-n0nx0xed_30.3.0-plus-stage3b.syx`, Image-sha256 53a0fa1ae287…, Prüfsumme 0x564A47.
+  Per Disassembly geprüft (CW, VEC, K1, K2, beide Tastenstellen), nicht am Gerät.
+- Rest unverändert: LEDs zeigen 4, Editieren wirkt auf die ersten 4. Randfall: 8er-Kette, dann eine
+  4er-Kette mit gleichem ersten Pattern auf anderem Weg als die Tasten (z. B. SynthTribe) → spielt 8.
