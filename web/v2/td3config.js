@@ -828,7 +828,7 @@
   #tcLog { font: 12px/1.45 Consolas, monospace; color: var(--dim); max-height: 260px; overflow: auto; margin-top: 6px; white-space: pre-wrap; background: #151a23; border-radius: 6px; padding: 6px 8px; }
   #tcLog b { color: var(--text); font-weight: 500; } #tcLog i { font-style: normal; }
   #tcLog .ok b { color: var(--good); } #tcLog .bad i { color: var(--bad); } #tcLog .wr i { color: var(--slide); }
-  #tcLog .t { opacity: .6; }
+  #tcLog .t { opacity: .85; }
   #tcTrkBars { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 4px; margin-top: 6px; max-height: 320px; overflow: auto; }
   .tcBar { display: flex; gap: 3px; align-items: center; font-size: 12px; }
   .tcBar span { width: 26px; text-align: right; color: var(--dim); }
@@ -946,7 +946,7 @@
     if (v === 1 || v === 2) mtMode = v;
     const on = v === 1 || v === 2;
     $('tcMtOn').textContent = on ? 'On' : 'Off'; $('tcMtOn').classList.toggle('on', on);
-    for (const b of document.querySelectorAll('#tcMtMode button')) { b.classList.toggle('on', Number(b.dataset.m) === mtMode); b.style.opacity = on ? 1 : 0.55; }
+    for (const b of document.querySelectorAll('#tcMtMode button')) { b.classList.toggle('on', Number(b.dataset.m) === mtMode); b.style.opacity = on ? 1 : 0.75; }
   }
   function mtSet(v) { const s = SETTINGS.find(x => x.key === 'mtrig'); mtRender(v); setSetting(s, v); }
   function mtInit() {
@@ -962,7 +962,7 @@
     sel.innerHTML = ''; for (let i = 0; i <= n; i++) sel.innerHTML += `<option value="${i}">${i}</option>`;
     sel.value = keep && Number(keep) <= n ? keep : '1';
     const mono = $('tcPolyMode').value === '3';
-    for (const el of document.querySelectorAll('.tcMono')) el.style.opacity = mono ? 1 : 0.35;
+    for (const el of document.querySelectorAll('.tcMono')) el.style.opacity = mono ? 1 : 0.6;
     $('tcPolyNr').disabled = $('tcPolyPrio').disabled = !mono;
   }
 
