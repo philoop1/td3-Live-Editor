@@ -823,3 +823,5 @@ Umsetzung:
   Start + Anzahl muss jetzt unter 0x2000 bleiben, sonst HardFault (Web-App muss das begrenzen).
 - Image jetzt 55 296 B = Maximum 0xD800. Datei `out/td-3-n0nx0xed_30.3.0-plus-stage4b.syx`,
   Datei-sha256 siehe unten, Prüfsumme 0x564DC4. Per Disassembly geprüft, nicht am Gerät.
+- Am Gerät bestätigt (Nutzer, 26.12.2026): Stufe 4b, Program Change schaltet im Stopp sofort um. Läuft der Sequencer, passiert nichts: Die Sperre bei 0x08006238 lässt dann nur CIN 0xB (CC) durch.
+- Idee für Stufe 4c (0 Byte): 0x0800623A `bne 0x080062AE` (38 D1) → `blo 0x080062AE` (38 D3). Im Lauf kommen dann CIN 0xB–0xE durch: CC wie bisher, Program Change (pc1 setzt das Pending, umgeschaltet wird am Pattern-Ende wie bei einer Taste), Channel Pressure (tbb → Epilog, ignoriert), Pitch Bend (Handler 0x080063DC, wirkt dann auch im Lauf). Noten (8/9) bleiben im Lauf gesperrt.
