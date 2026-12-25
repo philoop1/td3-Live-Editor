@@ -281,15 +281,13 @@
   <div id="tkBars"></div>
 </div>
 <div id="configView" class="panel" hidden>
-  <h2>MIDI</h2>
+  <h2>MIDI · Timing</h2>
   <div class="row" id="cfgMidi">
     <label>In <select id="inSel"></select></label>
     <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
     <label>Out <select id="outSel"></select></label>
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
-  </div>
-  <h2 style="margin-top:16px">Timing</h2>
-  <div class="row" id="cfgTiming">
+    <span id="cfgTiming" class="row" style="margin-left:12px">
     <label title="How the app knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), or the app sends the clock itself">Timing <select id="sgMode">
       <option value="clock">TD-3 clock</option>
       <option value="notes">Trigger (notes)</option>
@@ -297,7 +295,9 @@
       <option value="ram" disabled>TD-3 RAM (plus)</option>
     </select></label>
     <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
+    </span>
   </div>
+  <p id="midiHint" class="warn" hidden></p>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
 <div id="songView" class="panel" hidden>
@@ -1174,6 +1174,10 @@ $('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); chang
 $('rotR').onclick = () => { S.edit = TD3.rotate(S.edit, -1); S.sel.clear(); changed(); };
 
 // ---------- MIDI ----------
+function midiHint(t) { $('midiHint').textContent = t || ''; $('midiHint').hidden = !t; }
+// requestMIDIAccess can hang when the browser's MIDI service is stuck (e.g. after a crash)
+setTimeout(() => { if (!S.midi && navigator.requestMIDIAccess && !/no MIDI/.test($('midiState').textContent))
+  midiHint('No answer from the browser\'s MIDI system after 5 s. Close Opera completely (also in the tray), unplug the TD-3 and plug it in again, then start Opera and reload.'); }, 5000);
 function fillPorts() {
   const keepIn = $('inSel').value, keepOut = $('outSel').value;
   for (const [sel, ports] of [[$('inSel'), S.midi.inputs], [$('outSel'), S.midi.outputs]]) {
@@ -1185,6 +1189,9 @@ function fillPorts() {
     else { const td = [...ports.values()].find(p => /td-?3/i.test(p.name)); if (td) sel.value = td.id; }
   };
   pick($('inSel'), keepIn, S.midi.inputs); pick($('outSel'), keepOut, S.midi.outputs);
+  const td = [...S.midi.outputs.values()].some(p => /td-?3/i.test(p.name));
+  midiHint(td ? '' : S.midi.outputs.size ? 'No TD-3 among the MIDI ports. Is it plugged in? Another program (SynthTribe, the flasher, a second tab with this page) may hold it: close that, unplug and plug in the TD-3.'
+    : 'The browser lists no MIDI ports at all. Plug in the TD-3; if it is plugged in, close other MIDI programs and Opera completely, replug it and start again.');
   bindPorts();
 }
 function bindPorts() {
@@ -1231,6 +1238,7 @@ if (navigator.requestMIDIAccess) {
   }, err => {
     $('midiState').textContent = 'no MIDI access'; $('midiState').className = 'pill bad';
     $('midiState').title = String(err);
+    midiHint('The browser gave this page no MIDI access (' + (err && err.name || err) + '). Opera: click the icon left of the address, allow MIDI devices (with SysEx), reload. If it still fails: close Opera completely (also in the tray), unplug the TD-3, plug it in again, start Opera.');
   });
 } else { $('midiState').textContent = 'browser without Web MIDI (use Chrome/Edge)'; $('midiState').className = 'pill bad'; }
 
