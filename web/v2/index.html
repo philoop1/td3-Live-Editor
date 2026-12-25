@@ -281,7 +281,7 @@
   <h2>Track – bars from the chosen group</h2>
   <div class="row" style="justify-content: space-between">
     <div class="row">
-      <label title="Click I–IV in the overview to choose. A track has no group of its own: the TD-3 plays it in the group selected there">Group <b id="tkGrp">I</b></label>
+      <span class="row" style="gap:6px" title="A track has no group of its own: the TD-3 plays it in the group selected there. Only this group's patterns are shown above.">Group <span id="tkGrp" class="row" style="gap:0;flex-wrap:nowrap"></span></span>
       <label title="The track on the TD-3 (1–7). Writing needs this track selected on the TD-3">Track <select id="tkTrk"></select></label>
       <span id="tkLen" class="muted"></span>
       <button id="tkRead" title="Reads this track from the TD-3 (plus firmware)">↓ Read</button>
@@ -1749,6 +1749,7 @@ function renderOverview() {
   if ($('overView').hidden) return;
   let h = '';
   for (let g = 0; g < 4; g++) {
+    if (ARR.m === 'track' && g !== TK.g) continue;     // Track: only the group the track can use
     h += `<div class="ovG${ARR.m === 'track' && g === TK.g ? ' sel' : ''}" data-g="${g}" title="Choose group ${['I', 'II', 'III', 'IV'][g]} for the track">${['I', 'II', 'III', 'IV'][g]}</div>`;
     for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
   }
@@ -2040,13 +2041,14 @@ const TK_GR = ['I', 'II', 'III', 'IV'];
 function tkStore() { localStorage.setItem('td3.track', JSON.stringify({ g: TK.g, t: TK.t, bars: TK.bars })); }
 function tkMsg(m) { $('tkState').textContent = m; }
 function tkPlus() { return !!(window.TD3CFG && TD3CFG.state && TD3CFG.state.feats && TD3CFG.state.feats.trackWrite); }
+$('tkGrp').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); tkSetGroup(+b.dataset.g); } });
 function tkSetGroup(g) {
   if (g === TK.g) return;
   if (TK.bars.length && !confirm(`Build the track in group ${TK_GR[g]}?\n\nThe bars stay (A/B and slot); the TD-3 plays them from the group selected on it.`)) return;
   TK.g = g; tkStore(); renderOverview(); renderTrack();
 }
 function tkAdd(g, p, at) {
-  if (g !== TK.g) { tkMsg(`locked: a track plays in one group – choose ${TK_GR[g]} first (click it on the left)`); return; }
+  if (g !== TK.g) { tkMsg(`locked: a track plays in one group – choose ${TK_GR[g]} first (Group buttons of the track)`); return; }
   if (TK.bars.length >= 250) { tkMsg('a track has at most 250 bars'); return; }
   const i = at == null ? TK.bars.length : at;
   TK.bars.splice(i, 0, { p, tr: 0 }); tkStore(); renderTrack(); tkMsg(`bar ${i + 1}: ${(p % 8) + 1}${p < 8 ? 'A' : 'B'} added`);
@@ -2065,7 +2067,7 @@ function tkPic(g, p) {
 }
 function renderTrack() {
   if ($('trackView').hidden) return;
-  $('tkGrp').textContent = TK_GR[TK.g];
+  $('tkGrp').innerHTML = TK_GR.map((n, g) => `<button data-g="${g}" class="${g === TK.g ? 'on' : ''}">${n}</button>`).join('');
   if (!$('tkTrk').options.length) for (let k = 0; k < 7; k++) $('tkTrk').add(new Option(k + 1, k));
   $('tkTrk').value = TK.t;
   $('tkLen').textContent = `${TK.bars.length} / 250 bars`;
