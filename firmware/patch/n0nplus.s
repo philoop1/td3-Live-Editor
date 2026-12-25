@@ -13,6 +13,13 @@
 @                                  the play buffer at once (stock: only at the next pattern start); the note index
 @                                  0x2000042C is then recounted for the current step, so edits are heard at once
 @ Start+Clear on the device: same as 58 (was: randomize all 64 patterns).
+@   Clear+Start no longer also starts/stops: while the randomize flag (+0x24B = 1) skips key handling,
+@   the held-key mask (+0x268) is still updated, so Start gives no "pressed" edge afterwards.
+@ Chains up to 8 patterns for playback (rv0: 4). rv0 keeps its 4-pattern buffers and state (+7 first,
+@   +8 count <= 4); the real chain is remembered at 0x200015F0 (first, end; unused heap) by CW and the
+@   stock chain advance plays up to it (EFF). Patterns outside rv0's 4-window get their 16-byte data
+@   from EEPROM into 0x200015E0 (CP) instead of the 0x20001B88 slot. Editing on the device still works
+@   on the first 4 patterns of the chain.
 @ Entry at hook: r0 = command byte, r7 = &msg[7], r4 = 1, r6 = 0x20000504, sl = 0x0800D7A7 (header),
 @ sp = unused 0x12C dispatcher frame. Exit for handled commands: b.w 0x0800A9B0.
 
@@ -90,7 +97,7 @@ lit_12fc:
 lit_1a44:
     .word   0x20001A44
 
-@@ region D1 0x080035FC 88
+@@ region D1 0x080035FC 60
 @ tail of the read commands: r1 = reply buffer (sp), r2 = source, r3 = count
 nib:
     strb    r3, [r1, #10]
@@ -115,6 +122,127 @@ fin:
     add     r0, sp, #0x50
     bl      0x080099C0
     b.w     0x0800A9B0
+
+@@ region CW 0x08003638 28
+@ wrapper for rv0's chain clamp 0x080096C0 (r0 group, r1 A/B, r2 first, r3 count from the keys):
+@ remember first and end = first + raw count, then clamp as before. Callers 0x0800E0D6/E3AC/E430.
+cw:
+    movw    ip, #0x15f0
+    movt    ip, #0x2000
+    strb.w  r2, [ip]
+    adds    r3, r2
+    strb.w  r3, [ip, #1]
+    subs    r3, r2
+    b.w     0x080096C0
+
+@@ region VEC 0x080028D4 120
+@ unused (zero) slots of the vector table; the used entries in between are kept as they are.
+@ cp(r0 = slot, r1 = rv0 first +7) -> r0 = 16-byte data of that pattern: 0x20001B88 + k*16 for
+@ k = slot - first < 4, else read from EEPROM 0x6000 + index*16 into 0x200015E0.
+cp:
+    push    {r4, lr}
+    subs    r4, r0, r1
+    cmp     r4, #4
+    bhs     cpe
+    ldr     r0, lit_b88
+    add.w   r0, r0, r4, lsl #4
+    pop     {r4, pc}
+    nop
+    nop
+    .word   0x08002AAB
+cpe:
+    bl      0x0800E524
+    add.w   r0, r0, r4, lsl #4
+    movs    r1, #16
+    ldr     r2, lit_tmp
+    bl      0x0800E588
+    ldr     r0, lit_tmp
+    pop     {r4, pc}
+    .word   0x08002AAB
+    nop
+    nop
+    nop
+    nop
+    .word   0x08002AAB
+@ eff: at the stock chain advance 0x0800814C (r1 = 0x20000BE4): r2 = last slot, r0 = current.
+@ If this is rv0's clamped 4-chain (last = first + 3) of the remembered chain, play up to its end.
+eff:
+    ldr     r2, [r1, #0xc]
+    ldr     r0, [r1, #8]
+    adds    r0, #3
+    cmp     r0, r2
+    bne     effd
+    ldr     r3, lit_tmp
+    ldrh    r3, [r3, #16]
+    subs    r0, #3
+    eors    r0, r3
+    lsrs    r3, r0, #8
+    lsls    r0, r0, #24
+    bne     effd
+    subs    r3, #1
+    cmp     r3, #8
+    bge     effd
+    cmp     r3, r2
+    it      gt
+    movgt   r2, r3
+effd:
+    ldr     r0, [r1, #4]
+    bx      lr
+lit_tmp:
+    .word   0x200015E0
+lit_b88:
+    .word   0x20001B88
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+
+@@ region SA 0x080054D0 16
+@ rv0 pattern change, before bl 0x080095C4 (r7 = new slot, r4 = rv0 state)
+    uxtb    r0, r7
+    ldrb    r1, [r4, #7]
+    bl      0x080028D4
+    uxtb    r1, r7
+    nop
+    nop
+    nop
+
+@@ region SB 0x080054FC 16
+@ same handler, before bl 0x080059D8 (decode 16-byte data into the play buffer 0x20000D54)
+    uxtb    r0, r7
+    ldrb    r1, [r4, #7]
+    bl      0x080028D4
+    movw    r1, #0x0d54
+    movt    r1, #0x2000
+
+@@ region SC 0x08004500 12
+@ before bl 0x080093A8: r0 = current slot (0xBE8), r1 = first (0xBEC)
+    bl      0x080028D4
+    nop
+    nop
+
+@@ region SD 0x080093FC 18
+@ end of 0x080093E0 (r4 = slot, r5 = rv0 state), before b.w 0x080095C4
+    mov     r0, r4
+    ldrb    r1, [r5, #7]
+    bl      0x080028D4
+    mov     r1, r4
+    pop.w   {r4, r5, r6, lr}
+    nop
+    nop
+
+@@ region SE 0x0800814C 4
+@ stock chain advance: was "ldr r2, [r1, #0xc]; ldr r0, [r1, #4]"
+    bl      0x08002910
+
+@@ region SF 0x0800DF14 14
+@ key scan: was "cmp r6,#1; beq.w 0x0800E478; ldr.w r6,[r4,#0x268]; str.w r8,[r4,#0x268]"
+    cmp     r6, #1
+    ldr.w   r6, [r4, #0x268]
+    str.w   r8, [r4, #0x268]
+    .word   0x82abf000
 
 @@ region RF 0x08003B88 200
 @ Replaces rv0's rand_fill(r0 = first pattern offset (index*16), r1 = count) in place (same entry,

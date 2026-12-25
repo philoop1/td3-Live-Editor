@@ -726,3 +726,20 @@ einfachen Literal-Tausche), Klemme 0x080096C0, &3 → &7 an 4 Stellen, die Taste
 - Platz: frei ~76 B verstreut. Zusätzlich möglich: unbenutzte (Null-)Einträge der Vektortabelle,
   0x08002910–0x08002947 (56 B), 0x080028D4–E7 (20), 0x080028EC–FF (20). Risiko: Würde je ein solcher
   Interrupt aktiviert, stürzt das Gerät ab – das tut es mit Eintrag 0 aber heute schon.
+
+## 9. Stufe 3 gebaut (25.12.2026): Ketten bis 8 beim Abspielen, Clear+Start ohne Start/Stopp
+
+Datei `firmware/out/td-3-n0nx0xed_30.3.0-plus.syx` (= `-plus-stage3.syx`), Image 55292 B, Summe 0x564137,
+Image-sha256 2bc84669f0c5. Neue/geänderte Bereiche (alle per Disassembly geprüft):
+- CW 0x08003638 (im toten Block, D1 auf 60 B gekürzt): Wrapper der Klemme, merkt erster/Ende in 0x200015F0/F1.
+  Aufrufer 0x0800E0D6/E3AC/E430 → CW.
+- VEC 0x080028D4–0x0800294B: unbenutzte Vektor-Einträge; die 3 benutzten Einträge dazwischen bleiben
+  (build.py prüft das). cp 0x080028D4 (16 B aus B88 oder EEPROM → 0x200015E0), eff 0x08002910.
+- SE 0x0800814C: Stock-Fortschalten ruft eff (letzter = gemerktes Ende−1, wenn 0xBF0 = 0xBEC+3 und
+  0xBEC = gemerkter erster).
+- SA/SB 0x080054D0/0x080054FC, SC 0x08004500, SD 0x080093FC: B88-Slot → cp.
+- SF 0x0800DF14: Tastenmaske +0x268 wird auch während des Würfel-Flags aktualisiert (kein Start-Ereignis
+  mehr nach Clear+Start).
+Bekannt: Bearbeiten am Gerät während einer 8er-Kette wirkt auf die ersten 4 Patterns der Kette; das
+Write-Fenster „Gruppe des laufenden Patterns“ ist noch nicht drin (Einstieg/Speicherzeitpunkt unklar).
+LEDs zeigen bei 8er-Ketten nur die ersten 4.

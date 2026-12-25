@@ -21,6 +21,9 @@ EXPECT = {
     0x0800A1EC: "dff86483",          # ldr.w r8, [pc, #0x364]        -> bl hook
     0x0800DE94: "f5f768fb",          # bl 0x08003568 (Start+Clear)   -> bl rnd_cur
     0x0800A23A: "fcf72dfe",          # bl 0x08006E98 (SysEx 58)      -> bl rnd_cur
+    0x0800E0D6: "fbf7f3fa",          # bl 0x080096C0 (chain clamp)   -> bl cw
+    0x0800E3AC: "fbf788f9",          # bl 0x080096C0                 -> bl cw
+    0x0800E430: "fbf746f9",          # bl 0x080096C0                 -> bl cw
 }
 REGION_SHA = {                       # sha256 prefix of the original bytes of in-image areas
     (0x080035FC, 88): "9e5d154c33809602",    # dead stock block (gate/accent test pulse)       -> D1
@@ -28,6 +31,13 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x080075BC, 24): "0d9e274ab95c772b",    # dead branch (rv0 made bls at 0x080075BA a b)    -> T48A
     (0x080086A2, 18): "fdbac46fde63b735",    # dead LED-mode branch (rv0 cbz->b at 0x080086A0) -> T48B
     (0x0800A8D4, 20): "90be9ac6322dad45",    # 0x78 pattern write: "running -> reload later" + copy loop -> LV
+    (0x080028D4, 120): "f2e82250bc74d504",   # vector table, zero (unused) slots + 3 kept entries  -> VEC
+    (0x080054D0, 16): "2162c3ad16596872",    # rv0 pattern change: B88 slot for 0x080095C4         -> SA
+    (0x080054FC, 16): "09667b770d124e2a",    # rv0 pattern change: B88 slot for decoder 0x080059D8 -> SB
+    (0x08004500, 12): "5bfa526f03a40972",    # B88 slot for 0x080093A8                              -> SC
+    (0x080093FC, 18): "66fe75cfde54103b",    # end of 0x080093E0: B88 slot                          -> SD
+    (0x0800814C, 4): "42308e6f16b858d2",     # stock chain advance: load last/current              -> SE
+    (0x0800DF14, 14): "a21fadb52f302d19",    # key scan: skip while randomize flag = 1             -> SF
 }
 
 
@@ -94,13 +104,23 @@ def main(src_syx, out_syx):
     img += code
     assert len(img) <= MAX_IMG
 
+    # VEC: the used vector entries inside the region must be unchanged, every other word was zero
+    va, vcode = addr["VEC"]
+    orig = td3fw.decode(tpl)[0]
+    for k in range(0, 120, 4):
+        o = orig[va - BASE + k:va - BASE + k + 4]
+        if o != b"\0\0\0\0":
+            assert img[va - BASE + k:va - BASE + k + 4] == o, "VEC: vector entry moved at %08X" % (va + k)
+
     # rnd_cur = the "push {r3, lr}" inside RF
     rf_a, rf_code = addr["RF"]
     k = rf_code.rfind(b"\x08\xb5")
     assert k > 0
     rnd_cur = rf_a + k
     hook = addr["END"][0]
-    for src, dst in ((0x0800A1EC, hook), (0x0800DE94, rnd_cur), (0x0800A23A, rnd_cur)):
+    cw = addr["CW"][0]
+    for src, dst in ((0x0800A1EC, hook), (0x0800DE94, rnd_cur), (0x0800A23A, rnd_cur),
+                     (0x0800E0D6, cw), (0x0800E3AC, cw), (0x0800E430, cw)):
         img[src - BASE:src - BASE + 4] = bl(src, dst)
     print("hook %08X, rnd_cur %08X" % (hook, rnd_cur))
 
@@ -121,7 +141,7 @@ def main(src_syx, out_syx):
             if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
                 t = int(i.op_str[1:], 16)
                 assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A):  # region disassembly: see NOTES / tdis
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800E0D6, 0x0800E3AC, 0x0800E430):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 
