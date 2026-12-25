@@ -266,7 +266,8 @@
       <button id="backupSqsBtn" title="All 64 patterns as a SynthTribe .sqs file (read fresh first)">Backup all (.sqs)</button>
       <button id="loadAllBtn" title="Writes every pattern of a .syx or SynthTribe .sqs file back to its own slot">Load all …</button>
       <input id="loadAllFile" type="file" accept=".syx,.sqs" hidden>
-      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo last change</button>
+      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo</button>
+      <button id="ovRedoBtn" disabled title="Does the undone change again">↷ Redo</button>
     </div>
     <span id="ovState" class="muted"></span>
   </div>
@@ -1645,7 +1646,8 @@ function download(name, data) {
 
 // ---------- overview of all 64 patterns ----------
 S.ovFresh = new Set();                  // slots read from the TD-3 in this session ('gg pp')
-let ovUndo = null;
+const ovUndo = [], ovRedo = [];     // each entry: the slots as they were before a change (up to 20)
+function ovUndoUi() { $('ovUndoBtn').disabled = !ovUndo.length; $('ovRedoBtn').disabled = !ovRedo.length; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
@@ -1771,7 +1773,7 @@ async function readAll() {
 }
 $('readAllBtn').onclick = () => readAll().catch(e => { $('ovState').textContent = e.message; });
 // write dumps to their slots: what they overwrite is kept for one undo (and saved as .syx with the backup switch)
-async function ovWrite(list, what) {
+async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'undo', 'redo'
   if (!S.output) throw new Error('select MIDI Out');
   const old = [];
   for (const x of list) { $('ovState').textContent = `reading ${slotName(x.g, x.p)} …`; old.push({ g: x.g, p: x.p, d: await ovGet(x.g, x.p) }); }
@@ -1782,18 +1784,22 @@ async function ovWrite(list, what) {
     S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
     await sleep(60);
   }
-  ovUndo = old; $('ovUndoBtn').disabled = false;
+  if (mode === 'undo') ovRedo.push(old);
+  else { ovUndo.push(old); if (ovUndo.length > 20) ovUndo.shift(); if (!mode) ovRedo.length = 0; }
+  ovUndoUi();
   // the editor's slot was overwritten: no more writing from the old editor copy
   if (list.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
   renderOverview();
   $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
 }
-$('ovUndoBtn').onclick = async () => {
-  if (!ovUndo || !confirm(`Write back ${ovUndo.map(o => slotName(o.g, o.p)).join(', ')} as before the last change?`)) return;
-  const u = ovUndo;
-  try { await ovWrite(u, 'undo'); } catch (e) { $('ovState').textContent = e.message; return; }
-  ovUndo = null; $('ovUndoBtn').disabled = true;
-};
+async function ovUndoRedo(dir) {
+  const from = dir < 0 ? ovUndo : ovRedo, u = from[from.length - 1];
+  if (!u || !confirm(`${dir < 0 ? 'Undo' : 'Redo'}: write ${u.map(o => slotName(o.g, o.p)).join(', ')} back to the TD-3?`)) return;
+  from.pop();
+  try { await ovWrite(u, dir < 0 ? 'undo' : 'redo', dir < 0 ? 'undo' : 'redo'); } catch (e) { from.push(u); ovUndoUi(); $('ovState').textContent = e.message; }
+}
+$('ovUndoBtn').onclick = () => ovUndoRedo(-1);
+$('ovRedoBtn').onclick = () => ovUndoRedo(1);
 async function ovAction(kind, a, b) {
   const da = await ovGet(a.g, a.p), db = await ovGet(b.g, b.p);
   const A = slotName(a.g, a.p), B = slotName(b.g, b.p);
@@ -2551,7 +2557,8 @@ const HELP = {
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
   '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
-  '#ovUndoBtn': ['Undo last change', 'Writes back what the last copy, swap, move or load overwrote.'],
+  '#ovUndoBtn': ['Undo', 'Writes back what the last copy, swap, move or load overwrote (several steps).'],
+  '#ovRedoBtn': ['Redo', 'Does the undone change again.'],
   '#ovGrid .tile': ['Slot', 'Click: open in the editor. Drag onto another slot: copy, swap or move. Faded: remembered copy, not read fresh yet.'],
   'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
   '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
