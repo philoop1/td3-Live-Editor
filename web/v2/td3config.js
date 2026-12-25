@@ -822,6 +822,10 @@
   #tcCalBox[open] > summary { margin-bottom: 8px; }
   #td3cfgView .tcGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
   #td3cfgView .tcGrid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #td3cfgView .tcGlob { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 900px) { #td3cfgView .tcGlob { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #td3cfgView .tcName { line-height: 1.2; }
+  #td3cfgView .tcGlob select { width: 8.5em; }   /* same width everywhere (MIDI In has a long option) */
   #td3cfgView .tcSec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
   #td3cfgView .danger { border-color: var(--bad); color: var(--bad); }
   #td3cfgView .big { font-size: 18px; padding: 6px 18px; }
@@ -837,6 +841,9 @@
   #tcInspOut .chg { color: #0b0e13; background: var(--slide); border-radius: 2px; }
   #tcPOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 260px; color: var(--text); }
   `;
+  // global settings in three rows: MIDI · trigger / clock · the rest; every name on two lines
+  const GLOB_ORDER = ['out', 'in', 'transpose', 'bend', 'mtrig', 'pol', 'rate', 'clock', 'prio', 'accent'];
+  function twoLines(name) { const i = name.lastIndexOf(' '); return `<span class="tcName">${esc(name.slice(0, i))}<br>${esc(name.slice(i + 1))}</span>`; }
   function html() {
     const opt = (s) => { let h = ''; for (let v = s.lo; v <= s.hi; v++) h += `<option value="${v}">${esc(label(s, v))}</option>`; return h; };
     return `
@@ -848,12 +855,12 @@
     <p id="tcConnHint" class="warn" hidden></p>
 
     <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
-      <div class="tcGrid">${SETTINGS.map(s => s.key === 'mtrig'
+      <div class="tcGrid tcGlob">${GLOB_ORDER.map(k => SETTINGS.find(x => x.key === k)).map(s => s.key === 'mtrig'
         // one byte on the TD-3 (0 off, 1 on + slide, 2 on + legato), shown as SynthTribe does: switch + mode
-        ? `<label>Multiple trigger <span class="row" style="gap:4px;flex-wrap:nowrap;white-space:nowrap"><button id="tcMtOn" title="Multiple trigger on / off">Off</button>
+        ? `<label>${twoLines(s.name)} <span class="row" style="gap:4px;flex-wrap:nowrap;white-space:nowrap"><button id="tcMtOn" title="Multiple trigger on / off">Off</button>
              <span id="tcMtMode" class="row" style="gap:0;flex-wrap:nowrap"><button data-m="1" title="On: notes are slid (14 01 00)">Slide</button><button data-m="2" title="On: notes are legato (14 02 00)">Legato</button></span></span>
              <select id="tcS_mtrig" hidden>${opt(s)}</select></label>`
-        : `<label>${esc(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
+        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div>
       <p class="muted">Each change is sent at once (stored in the TD-3 straight away) and read back with 75. MIDI channels are one message for In and Out together (0E 01 out in).</p>
     </div>
 
