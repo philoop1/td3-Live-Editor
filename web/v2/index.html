@@ -1048,6 +1048,7 @@ async function takeFromRam(quiet, known) {
 async function ramFollow() {
   let wait = 25;
   try {
+    if (S.unloading) return;                                   // page is going away: no more reads
     if (!followOn() || S.scanning || S.pendingTake || drag || SG.follower) { wait = 250; return; }
     if (!window.TD3CFG || !TD3CFG.state.feats.ramRead || !S.codec.calibrated || !S.output || !S.input) { wait = 500; return; }
     const n = S.followN = (S.followN || 0) + 1;
@@ -1096,7 +1097,7 @@ async function ramFollow() {
       }
       if (full || want.join() !== shown) showNext();
     }
-  } finally { setTimeout(ramFollow, wait); }
+  } finally { if (!S.unloading) setTimeout(ramFollow, wait); }
 }
 // the pattern after idx in the chain shown (back to the first after the last); without a chain idx itself
 function nextInChain(idx) {
@@ -1228,6 +1229,24 @@ if (navigator.requestMIDIAccess) {
     $('midiState').title = String(err);
   });
 } else { $('midiState').textContent = 'browser without Web MIDI (use Chrome/Edge)'; $('midiState').className = 'pill bad'; }
+
+// reload / close: stop all MIDI traffic and close the ports before the page goes, so the browser
+// does not tear down Web MIDI while SysEx reads (every 25 ms with plus) are still in flight
+function midiShutdown() {
+  if (S.unloading) return;
+  S.unloading = true;
+  try { if (player) stopPlay(); } catch (e) {}
+  try {
+    if (S.midi) {
+      S.midi.onstatechange = null;
+      for (const p of S.midi.inputs.values()) { p.onmidimessage = null; p.close(); }
+      for (const p of S.midi.outputs.values()) { try { p.clear && p.clear(); } catch (e) {} p.close(); }
+    }
+  } catch (e) {}
+  S.input = S.output = null;
+}
+addEventListener('pagehide', midiShutdown);
+addEventListener('beforeunload', midiShutdown);
 
 // ---------- playback ----------
 let player = null;
