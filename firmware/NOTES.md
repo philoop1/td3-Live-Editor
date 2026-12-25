@@ -648,3 +648,16 @@ Korrektur zu §4: 0x20000BEC ist der Kettenanfang, nicht „nächster Slot“.
   nur das 56-B-Behringer-Format und 0x20000D54, nicht die 16 B → App-Live-Edit und rv0-Gerät-Edit können
   auseinanderlaufen (Länge/Triolen). Welche Länge beim Abspielen gilt (+0x32 im Stock-Puffer oder 0xE im
   16-B-Block), ist noch zu prüfen.
+
+### RAM-Aufteilung (Startcode 0x08002AAC, __user_setup_stackheap 0x08002B76)
+
+| Bereich | Inhalt |
+|---|---|
+| 0x20000000–0x2000157F | Stock-Variablen (.data/.bss), darin rand()-Zustand 0x2000149C–0x2000157F |
+| 0x20001580–0x200015DF | __user_libspace (96 B, C-Bibliothek) |
+| 0x200015E0–0x2000161F | **Heap 64 B – ungenutzt**: Die Init-Kette (0x08002A10) ruft nach dem Setup nur srand(1) (0x08002AFA) und main; kein _init_alloc, keine weiteren Verweise auf den Bereich |
+| 0x20001620–0x20001A1F | Stack 1 KB (Tiefe unbekannt → Messung mit „Stack dump“ in web/v2: zwei Dumps vergleichen, niedrigste geänderte Adresse) |
+| 0x20001A44–0x20001FFF | rv0-Zustand (Kettenpuffer 0x20001B88 = +0x144, 64 B) |
+
+Ketten auf 8: braucht 128 B am Stück (Heap 64 + untere 64 B Stack, nur wenn der Stack nie unter
+0x20001660 reicht) oder zwei Hälften (1–4 alt, 5–8 im Heap, ~40 B Flash für die Umrechnung).
