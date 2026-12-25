@@ -668,3 +668,22 @@ Ketten auf 8: braucht 128 B am Stück (Heap 64 + untere 64 B Stack, nur wenn der
   0x200017B4 → max. ~620 B von 1024 genutzt, darunter 404 B unberührt (0x20001620–0x200017B3).
   Ein Puffer für 8 Patterns, 128 B am Stück in 0x200015E0–0x2000165F (Heap + untere 64 B Stack), lässt
   danach noch ~340 B Abstand. Der Stack-Weg ist damit machbar.
+
+### Plan „Ketten auf 8“ – Ergebnis: braucht ~450 B RAM, nicht 64
+
+Die Grenze 4 hängt nicht an einem Puffer, sondern an mehreren gleich großen Arrays (alle Größe = 4 Patterns):
+| Adresse | Größe | Inhalt (aus dem Code) |
+|---|---|---|
+| state+0x44 (0x20001A88) | 4 B | Länge je Kettenpattern (Nibble+1), z. B. 0x080043F6, 0x08004D38, 0x08005032 |
+| state+0x84 (0x20001AC8) | 64 B | ganze Kette als Schrittfolge, 4×16 Schritte (0x08005058, 0x080050A6) |
+| state+0xC4 (0x20001B08) | 64 B | Schritt-Flags dazu (0x08005048) |
+| state+0x104 (0x20001B48) | 64 B | weitere Schrittdaten (0x080050AA) |
+| state+0x144 (0x20001B88) | 64 B | Arbeitskopie der 16-B-Daten je Pattern (Laden 0x08002DA4/0x080093E0, Index (aktueller−erster)&3: 0x08004504, 0x080054D8, 0x08005504, 0x08009400) |
+| 0x20001BC9 | 64 B | Zwischenablage: Kopieren 0x0800FD3E, Einfügen 0x0800FDFE |
+| 0x20001C09 | 64 B | Stand beim Laden zum Zurücknehmen: Schnappschuss 0x08006944, Zurück 0x0800EBAC |
+| 0x20001DC5 | 64 B | Zwischenspeicher zum Tauschen zweier Ketten (0x0800FD9A) |
+Daraus folgt rv0s Grenze „64 Schritte pro Kette“. Für 8 Patterns müsste jedes Array doppelt so groß werden:
+7×64 + 4 = 452 B zusätzlich. Frei sind Heap 64 + Stack-Reserve 404 = 468 B → praktisch kein Stack-Abstand
+mehr. Dazu kommen: alle Arrays verlegen (die meisten werden über state+Offset adressiert, also keine
+einfachen Literal-Tausche), Klemme 0x080096C0, &3 → &7 an 4 Stellen, die Tastenauswertung 1–4/5–8
+(nicht gefunden). **Nicht empfohlen.** Längere Folgen: Song-Modus der App oder Track.
