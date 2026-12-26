@@ -41,9 +41,20 @@ Beispiel: Rhythmus gesperrt + Mutate = neue Töne auf demselben Groove.
 
 ## Skalen
 
-Chromatisch · Dur · Moll (natürlich) · Harmonisch Moll · Dorisch · Phrygisch · Mixolydisch ·
-Pentatonik Moll · Pentatonik Dur · Blues · Acid (Moll-Pentatonik + b5 + b2) · Eigene (12 Tasten
-an/aus, wird gespeichert).
+**Grundskalen:** Dur · Moll (natürlich) · Harmonisch Moll · Pentatonik · Blues · Phrygian Dominant ·
+Double Harmonic · Chromatisch · Eigene (12 Tasten an/aus, wird gespeichert).
+
+**Stufe (Modus):** Jede Skala kann auf einer anderen Stufe beginnen – gleiche Töne, anderer Grundton,
+anderer Charakter. Der Grundton-Regler bleibt der Ton, auf dem die gewählte Stufe liegt.
+
+| Grundskala | Stufen (Beispiele) |
+|---|---|
+| Dur | 1 Ionisch (Dur) · 2 Dorisch · 3 Phrygisch · 4 Lydisch · 5 Mixolydisch · 6 Äolisch (= Moll) · 7 Lokrisch |
+| Harmonisch Moll | 1 Harmonisch Moll · … · **5 Phrygian Dominant** (= Harmonisch Moll ab der 5. Stufe) |
+| Pentatonik | 1 Dur-Pentatonik · 2 · 3 · 4 · **5 Moll-Pentatonik** |
+| Double Harmonic | 1 Double Harmonic (Byzantinisch) · weitere Stufen, z. B. 4 Ungarisch Moll |
+
+Phrygian Dominant steht trotzdem direkt in der Liste, damit man es nicht über die Stufe suchen muss.
 
 Dazu der Schalter **„Auf Skala ziehen“**: rückt alle Töne des aktuellen Patterns auf den nächsten
 Ton der Skala (für fertige Patterns, die man in eine Tonart bringen will).
