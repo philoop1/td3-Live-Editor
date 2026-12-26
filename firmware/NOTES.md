@@ -897,3 +897,9 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - NH jetzt 158 von 246 B. Rest 88 B (0x0800A4E6–A53D) für Random/Probability.
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5c.syx`, Image 55296 Byte, Prüfsumme 0x564BB4, Image-sha256 4e3267124cfd. Enthält alles aus 5b.
 - 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 5c mit den Live-input-Schaltern der Web-App (ef5e28a) läuft.
+
+## 21. Idee Probability über Tasten (Nutzer, 26.12.2026) – Untersuchung läuft
+
+- Wunsch: Im Write-Modus Triolen-Taste → Probability-Modus, dann wählen die 8 Pattern-Tasten die Stufe. Entscheidungen: Step fällt aus (Pause); Skala linear, Stufe k = k/8 Chance, dass ein Step spielt (8 = 100 %); eine Stufe für alles, im RAM (nach dem Einschalten 100 %).
+- Speicher-Idee: 0x200015F0 (Zero-Init, frei) = 8 − k, also 0 = immer spielen; ein Step fällt aus, wenn (Zufall & 7) < Wert.
+- Tasten (rv0, 0x0800DEC2 ff.): 24 Tasten, Zustand je Taste bei 0x20000B24 + 8·i (Zähler bei +4 = 0xB28 + 8·i, > 1 = gedrückt). Gedrückt-Maske nach Index in state+0x268 (0x20001CAC), Vorgänger in r6 → neu gedrückte Tasten. Index→Bit-Tabelle 0x0800FF14: 3 1 8 0 4 9 5 10 6 7 11 17 12 18 13 16 19 14 15 20 23 21 24 22. Index 0 und 1 = Clear und Start (Clear+Start-Erkennung 0x0800DE7A). Welcher Index Triolen und die Pattern-Tasten sind: noch offen (am Gerät 0x20001CAC lesen, während die Taste gedrückt ist).
