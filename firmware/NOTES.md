@@ -896,3 +896,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - END-Hook 0x0800FF5C: `cmp #0x48; bne; b.w t48` (8 B) → `b.w 0x0800A4C6` + 2 × nop. ext bei 0x0800A4C6 (in NH): 48 → 0x080075BC, 4A → Byte schreiben, sonst zurück nach not48 0x0800FF64.
 - NH jetzt 158 von 246 B. Rest 88 B (0x0800A4E6–A53D) für Random/Probability.
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5c.syx`, Image 55296 Byte, Prüfsumme 0x564BB4, Image-sha256 4e3267124cfd. Enthält alles aus 5b.
+- 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 5c mit den Live-input-Schaltern der Web-App (ef5e28a) läuft.
