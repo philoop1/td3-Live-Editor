@@ -929,3 +929,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - Tastenverteiler laufender Write-Modus: 0x0800E632 `cmp r7,#4` → 0x0800E636 `bl 0x08005614` (Mod-Seite, r0 = verbraucht) → sonst `bl 0x08005164` (normale Write-Tasten). **Bester Hook für die Probability-Seite: 0x0800E636** (eigene Seite zuerst, sonst weiter an 0x08005614). Zweiter Hook fürs Neuzeichnen bei 0x0800E5CA.
   - Offen: LED-Nummer der Triolen-Taste; ob rv0s Triolen-Umschaltung (0x0800FBD4) im Pfad 0x08005164 liegt (dann reicht „verbraucht“ zum Unterdrücken); ob das Lauflicht die weißen LEDs bei offener Seite überschreibt.
   - Schätzung gesamt ~175 B (Abspielen ~56, Tasten+LEDs ~100, Neuzeichnen ~20) gegen ~166 B frei → knapp, evtl. weiteren Platz freiräumen.
+- Nutzer: Im laufenden Write-Modus gibt es vermutlich keine Triolen-Umschaltung, und die TD-3 hat kein Lauflicht auf den weißen Tasten → beide offenen Punkte entschärft. Bleiben: LED-Nummer der Triolen-Taste, Platz.
