@@ -407,12 +407,14 @@
   // handled overwrites it, and the first is never answered. So every request goes through one
   // queue, one at a time; background polls (bg) wait behind everything else.
   function makeQueue(start) {              // start(item) -> Promise of the result
-    const q = []; let busy = false;
+    const q = []; let busy = false, cur = null;
     function pump() {
       if (busy || !q.length) return;
-      busy = true; const it = q.shift();
-      Promise.resolve().then(() => start(it)).then(r => it.resolve(r), () => it.resolve(null))
-        .then(() => { busy = false; pump(); });
+      busy = true; const it = q.shift(); cur = it;
+      // watchdog: an item never blocks the queue longer than its timeout + 1 s
+      let dog; const guard = new Promise(res => { dog = setTimeout(() => { if (it.onStuck) it.onStuck(); res(null); }, (it.timeout || 800) + 1000); });
+      Promise.race([Promise.resolve().then(() => start(it)), guard]).then(r => it.resolve(r), () => it.resolve(null))
+        .then(() => { clearTimeout(dog); busy = false; cur = null; pump(); });
     }
     return {
       add(it) {
@@ -424,6 +426,8 @@
         });
       },
       get size() { return q.length + (busy ? 1 : 0); },
+      ahead(it) { return q.indexOf(it) + (busy ? 1 : 0); },          // items before it (in flight included)
+      get current() { return cur; },
     };
   }
   // text for the manual read field: hex rows, or why there is none
@@ -485,8 +489,15 @@
     if (!silent) log('→', bytes, note);
     if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
   }));
-  function xfer(bytes, note, expect, timeout = 800, quiet = false, silent = false, bg = false) {
-    return queue.add({ bytes, note, expect, timeout, quiet, silent, bg });
+  function xfer(bytes, note, expect, timeout = 800, quiet = false, silent = false, bg = false, trace = false) {
+    const it = { bytes, note, expect, timeout, quiet, silent, bg };
+    it.onStuck = () => { waiter = null; log('!', null, note + ': queue watchdog – request dropped after ' + (timeout + 1000) + ' ms', 'bad'); };
+    const p = queue.add(it);
+    if (trace) {
+      const cur = queue.current;
+      log('⋯', null, `${note}: queued, ${queue.ahead(it)} ahead` + (cur && cur !== it ? ` (in flight: ${cur.note}${cur.bg ? ', background' : ''})` : ''));
+    }
+    return p;
   }
   const bgXfer = (bytes, note, expect, timeout) => xfer(bytes, note, expect, timeout, true, true, true);
   // for the editor: pattern requests (77 → 78) and writes (78 → ack 01), first in line
@@ -631,7 +642,7 @@
     const mem = {};
     for (const q of splitReads(reqs)) {
       const bytes = cmd === 0x40 ? B.ramRead(q.addr, q.n) : B.eepromRead(q.addr, q.n);
-      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1], timeout, silent, silent);
+      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1], timeout, silent, silent, false, !silent);
       const d = r && decodeNibbles(r.data);
       if (!d) return null;
       d.bytes.forEach((b, i) => { mem[d.addr + i] = b; });

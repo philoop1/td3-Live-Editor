@@ -410,6 +410,15 @@ test('manual read: result text reaches the field (hex rows, or why not)', () => 
     assert(res.join() === 'poll1,poll2,manual', 'results to their callers');
     console.log('ok   queue: one request in flight, manual before background polls');
   } catch (e) { failures++; console.log('FAIL queue: ' + e.message); }
+  // watchdog: a request whose start never settles does not block the queue
+  const q2 = C.makeQueue(it => it.n === 'stuck' ? new Promise(() => {}) : Promise.resolve(it.n));
+  let stuck = false;
+  const s1 = q2.add({ n: 'stuck', timeout: 10, onStuck: () => { stuck = true; } }), s2 = q2.add({ n: 'next', timeout: 10 });
+  const r2 = await Promise.race([Promise.all([s1, s2]), new Promise(r => setTimeout(() => r('hung'), 3000))]);
+  try {
+    assert(r2 !== 'hung' && r2[0] === null && r2[1] === 'next' && stuck, 'watchdog frees the queue');
+    console.log('ok   queue watchdog: a stuck request is dropped after timeout + 1 s');
+  } catch (e) { failures++; console.log('FAIL queue watchdog: ' + e.message); }
   console.log(failures ? `\n${failures} failed` : '\nall passed');
   process.exit(failures ? 1 : 0);
 })();
