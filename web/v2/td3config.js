@@ -430,6 +430,14 @@
       get current() { return cur; },
     };
   }
+  // key monitor: u32 little endian from 4 bytes, the set bit numbers, one display line
+  const KEYMON = [{ addr: 0x1A78, n: 4, name: 'held (key no.)' }, { addr: 0x1CAC, n: 4, name: 'held (index)' }];
+  const u32le = b => ((b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0);
+  function bitList(v) { const out = []; for (let i = 0; i < 32; i++) if ((v >>> i) & 1) out.push(i); return out; }
+  function keyMonLine(name, v) {
+    const bits = bitList(v);
+    return `${name}: 0x${v.toString(16).toUpperCase().padStart(8, '0')}  ${bits.length ? bits.join(', ') : '–'}`;
+  }
   // text for the manual read field: hex rows, or why there is none
   function patchResultText(mem, addr, n, what, ms) {
     if (!mem) return `${what}: no reply (waited ${Math.round(ms)} ms)`;
@@ -448,7 +456,7 @@
     return true;
   }
 
-  const api = { makeQueue, replyMatches, patchResultText, HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
+  const api = { makeQueue, replyMatches, patchResultText, KEYMON, u32le, bitList, keyMonLine, HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
     TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, SETTINGS_ADDR, settingsByte, settingsFrom, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
 
@@ -848,6 +856,37 @@
     $('tcSetState').textContent = on ? 'sent again on every connect (the TD-3 forgets it at power off)' : 'locked: needs plus stage 5c (command 4A)';
   }
 
+  // ---- key monitor (plus): held keys from RAM about every 150 ms, background, silent ----
+  const km = { on: false, timer: null, last: KEYMON.map(() => ({ v: 0, t: 0 })) };
+  function kmStop() {
+    km.on = false; clearTimeout(km.timer);
+    const cb = document.getElementById('tcKeyMon'); if (cb) cb.checked = false;
+  }
+  async function kmTick() {
+    if (!km.on) return;
+    if ($('td3cfgView').hidden || !(io && io.out()) || !st.feats.ramRead) { kmStop(); return; }
+    const lines = [];
+    for (let k = 0; k < KEYMON.length; k++) {
+      const q = KEYMON[k];
+      const r = await bgXfer(B.ramRead(q.addr, q.n), 'RAM keys', [0x41], 300);
+      const d = r && decodeNibbles(r.data);
+      const now = performance.now(), L = km.last[k];
+      if (d && d.bytes.length === 4) {
+        const v = u32le(d.bytes);
+        if (v) { L.v = v; L.t = now; }
+        const show = v || (now - L.t < 2000 ? L.v : 0);
+        lines.push(keyMonLine(q.name, show) + (!v && show ? '  (held a moment ago)' : ''));
+      } else lines.push(`${q.name}: no reply`);
+    }
+    if (!km.on) return;
+    $('tcKeyMonOut').textContent = lines.join('\n');
+    km.timer = setTimeout(kmTick, 150);
+  }
+  function kmToggle() {
+    if ($('tcKeyMon').checked) { km.on = true; km.last.forEach(L => { L.v = 0; L.t = 0; }); kmTick(); }
+    else kmStop();
+  }
+
   // ---- RAM inspector (40 only, nothing is written) ----
   // base = the last Snapshot: a Snapshot marks what changed since the one before; Live marks what
   // differs from the last Snapshot (stays coloured while it differs)
@@ -1065,6 +1104,8 @@
           <label>Track <select id="tcPTrack">${[0, 1, 2, 3, 4, 5, 6].map(t => `<option value="${t}">${t + 1}</option>`).join('')}</select></label>
           <button id="tcPTrk" class="tcEep">Read track</button></div>
         <div id="tcPOut" style="margin-top:6px"></div>
+        <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label></div>
+        <div id="tcKeyMonOut" style="font: 13px/1.5 Consolas, monospace; white-space: pre; color: var(--text)"></div>
       </div>
       <div id="tcPlus" hidden style="margin-top:10px">
         <div class="row"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
@@ -1144,6 +1185,7 @@
     $('tcCalStep').onchange = e => { st.cal.step = clamp(Number(e.target.value) || 1, 1, 4000); calRender(); };
     $('tcCalUp').onclick = () => calMove(CAL_UP); $('tcCalDown').onclick = () => calMove(CAL_DOWN);
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
+    $('tcKeyMon').onchange = kmToggle;
     $('tcSetNote').onchange = setToggle; $('tcSetPc').onchange = setToggle;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
@@ -1164,6 +1206,7 @@
   function portsChanged() {
     clearTimeout(portTimer);
     st.read = false; st.feats = {}; st.ver = null;
+    kmStop();
     if (document.getElementById('tcPatchList')) renderPatch();
     // right after a reload the TD-3's port may still be closing from the old page: no reply yet.
     // Try again a few times, otherwise plus is not seen and the old switches (Take / Auto) show.

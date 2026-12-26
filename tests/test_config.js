@@ -392,6 +392,15 @@ test('manual read: result text reaches the field (hex rows, or why not)', () => 
   const src = require('fs').readFileSync(require('path').join(__dirname, '../web/v2/td3config.js'), 'utf8');
   assert(/\$\('tcPOut'\)\.textContent = patchResultText\(mem, addr, n/.test(src), 'patchRead writes the result into #tcPOut');
 });
+test('key monitor: u32 little endian, bit numbers, display line', () => {
+  assert(C.u32le([0x00, 0x02, 0x10, 0x00]) === 0x00100200, 'little endian');
+  assert(C.u32le([0, 0, 0, 0x80]) === 0x80000000, 'top bit stays positive');
+  assert(C.bitList(0x00100200).join() === '9,20', 'bits 9 and 20');
+  assert(C.bitList(0).length === 0 && C.bitList(0xFFFFFFFF).length === 32, 'none / all');
+  assert(C.keyMonLine('held (key no.)', 0x00100200) === 'held (key no.): 0x00100200  9, 20', 'line');
+  assert(C.keyMonLine('held (index)', 0) === 'held (index): 0x00000000  –', 'nothing held');
+  assert(C.KEYMON.every(q => q.addr + q.n <= 0x2000), 'reads below 0x2000');
+});
 (async () => {
   // one at a time: the second request goes out only after the first finished; foreground before bg
   const order = []; const pend = [];
