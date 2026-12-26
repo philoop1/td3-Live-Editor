@@ -23,7 +23,7 @@ und kennt keine Skala.
 | Regler | Bereich | Wirkt in Generate | Wirkt in Mutate |
 |---|---|---|---|
 | **Stärke** („wie doll“) | 0–100 % | – | Anteil der Steps, die sich ändern dürfen |
-| **Skala** + **Grundton** | Liste, C–B | alle Töne aus der Skala | Tonhöhen-Änderungen bleiben in der Skala |
+| **Skala** + **Stufe** + **Grundton (Root)** | Liste, 1–7, C–B | alle Töne aus der Skala | Tonhöhen-Änderungen bleiben in der Skala |
 | **Oktavbereich** | 1–3 Oktaven, ab Oktave 1/2/3 | Tonumfang | Grenze für Verschiebungen |
 | **Pitch** (Sprungweite) | eng … weit | eng = kleine Schritte, Grundton häufig; weit = große Sprünge | wie weit ein Ton verschoben wird (±1 Stufe … Oktave) |
 | **Pausen** (Dichte) | 0–80 % | Anteil Pausen | Note ↔ Pause umschalten |
@@ -81,14 +81,18 @@ Die Nummer steht neben dem Knopf; man kann sie eintippen, um einen Wurf wiederzu
 ## Bedienung (Skizze)
 
 ```
-┌ Random ───────────────────────────────────────────────────────────────┐
-│ [🎲 Generate]  [🧬 Mutate]  Stärke ▬▬▬▬○──── 35 %     Seed 48213 [↻]  │
-│ Skala [Moll ▾]  Grundton [A ▾]  Oktaven [2 ▾] ab [1 ▾]  ☐ Auf Skala   │
-│ Pitch   eng ▬▬○────── weit    🔓      Pausen  ▬▬○────── 25 %  🔓      │
-│ Akzent  ▬▬▬○───── 30 %        🔓      Slide   ▬○─────── 15 %  🔓      │
-│ Tie     ○──────── 0 %                 ☑ Start auf Note                │
-└───────────────────────────────────────────────────────────────────────┘
+┌ Random ───────────────────────────────────────────────────────────────────┐
+│ [🎲 Generate]  [🧬 Mutate]  Strength ▬▬▬▬○──── 35 %     Seed 48213 [↻]    │
+│ Scale [Pentatonic ▾]  Mode [5 · minor pent. ▾]  Root [A ▾]  ☐ Snap to scale│
+│ Octaves [2 ▾] from [1 ▾]                                                   │
+│ Pitch   close ▬▬○────── wide  🔓     Rests  ▬▬○────── 25 %  🔓             │
+│ Accent  ▬▬▬○───── 30 %        🔓     Slide  ▬○─────── 15 %  🔓             │
+│ Tie     ○──────── 0 %                ☑ Start on a note                     │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
+
+In der App heißen die Regler englisch wie alles andere: Scale, Mode, Root, Octaves, Strength, Pitch,
+Rests, Accent, Slide, Tie (Turing: Change, Length, Every N loops, Keep, Back).
 
 - Aufklappbar unter der Editor-Leiste (wie die CV-Kalibrierung: Dreieck „Random“), damit der Editor
   nicht voller wird. Der Würfel-Knopf oben in der Leiste bleibt der Firmware-Würfel.
