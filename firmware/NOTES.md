@@ -940,3 +940,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - PK 0x0800A4E6 (64/88): Triolen neu gedrückt → Bit 7 von 0x15F0 umschalten; beim Schließen weiße LEDs aus, LED 8 aus, Neuzeichnen-Flag state+0x4F, verbraucht. Seite zu → weiter an rv0 0x08005614.
   - PL 0x0800A3B8 (36/52): weiße Taste k (Tabelle 0x0800FE9A) → 0x15F0 = 0x80 | (7 − k).
   - PD 0x0800A2C4 (30/34): weiße LEDs aus, LED der Stufe (0x0800FEB6) an, LED 8 an, r0 = 1 (verbraucht, rv0 sieht die Tasten nicht).
+- Wunsch Nutzer: von der Probability-Seite mit **Step** direkt auf die n0n-Mod-Seite. Entwurf angepasst (PK 86/88, gesamt 216 B): Step bei offener Probability-Seite schließt sie und reicht denselben Tastendruck an rv0 0x08005614 weiter, rv0 öffnet seine Seite. Umgekehrt öffnet Triolen auf der n0n-Seite die Probability-Seite; rv0s Seite bleibt intern offen (Step-Loslassen sieht rv0 dann nicht), Step bringt zurück.

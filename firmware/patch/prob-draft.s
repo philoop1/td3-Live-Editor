@@ -34,22 +34,31 @@ pk:
     movt    r4, #0x2000
     movs    r0, #15
     bl      0x0800E4B8
+    mov     r5, r0
     ldrb    r1, [r4]
-    cbz     r0, pk1
-    eor     r1, r1, #0x80
-    strb    r1, [r4]
     lsls    r2, r1, #24
-    bmi     pk1
+    bmi     pko
+    cbz     r5, pkn
+    orr     r1, r1, #0x80
+    strb    r1, [r4]
+    b.w     0x0800A3B8
+pko:
+    cbnz    r5, pkc
+    movs    r0, #14
+    bl      0x0800E4B8
+    cbnz    r0, pkc
+    b.w     0x0800A3B8
+pkc:
+    ldrb    r1, [r4]
+    and     r1, r1, #0x7F
+    strb    r1, [r4]
     bl      0x080098A4
     movs    r0, #8
     bl      0x080095E8
     movs    r0, #1
     strb.w  r0, [r4, #0x4A3]
+    cbz     r5, pkn
     pop     {r4, r5, r6, pc}
-pk1:
-    lsls    r2, r1, #24
-    bpl     pkn
-    b.w     0x0800A3B8
 pkn:
     pop     {r4, r5, r6, lr}
     b.w     0x08005614
