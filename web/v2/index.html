@@ -191,6 +191,7 @@
     <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
     <button id="tabConfig" title="MIDI ports and channels, timing, and the TD-3's own settings, poly chain, CV calibration and firmware (replaces SynthTribe)">⚙ Config</button>
+    <button id="tabFw" title="Flash the TD-3: rv0's n0nx0xed, with or without the plus patch, or Behringer's firmware">⬆ Firmware</button>
   </span>
   <span id="midiState" class="pill">MIDI …</span>
   <span id="fwState" class="pill" hidden></span>
@@ -318,6 +319,7 @@
   <p id="midiHint" class="warn" hidden></p>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
+<div id="fwView" class="panel" hidden></div>
 <div id="songView" class="panel" hidden>
   <h2>Song – a long arrangement through one slot</h2>
   <div class="row" style="justify-content: space-between">
@@ -354,6 +356,7 @@
 <script src="../maxmidi.js"></script>
 <script src="../td3core.js"></script>
 <script src="td3config.js"></script>
+<script src="td3fw.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -1345,6 +1348,7 @@ function slotName(g, p) { return `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', '
 function hex(d) { return Array.from(d, b => b.toString(16).padStart(2, '0')).join(' '); }
 
 function onSysex(d) {
+  if (TD3FW.busy()) return;   // flashing: the Firmware tab reads the TD-3's replies itself
   TD3CFG.onSysex(d);   // v2: every reply is matched to its request in TD3CFG's one-at-a-time queue
 }
 // the TD-3 has one SysEx receive buffer: requests and writes go through TD3CFG's queue, one at a time
@@ -1654,7 +1658,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
   $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('arrTabs').hidden = v !== 'over'; $('songView').hidden = v !== 'over' || ARR.m !== 'song'; $('trackView').hidden = v !== 'over' || ARR.m !== 'track';
-  $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config';
+  $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config'; $('fwView').hidden = v !== 'fw';
+  $('tabFw').classList.toggle('on', v === 'fw'); if (v === 'fw') TD3FW.shown();
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
   $('tabConfig').classList.toggle('on', v === 'config');
   if (v === 'config') TD3CFG.shown();
@@ -1671,6 +1676,7 @@ function arrSet(m) {
 $('arrTrack').onclick = () => arrSet('track'); $('arrSong').onclick = () => arrSet('song');
 $('arrTrack').classList.toggle('on', ARR.m === 'track'); $('arrSong').classList.toggle('on', ARR.m === 'song');
 $('tabConfig').onclick = () => showView('config');
+$('tabFw').onclick = () => showView('fw');
 // "at once" next to Auto-write: shown only while the TD-3 Config tab has detected the plus firmware
 S.plus = { instantWrite: false };
 // v2 plus (stage 2 + RAM reads): ONE switch "Live" instead of Auto / Auto-write / at once / Take:
@@ -1707,6 +1713,12 @@ function syncInstant() {
 $('instantSw').onchange = () => { save('td3.instantWrite', $('instantSw').checked); syncInstant(); };
 syncInstant();
 TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = Object.assign({}, p); $('rndBtn').hidden = !TD3CFG.state.feats.randomize; syncInstant(); setTimeout(sgPlusMode, 0); } });   // later: init runs before the song part exists
+// Firmware tab: while it flashes nothing else goes to the TD-3 (player, song, polls, key monitor)
+TD3FW.init({
+  midi: () => S.midi, download,
+  hold: on => { if (on) { try { if (player) stopPlay(); } catch (e) {} try { if (SG.follower) sgStop(true); } catch (e) {} } TD3CFG.hold(on); },
+  status: () => { const st = TD3CFG.state, v = st.ver; return { ver: v ? [v.a, v.b, v.c] : null, version: v ? (v.kind === 'unknown' ? v.text : v.kind) : null, plus: !!(st.feats && st.feats.ramRead) }; },
+});
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);

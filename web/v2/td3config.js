@@ -161,8 +161,6 @@
     { key: 'ramInspect', name: 'RAM inspector (40, read only)', needs: ['ramRead', 'eepromRead'] },
     { key: 'transpose', name: 'Transpose at once (48, stage 2)', needs: ['ramRead', 'eepromRead'] },
     { key: 'instantWrite', name: 'Editor writes at once (78 plays at once, stage 2)', needs: ['ramRead', 'eepromRead'] },
-    { key: 'ramWrite', name: 'RAM write', needs: null,
-      todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
     // found after the probes: a 4A write that reads back from 0x15F1 (stage 5c)
     { key: 'settings', name: 'Transpose by note · Program Change switch (4A, stage 5c)', needs: null },
   ];
@@ -488,6 +486,7 @@
   const queue = makeQueue(it => new Promise(resolve => {
     const { bytes, note, expect, timeout, quiet, silent } = it;
     const out = io && io.out();
+    if (st.held) return resolve(null);            // the Firmware tab is flashing: nothing else is sent
     if (!out) { if (!silent) log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
     if (expect) waiter = { bytes, expect, resolve, silent, to: setTimeout(() => {
       waiter = null; if (!silent) log('…', null, note + ': no reply', quiet ? '' : 'bad');
@@ -1205,6 +1204,7 @@
   let portTimer = null;
   function portsChanged() {
     clearTimeout(portTimer);
+    if (st.held) return;                          // flashing: the ports come and go, detect again afterwards
     st.read = false; st.feats = {}; st.ver = null;
     kmStop();
     if (document.getElementById('tcPatchList')) renderPatch();
@@ -1277,5 +1277,10 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, trSet, request, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
+  // Firmware tab: hold = send nothing (background reads, key monitor); release = detect again
+  function hold(on) {
+    st.held = !!on;
+    if (on) { kmStop(); clearTimeout(portTimer); } else portsChanged();
+  }
+  Object.assign(root.TD3CFG, { hold, init, onSysex, shown, portsChanged, state: st, randomize, trSet, request, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
 })(typeof window !== 'undefined' ? window : this);
