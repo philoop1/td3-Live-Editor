@@ -1003,3 +1003,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Nutzer: Random Step unten feiner. Neue Skala (Taste → Anteil gewürfelter Steps): 1 = 100 %, 2 = 60 %, 3 = 40 %, 4 = 25 %, 5 = 15 %, 6 = 10 %, 7 = 5 %, 8 = aus. Probability bleibt linear.
 - rs: Tabelle rstab (8 B, Schwelle T von 256, Index = Stufe v) am Ende von RS; gewürfelt, wenn Zufallsbits 8–15 ≤ T. Position aus Bits 0–7 (unabhängig von der Entscheidung). Richtung „zufällig“ setzt v = 7 (= 100 %). Rückwärts ohne Random Step zählt nur den Notenzeiger neu (cbz). Basis 0x15F4 kommt aus rng in r1 (movw/movt gespart).
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7c.syx`: Checksumme 0x565421, sha256 6df92b97e8d9. Gegenüber 7b nur 0x08009F4A–0x08009FA7 geändert. RS jetzt 104/104. Selbsttest ok.
+
+## 29. Stufe 7d: Clear setzt die Extra-Seite zurück (gebaut 26.12.2026)
+
+- Nutzer: Clear + Triolen soll Probability, Random Step und Richtung auf Standard setzen. Clear = Tastennummer 3 (Tasten-Monitor, Index 0).
+- Umsetzung: Bei offener Seite prüft PD in jedem Tick „Clear gehalten“ (0x0800E4E0, zerstört nur r0/r3) und setzt dann das Wort 0x15F8–0x15FB auf 0. Dafür sind `bl 0x08009706` (LEDs löschen) und `movs r0,#3` ans Ende von PG gewandert. Clear halten + Triolen öffnet die Seite also gleich zurückgesetzt. Bei offener Seite bekommt rv0 Clear nicht zu sehen (PK gibt „verbraucht“ zurück).
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7d.syx`: Checksumme 0x5652C5, sha256 7a06f365bc88. Gegenüber 7c nur 0x08002E64–0x08002E6D und 0x0800A2C4–0x0800A2E5 geändert; Stummel A2E6/A2E8 intakt. Selbsttest ok. PD 34/34, PG 38/40.
+- Am Gerät zu prüfen: Clear allein im laufenden Write-Modus (Seite zu) darf nichts löschen.

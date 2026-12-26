@@ -666,8 +666,14 @@ pkx:
     bne     pkl
     b.w     0x08002E48
 @@ region PD 0x0800A2C4 34
-@ draw: clear keyboard LEDs, light the level key of the chosen function (level byte 0x15F8 + sel)
-    bl      0x08009706
+@ (PG already cleared the keyboard LEDs and set r0 = 3 = Clear key)
+@ 7d: Clear held on the page -> all three levels 0 (probability off, random step off, forward).
+@ draw: light the level key of the chosen function (level byte 0x15F8 + sel)
+    bl      0x0800E4E0
+    cbz     r0, pdd
+    movs    r0, #0
+    str     r0, [r4, #8]
+pdd:
     ldrb    r1, [r4]
     and     r1, r1, #3
     add     r1, r4
@@ -757,6 +763,8 @@ pgn:
     adds    r5, #1
     cmp     r5, #14
     bne     pgl
+    bl      0x08009706
+    movs    r0, #3
     b.w     0x0800A2C4
 @@ region PD2 0x0800A420 26
 @ Triplet LED 8 and the LED of the chosen black key: A# 12, G# 14, F# 16 = (sel + 6) * 2

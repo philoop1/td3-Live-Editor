@@ -66,6 +66,7 @@ The page opens from **write mode while the sequencer is running**, like rv0's mo
 | Press **Triplet** | opens the extras page; the Triplet LED lights |
 | Press **Triplet** again | closes the page, normal display returns |
 | Press **Step** | closes the page and opens rv0's mod page instead |
+| Press or hold **Clear** while the page is open | resets all three to default: probability off, random step off, forward. Hold Clear and press Triplet to open the page already reset. |
 
 Opening the extras page closes rv0's mod page. Loops you have locked in with sustain keep running.
 The settings keep working in the background after you close the page.
@@ -183,7 +184,7 @@ You need: the plus `.syx` file, the TD-3 on USB, Python 3 on Windows. Close the 
 Ableton and any other program that uses the TD-3's MIDI port first.
 
 ```powershell
-python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7c.syx
+python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7d.syx
 ```
 
 The script:
