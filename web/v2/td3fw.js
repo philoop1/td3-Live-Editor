@@ -77,6 +77,7 @@
     return res;
   }
   async function sha256(bytes) {
+    if (!(root.crypto && root.crypto.subtle)) throw new Error('this page needs https (or 127.0.0.1) for the sha256 check');
     const d = await root.crypto.subtle.digest('SHA-256', bytes);
     return hx(new Uint8Array(d)).replace(/ /g, '').toLowerCase();
   }
@@ -152,7 +153,7 @@
     await io.sleep(o.rebootWait);
     const end = Date.now() + o.reconnectMs;
     for (;;) {
-      try { if (await io.connect() && await mode(io, 800) === want) return true; } catch (e) { /* port not ready */ }
+      try { if (await io.connect() && await mode(io, 800) === want) return true; } catch (e) { if (e instanceof Fail) throw e; /* port not ready */ }
       if (Date.now() > end) return false;
       await io.sleep(700);
     }
@@ -214,8 +215,11 @@
   const io = {
     async connect() {
       const m = env.midi(); if (!m) return false;
-      const inp = [...m.inputs.values()].find(p => /td-?3/i.test(p.name) && p.state === 'connected');
-      const out = [...m.outputs.values()].find(p => /td-?3/i.test(p.name) && p.state === 'connected');
+      const ins = [...m.inputs.values()].filter(p => /td-?3/i.test(p.name) && p.state === 'connected');
+      const outs = [...m.outputs.values()].filter(p => /td-?3/i.test(p.name) && p.state === 'connected');
+      // two TD-3s on USB: which one would be flashed is a guess – refuse
+      if (outs.length > 1 || ins.length > 1) throw new Fail('More than one TD-3 is connected. Unplug all but the one to flash, then press Flash again.');
+      const inp = ins[0], out = outs[0];
       if (!inp || !out) return false;
       if (F.port && F.port.inp !== inp) io.close();
       if (!F.port) {
@@ -327,6 +331,7 @@
       } else say('The TD-3 is already in update mode (patterns cannot be backed up there).');
       await flashRun(io, t.frames, say, (i, n) => { $('fwBar').style.width = (100 * i / n).toFixed(1) + '%'; $('fwProg').textContent = `${i} / ${n}`; });
       say('Flash done.', 'ok');
+      if (back && !dumps) say('Patterns not written back: there is no backup from this run (the TD-3 was in update mode).');
       if (back && dumps) { say('Waiting for the new firmware, then writing the patterns back …'); await writeBack(io, dumps, say); say('Patterns written back.', 'ok'); }
     } catch (e) { say('ERROR: ' + e.message, 'bad'); }
     io.close(); F.busy = false; env.hold(false); render();
