@@ -426,6 +426,16 @@
       get size() { return q.length + (busy ? 1 : 0); },
     };
   }
+  // text for the manual read field: hex rows, or why there is none
+  function patchResultText(mem, addr, n, what, ms) {
+    if (!mem) return `${what}: no reply (waited ${Math.round(ms)} ms)`;
+    const rows = [];
+    for (let a = addr; a < addr + n; a += 16) {
+      const row = []; for (let i = a; i < Math.min(a + 16, addr + n); i++) row.push(mem[i] == null ? '··' : hx([mem[i]]));
+      rows.push(a.toString(16).toUpperCase().padStart(4, '0') + '  ' + row.join(' '));
+    }
+    return rows.join('\n');
+  }
   // does reply r (parsed) answer request bytes? 40 / 42 need 41 / 43 with the same address bytes
   function replyMatches(bytes, expect, r) {
     if (!r || !expect || !expect.includes(r.cmd)) return false;
@@ -434,7 +444,7 @@
     return true;
   }
 
-  const api = { makeQueue, replyMatches, HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
+  const api = { makeQueue, replyMatches, patchResultText, HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
     TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, SETTINGS_ADDR, settingsByte, settingsFrom, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
 
@@ -617,11 +627,11 @@
   }
 
   // patched firmware
-  async function readBlocks(cmd, reqs, label, silent = false) {
+  async function readBlocks(cmd, reqs, label, silent = false, timeout = 800) {
     const mem = {};
     for (const q of splitReads(reqs)) {
       const bytes = cmd === 0x40 ? B.ramRead(q.addr, q.n) : B.eepromRead(q.addr, q.n);
-      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1], 800, silent, silent);
+      const r = await xfer(bytes, `${label} ${q.addr.toString(16).toUpperCase().padStart(4, '0')} × ${q.n}`, [cmd + 1], timeout, silent, silent);
       const d = r && decodeNibbles(r.data);
       if (!d) return null;
       d.bytes.forEach((b, i) => { mem[d.addr + i] = b; });
@@ -639,8 +649,10 @@
   async function patchRead(kind) {
     const addr = parseInt($('tcPAddr').value, 16) || 0, n = clamp(Number($('tcPN').value) || 16, 1, 32);
     if (kind === 'ram' && addr + n > RAM_END) { $('tcPOut').textContent = 'not sent: RAM reads must end at 0x2000 or below (a read past it makes the TD-3 hang until power off)'; return; }
-    const mem = await readBlocks(kind === 'ram' ? 0x40 : 0x42, [{ addr, n }], kind === 'ram' ? 'RAM' : 'EEPROM');
-    $('tcPOut').textContent = mem ? dump(mem, addr, n) : 'no reply';
+    const t0 = performance.now(), what = `${kind === 'ram' ? 'RAM' : 'EEPROM'} ${addr.toString(16).toUpperCase().padStart(4, '0')} × ${n}`;
+    $('tcPOut').textContent = `reading ${what} …`;
+    const mem = await readBlocks(kind === 'ram' ? 0x40 : 0x42, [{ addr, n }], kind === 'ram' ? 'RAM' : 'EEPROM', false, 1500);
+    $('tcPOut').textContent = patchResultText(mem, addr, n, what, performance.now() - t0);
   }
   async function patchLive() {
     const mem = await readBlocks(0x40, LIVE_READS, 'RAM');

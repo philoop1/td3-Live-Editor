@@ -384,6 +384,14 @@ test('reply matching: 41 / 43 only with the same address bytes', () => {
   assert(!C.replyMatches(req, [0x41], r(0x01, [0])), 'not expected');
   assert(C.replyMatches([...C.HEADER, 0x77, 0, 0, 0xF7], [0x78], r(0x78, [])), 'pattern dump');
 });
+test('manual read: result text reaches the field (hex rows, or why not)', () => {
+  const mem = { 0x1CAC: 0x5A, 0x1CAD: 0x01, 0x1CAE: 0x00, 0x1CAF: 0xFF };
+  assert(C.patchResultText(mem, 0x1CAC, 4, 'RAM 1CAC × 4', 30) === '1CAC  5A 01 00 FF', 'hex row');
+  assert(C.patchResultText({ 0x1CAC: 1 }, 0x1CAC, 2, 'x', 0) === '1CAC  01 ··', 'missing byte marked');
+  assert(/no reply \(waited 1501 ms\)/.test(C.patchResultText(null, 0x1CAC, 4, 'RAM 1CAC × 4', 1501)), 'no reply says so');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../web/v2/td3config.js'), 'utf8');
+  assert(/\$\('tcPOut'\)\.textContent = patchResultText\(mem, addr, n/.test(src), 'patchRead writes the result into #tcPOut');
+});
 (async () => {
   // one at a time: the second request goes out only after the first finished; foreground before bg
   const order = []; const pend = [];
