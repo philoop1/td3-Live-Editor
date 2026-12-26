@@ -859,3 +859,4 @@ Bedienung von 1 und 2 am billigsten über ein freies RAM-Byte, das die Web-App m
 ### Idee: Schalter für Program Change (Nutzer, 26.12.)
 
 Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die Web-App mit `44` setzt, und bricht bei 0 ab (etwa 6–8 Byte). Nach dem Ausschalten wäre es wieder an bzw. aus, je nach Startwert. Dauerhaft über EEPROM wäre deutlich teurer.
+- 26.12.2026 (Nutzer): SynthTribe verbindet sich mit Stufe 4c problemlos und öffnet den Editor. Für 5a heißt das: Abfrage-/Einstellbefehle, die SynthTribe beim Verbinden schickt (02, 08, 75–78, 7E, 7B), unbedingt behalten.
