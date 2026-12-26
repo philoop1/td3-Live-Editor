@@ -832,3 +832,5 @@ Umsetzung:
 - Im Lauf kommen dann CC, Program Change, Channel Pressure und Pitch Bend durch. Noten bleiben im Lauf gesperrt.
 - Program Change im Lauf: pc1/pc2/PC3 setzen das Pending, pcl ruft 0x08008440 nicht auf (läuft). Umgeschaltet wird am Pattern-Ende über 0x080098C4, wie bei einem Tastendruck im Lauf.
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage4c.syx`, Image 55296 Byte, Prüfsumme 0x564DC6, Image-sha256 3fcc390a039b. Am Gerät noch nicht getestet.
+- 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 4c läuft, Program Change schaltet jetzt auch im Lauf.
+- Platz nach 4c: praktisch keiner. Reste: 0x08006E98 (4 B, `b.w` ohne Aufrufer seit BOOT), VEC-Lücke 4 B bei 0x080028E4, K1 2 B. 0x08003568 war im Original nur ein 8-Byte-Wrapper (rand_fill-Aufruf), da ist nichts mehr zu holen; 0x0800DD10 (0x30 B inkl. Literal) belegt PC1 komplett.
