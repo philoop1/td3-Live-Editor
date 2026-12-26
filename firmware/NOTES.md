@@ -930,3 +930,13 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - Offen: LED-Nummer der Triolen-Taste; ob rv0s Triolen-Umschaltung (0x0800FBD4) im Pfad 0x08005164 liegt (dann reicht „verbraucht“ zum Unterdrücken); ob das Lauflicht die weißen LEDs bei offener Seite überschreibt.
   - Schätzung gesamt ~175 B (Abspielen ~56, Tasten+LEDs ~100, Neuzeichnen ~20) gegen ~166 B frei → knapp, evtl. weiteren Platz freiräumen.
 - Nutzer: Im laufenden Write-Modus gibt es vermutlich keine Triolen-Umschaltung, und die TD-3 hat kein Lauflicht auf den weißen Tasten → beide offenen Punkte entschärft. Bleiben: LED-Nummer der Triolen-Taste, Platz.
+- **Triolen-LED = 8** (0x0800FA00: Taste 15 gehalten → LED 8; Step 14 → LED 9, A 0x14 → LED 6).
+- **Mehr freier Platz:** seit Stufe 5a sind die Handler von 03 20 (0x0800A2C4–A2E5, 34 B) und 03 21 (0x0800A2EA–A323, 58 B; plus 0x0800A330–A33D, 14 B) tot – keine Referenz mehr (inref geprüft; die Sprungstummel A2E6/A2E8 und A324–A32F bleiben, Literal-Pool A53E ff. unberührt). Zusammen mit 79 (0x0800A3B8–A3EB, 52 B), NH-Rest (88 B) und 7A-Rest (26 B) jetzt ~270 B frei.
+- Tastenverteiler 0x0800E636 läuft nur im Write-Modus bei laufendem Sequencer (Modus [state+2] = 4; 0x0800E64A setzt ihn beim Stoppen auf 1). Darum keine eigene Laufprüfung nötig.
+- **Entwurf Stufe 6a (Probability), ausgemessen** in `firmware/patch/prob-draft.s` (noch nicht in n0nplus.s), 194 B:
+  - PB 0x08008034 (4 B): `bl ph` statt `ldr r0,[r4,#0x14]; ldr r1,[r4,#0x2c]`.
+  - PR 0x0800A2EA ph (56/58): Stufe v = [0x200015F0] & 7 (0 = immer spielen). Zufall: LCG x = x·0x05050505 + 1 in 0x200015F4, oberste 3 Bits r; r < v → Step fällt aus (Gate aus, Slide 0, Notenzeiger +1, weiter bei 0x0800809A). Ausfall-Chance v/8, Stufe k = 8 − v.
+  - PKH 0x0800E636 (4 B): `bl pk` statt `bl 0x08005614`.
+  - PK 0x0800A4E6 (64/88): Triolen neu gedrückt → Bit 7 von 0x15F0 umschalten; beim Schließen weiße LEDs aus, LED 8 aus, Neuzeichnen-Flag state+0x4F, verbraucht. Seite zu → weiter an rv0 0x08005614.
+  - PL 0x0800A3B8 (36/52): weiße Taste k (Tabelle 0x0800FE9A) → 0x15F0 = 0x80 | (7 − k).
+  - PD 0x0800A2C4 (30/34): weiße LEDs aus, LED der Stufe (0x0800FEB6) an, LED 8 an, r0 = 1 (verbraucht, rv0 sieht die Tasten nicht).
