@@ -361,7 +361,7 @@
           <li><b>Pattern chains of up to 8</b> in play mode – link patterns as usual (hold the first pattern key, press the last, e.g. 1 + 8). n0nx0xed limits chains to 4 – plus brings 8 back.</li>
           <li><b>Random pattern:</b> hold Clear, press Start – new notes, accents and slides; length and triplets stay, the sequencer does not start.</li>
           <li><b>Extras page</b> (write mode while running, Triplet key): probability, random step, play direction (forward / reverse / random).</li>
-          <li><b>Program Change 0–63</b> selects group, A/B and pattern, over USB and DIN, also while running (switches at the pattern end).</li>
+          <li><b>Program Change 0–63</b> selects group, A/B and pattern, over USB and DIN, also while running (switches at the pattern end), on by default – switch in Config.</li>
           <li><b>Transpose by MIDI note</b> while running (C = 0 … B = +11), off by default – switch in Config.</li>
           <li><b>Live editing from this app:</b> a written pattern is heard at once, transpose 0…+12 from the editor, the playing step and pattern are read back.</li>
         </ul>
