@@ -996,3 +996,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - **Laufrichtung (F#, Taste 11, LED 16):** Taste 1 vorwärts, 2 rückwärts (j = Länge − 1 − Position), 3 jeder Step zufällig; Tasten 4–8 = vorwärts (nach dem Einschalten leuchtet Taste 8). Taktfest, Notenzeiger wird bei Rückwärts/Zufall pro Step neu gezählt. Random Step wirkt zusätzlich.
 - Seite: PG-Schleife über F#/G#/A# (Funktion = 13 − Taste), PD liest die Stufe aus 0x15F8 + Funktion, PD2 zeigt LED (Funktion + 6) · 2 = 12/14/16. ps jetzt in PSA (0x0800A330, Rest von 03 21) + PSB (0x0800722C, toter Poly-Timeout).
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7b.syx`: Checksumme 0x56556E, sha256 e0d0df17c3bd. Selbsttest ok. Frei danach: PR 8, RS 8, PG 8, PD 6, PSB 4, PL/PD2/PK je 2, SC 4.
+- 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 7b läuft, „das funktioniert alles“ (Probability, Random Step, Laufrichtung, Seitenwechsel).
