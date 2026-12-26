@@ -844,3 +844,18 @@ Voraussetzung für alles: Platz. Plan: Poly Chain (7A/7C ab 0x0800A420 plus Note
 3. **Transpose per Note im Lauf (Nutzer, 26.12.):** Eingehende Note im Lauf nicht sperren, sondern als Transpose nehmen: Note mod 12 → 0…11 Halbtöne (C = keine Transposition, immer C bis C, egal welche Oktave). Setzt die gleiche Variable wie `48`. Dafür braucht der Lauf-Filter bei 0x08006238 einen Weg für CIN 9 (Note On), der nicht in Behringers Notenverarbeitung läuft.
 
 Bedienung von 1 und 2 am billigsten über ein freies RAM-Byte, das die Web-App mit `44` schreibt (kein Tastencode, nach dem Ausschalten weg). Tastenkombinationen nur, wenn danach noch Platz ist.
+
+## 17. Poly Chain ausgemessen (26.12.2026, nichts geändert)
+
+- Poly-Zustand liegt in der globalen Config 0x200012FC (r8 im SysEx-Handler): +0 Zustand (0 aus, 1/2 Einrichtschritte, 3 nach 7C, 4 aktiv), +1 Voice Mode, +4 Total Device, +8, +0xC Stimme/Kanal, +0x10, +0x14 Priority, +0x18, +0x1C (≠0 → Noten an MIDI Out weiterreichen), +0x20, ab +0x24 Stimmentabelle (16 B je Eintrag).
+- Diese Config wird an 26 Stellen gelesen, auch im normalen Notenweg: Note On/Off 0x080072A0 / 0x080073B8 (aufgerufen aus dem MIDI-Handler 0x080062E2 / 0x08006342), Stimmenvergabe 0x08003098, Weiterreichen 0x08007130 und 0x08009DD4. 0x08003570 (Notenstapel, Priority) läuft auch im Normalbetrieb. **Die Notenverteilung ist kein abtrennbarer Block**; Ausbauen hieße, den normalen Notenweg umzubauen. Lohnt nicht.
+- **Sauber abtrennbar sind die SysEx-Einstellungsbefehle:**
+  - 7A 0x0800A420–A447, 79 0x0800A448–A4AB, 7C 0x0800A4AC–A53D und A56C–A593 (dazwischen bei A53E–A56B ein Literal-Pool, den anderer Code mitbenutzt: **nicht überschreiben**).
+  - 7B 0x0800A796 (Reset) und 7E 0x0800A7BA (Abfrage, ruft 0x08009F40) sind kurz und bleiben am besten.
+  - Zusammen etwa **320 Byte** in zwei Stücken (286 + 40).
+- Dafür müssen die Einsprünge (Sprungtabelle bei 0x0800A43A ff., Befehlsvergleich 0x0800A172 ff.) auf „ablehnen“ zeigen, und auch die Modusbefehle `03 20`/`03 21` sollten blockiert werden, sonst kann Poly mit alten Werten an gehen. Alles, was nur bei Config+0 ≠ 0 oder +0x1C ≠ 0 läuft, bleibt dann einfach ungenutzt (nicht überschreiben, nur nie erreicht).
+- Folge: Die Poly-Chain-Seite in SynthTribe funktioniert nicht mehr (Befehle werden abgelehnt). Mit einer TD-3 egal.
+
+### Idee: Schalter für Program Change (Nutzer, 26.12.)
+
+Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die Web-App mit `44` setzt, und bricht bei 0 ab (etwa 6–8 Byte). Nach dem Ausschalten wäre es wieder an bzw. aus, je nach Startwert. Dauerhaft über EEPROM wäre deutlich teurer.
