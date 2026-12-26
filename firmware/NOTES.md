@@ -960,3 +960,9 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - 7D (Einstellungen zurücksetzen): nur ~30 B Handler, 0x080071F0 wird auch von lebendem Code (0x0800A572) gerufen → lohnt nicht.
 - **Nicht anfassen** (in Stock 1.3.7 ohne direkte Referenz, aber wohl indirekt über Tabellen im komprimierten RW-Init oder USB-Strukturen benutzt): 0x0800602C/6080/6098/60B4 und 0x0800C988/D040/D084/D0F0 (USB-Request-Handler), 0x08004A08 (184 B, liest 0x1FFFF800 – vermutlich USB-Seriennummer), 0x0800B09C (Flash-Steuerung), 0x08004B4A (memcpy-Variante, 22 B). 0x08006E98 ist nur rv0s 4-B-Stummel nach 0x0800DD10.
 - Packen der eigenen Patches noch nicht ausgemessen (Schätzung 20–40 B, v. a. RF-Seeding, END, VEC).
+
+## 24. Stufe 6b (gebaut 26.12.2026)
+
+- PL (52/52): beim Öffnen der Probability-Seite wird rv0s Mod-Seite (state+0x10 == 3) geschlossen wie bei rv0 (+0x10 = 0, 0x08009706 löscht Step-, Triolen-, A-, LED 5 und die 13 Tastatur-LEDs über 0x0800E4F4/Tabelle 0x0800FEA9). Sonst gegenüber 6a unverändert (Vergleich: nur 0x0800A3B8–A3EA).
+- `out/td-3-n0nx0xed_30.3.0-plus-stage6b.syx`: Checksumme 0x564B6C, sha256 e7d1e9bfb44d, Selbsttest ok.
+- Nutzer: Mit Sustain eingerastete Loops laufen dabei vermutlich weiter (gewollt).

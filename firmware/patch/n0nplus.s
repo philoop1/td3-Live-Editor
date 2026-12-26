@@ -646,6 +646,15 @@ pkn:
     pop     {r4, r5, r6, lr}
     b.w     0x08005614
 @@ region PL 0x0800A3B8 52
+@ 6b: if rv0's mod page is open (state+0x10 == 3), close it like rv0 does (0x08009706 clears
+@ Step/keyboard LEDs), so only the probability page shows.
+    addw    r2, r4, #0x454
+    ldrb    r0, [r2, #0x10]
+    subs    r0, #3
+    bne     pl0
+    strb    r0, [r2, #0x10]
+    bl      0x08009706
+pl0:
     movw    r6, #0xFE8C
     movt    r6, #0x0800
     movs    r5, #0
