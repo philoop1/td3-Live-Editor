@@ -99,8 +99,14 @@
       if (patched !== true) throw new Error('refused: 58 is only sent to the detected "plus" firmware (elsewhere it overwrites all 64 patterns)');
       return [...HEADER, 0x58, 0xF7];
     },
-    // NOT DEFINED in NOTES.md: RAM write (command byte, format) and the program change switch
-    // (which config byte). Deliberately no builder – see PATCH_FEATURES below.
+    // 4A v on plus stage 5c (NOTES.md §20): RAM 0x200015F1 = v, the whole settings byte.
+    // Bit 0 = transpose by note while running, bit 1 = ignore Program Change, bits 2..6 stay 0.
+    // Older plus stages drop 4A silently; the app finds out by reading 0x15F1 back (40).
+    settings(v, patched) {
+      if (patched !== true) throw new Error('refused: 4A is only sent to the detected "plus" firmware');
+      if (!Number.isInteger(v) || v < 0 || v > 3) throw new Error('settings byte: only bits 0 and 1');
+      return msg(0x4A, v);
+    },
   };
 
   // ---------- replies ----------
@@ -157,8 +163,8 @@
     { key: 'instantWrite', name: 'Editor writes at once (78 plays at once, stage 2)', needs: ['ramRead', 'eepromRead'] },
     { key: 'ramWrite', name: 'RAM write', needs: null,
       todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
-    { key: 'progChange', name: 'Program change receive on/off', needs: null,
-      todo: 'TODO: not in the firmware (stage 2, NOTES.md §7).' },
+    // found after the probes: a 4A write that reads back from 0x15F1 (stage 5c)
+    { key: 'settings', name: 'Transpose by note · Program Change switch (4A, stage 5c)', needs: null },
   ];
   function patchFeatures(probed) {          // probed: {ramRead: true/false, eepromRead: …}
     const out = {};
@@ -379,6 +385,10 @@
     setTempo() {}
   }
   const TRANSPOSE_SEL_ADDR = 0x03CC, TRANSPOSE_EFF_ADDR = 0x0444;   // RAM offsets (chosen / effective)
+  // settings byte (stage 5b/5c), 0 after every power-on
+  const SETTINGS_ADDR = 0x15F1;
+  const settingsByte = ({ noteTr, pcOn }) => (noteTr ? 1 : 0) | (pcOn ? 0 : 2);
+  const settingsFrom = b => ({ noteTr: !!(b & 1), pcOn: !(b & 2) });
   // after 48 t: is the effective transpose t? (byte read from 0x0444; null = no reply)
   // what the plus controls show: visible only when detected; locked only with a reason
   function plusUi(feats, no48) {
@@ -395,7 +405,7 @@
 
   const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
-    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
+    TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, SETTINGS_ADDR, settingsByte, settingsFrom, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.TD3CFG = api;
@@ -469,6 +479,7 @@
     $('tcTrState').textContent = ''; delete $('tcTrState').dataset.extra;
     renderPatch();
     if (st.feats.transpose) await trLoad();
+    await setLoad();
   }
   async function readGlobals() {
     const r = await xfer(B.readGlobals(), 'read settings', [0x76]);
@@ -580,6 +591,7 @@
   }
   async function patchRead(kind) {
     const addr = parseInt($('tcPAddr').value, 16) || 0, n = clamp(Number($('tcPN').value) || 16, 1, 32);
+    if (kind === 'ram' && addr + n > RAM_END) { $('tcPOut').textContent = 'not sent: RAM reads must end at 0x2000 or below (a read past it makes the TD-3 hang until power off)'; return; }
     const mem = await readBlocks(kind === 'ram' ? 0x40 : 0x42, [{ addr, n }], kind === 'ram' ? 'RAM' : 'EEPROM');
     $('tcPOut').textContent = mem ? dump(mem, addr, n) : 'no reply';
   }
@@ -730,6 +742,42 @@
     renderPatch();
   }
 
+  // ---- settings byte 0x15F1 (4A, stage 5c): remembered here, sent again on every connect ----
+  const SET_KEY = 'td3.plusSettings';
+  const setWanted = () => { try { const o = JSON.parse(localStorage.getItem(SET_KEY)); return o && typeof o === 'object' ? settingsFrom(settingsByte(o)) : null; } catch (e) { return null; } };
+  async function setWrite(v) {                   // true when 0x15F1 reads back as v
+    await xfer(B.settings(v, true), `settings byte = ${v} (4A): transpose by note ${v & 1 ? 'on' : 'off'}, Program Change ${v & 2 ? 'ignored' : 'received'}`);
+    return (await readByte(SETTINGS_ADDR, 'RAM settings byte')) === v;
+  }
+  // on connect: read the byte, then write the wanted value with bit 1 flipped and then the wanted
+  // value itself – both must read back, otherwise this plus stage has no 4A (switches stay locked)
+  async function setLoad() {
+    st.feats.settings = false; st.setVal = null;
+    if (!st.feats.ramRead) return setRender();
+    const cur = await readByte(SETTINGS_ADDR, 'RAM settings byte');
+    if (cur == null) return setRender();
+    const want = settingsByte(setWanted() || settingsFrom(cur & 3));
+    if (await setWrite(want ^ 2) && await setWrite(want)) { st.feats.settings = true; st.setVal = want; }
+    else log('…', null, 'settings byte: 4A not answered (needs plus stage 5c) – switches stay locked');
+    renderPatch();
+  }
+  async function setToggle() {
+    if (!st.feats.settings) return;
+    const o = { noteTr: $('tcSetNote').checked, pcOn: $('tcSetPc').checked };
+    localStorage.setItem(SET_KEY, JSON.stringify(o));
+    const v = settingsByte(o);
+    if (await setWrite(v)) st.setVal = v;
+    else { log('!', null, 'settings byte did not read back – switches show the TD-3 state', 'bad'); st.setVal = await readByte(SETTINGS_ADDR, 'RAM settings byte'); }
+    setRender();
+  }
+  function setRender() {
+    const box = document.getElementById('tcSetBox'); if (!box) return;
+    box.hidden = !st.feats.ramRead;
+    const on = !!st.feats.settings, s = settingsFrom(st.setVal != null ? st.setVal : settingsByte(setWanted() || { noteTr: false, pcOn: true }));
+    for (const [id, v] of [['tcSetNote', s.noteTr], ['tcSetPc', s.pcOn]]) { const el = $(id); el.checked = v; el.disabled = !on; el.closest('label').style.cssText += on ? ';border:1px solid transparent' : ';border:1px dashed var(--line);border-radius:6px;padding:2px 6px'; }
+    $('tcSetState').textContent = on ? 'sent again on every connect (the TD-3 forgets it at power off)' : 'locked: needs plus stage 5c (command 4A)';
+  }
+
   // ---- RAM inspector (40 only, nothing is written) ----
   // base = the last Snapshot: a Snapshot marks what changed since the one before; Live marks what
   // differs from the last Snapshot (stays coloured while it differs)
@@ -823,6 +871,7 @@
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     trkRender();
+    setRender();
   }
 
   const CSS = `
@@ -933,6 +982,11 @@
         <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
         <div id="tcPatchList"></div>
       </div>
+      <div id="tcSetBox" class="tcBox" hidden style="margin-top:8px"><h3>Live input</h3>
+        <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> Transpose by note (while running)</label>
+        <label title="Program Change 0–63 on the TD-3's channel selects group, A/B and pattern (only while stopped)" style="margin-left:18px"><input id="tcSetPc" type="checkbox"> Receive Program Change</label>
+        <span id="tcSetState" class="muted" style="margin-left:18px"></span>
+      </div>
       <div id="tcPatchTools" hidden style="margin-top:8px">
         <div class="row"><label>Address (hex) <input id="tcPAddr" value="03F4" style="width:70px"></label>
           <label>Bytes <input id="tcPN" type="number" min="1" max="32" value="16" style="width:56px"></label>
@@ -1020,6 +1074,7 @@
     $('tcCalStep').onchange = e => { st.cal.step = clamp(Number(e.target.value) || 1, 1, 4000); calRender(); };
     $('tcCalUp').onclick = () => calMove(CAL_UP); $('tcCalDown').onclick = () => calMove(CAL_DOWN);
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
+    $('tcSetNote').onchange = setToggle; $('tcSetPc').onchange = setToggle;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
 

@@ -62,6 +62,16 @@ test('patched firmware commands', () => {
   assert.throws(() => C.B.ramRead(0x1FE1, 32));       // would read past 0x2000: HardFault on stage 4b
   assert.throws(() => C.B.ramRead(0x2000, 1));
   assert.throws(() => C.B.ramRead(-1, 1));
+  eq(C.B.settings(3, true), '4A 03');                  // stage 5c settings byte
+  eq(C.B.settings(0, true), '4A 00');
+  assert.throws(() => C.B.settings(1));               // never without detected plus
+  assert.throws(() => C.B.settings(4, true));         // bits 2..6 stay 0
+  assert.throws(() => C.B.settings(0x80, true));
+  assert.strictEqual(C.settingsByte({ noteTr: true, pcOn: true }), 1);
+  assert.strictEqual(C.settingsByte({ noteTr: false, pcOn: false }), 2);
+  assert.strictEqual(C.settingsByte({ noteTr: false, pcOn: true }), 0);   // power-on default
+  assert.deepStrictEqual(C.settingsFrom(3), { noteTr: true, pcOn: false });
+  assert.ok(C.SETTINGS_ADDR + 1 <= 0x2000); eq(C.B.ramRead(C.SETTINGS_ADDR, 1), '40 71 2B 01');
   const fixed = [...C.inspectRequests(), ...C.splitReads(C.RUN_READS), C.SONG_POS_READ, { addr: C.STACK_FROM, n: C.STACK_N }];
   for (const q of fixed) assert.ok(q.addr + q.n <= 0x2000, 'fixed RAM read past 0x2000');
   assert.throws(() => C.B.trackWrite(0xFA, 0xFA));    // length-1 <= 0xF9
@@ -73,9 +83,9 @@ test('replies', () => {
   assert.deepStrictEqual(g, { out: 0, in: 1, transpose: 12, bend: 2, prio: 2, mtrig: 0, pol: 1, rate: 0, clock: 3, accent: 96 });
   assert.strictEqual(C.decodeVersion([0, 1, 3, 7]).kind, 'Behringer 1.3.7');
   assert.strictEqual(C.decodeVersion([0, 0x1E, 3, 0]).kind, 'n0nx0xed 30.3.0');
-  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramInspect: false, transpose: false, instantWrite: false, ramWrite: false, progChange: false });
-  const p = C.patchFeatures({ ramRead: true, eepromRead: true, ramWrite: true, progChange: true });
-  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && p.ramInspect && p.transpose && p.instantWrite && !p.ramWrite && !p.progChange);
+  assert.deepStrictEqual(C.patchFeatures({}), { ramRead: false, eepromRead: false, trackWrite: false, randomize: false, ramInspect: false, transpose: false, instantWrite: false, ramWrite: false, settings: false });
+  const p = C.patchFeatures({ ramRead: true, eepromRead: true, ramWrite: true, settings: true });
+  assert.ok(p.ramRead && p.eepromRead && p.trackWrite && p.randomize && p.ramInspect && p.transpose && p.instantWrite && !p.ramWrite && !p.settings);   // settings only after the 4A read-back
   const half = C.patchFeatures({ ramRead: true, eepromRead: false });   // one probe only: no writing
   assert.ok(half.ramRead && !half.eepromRead && !half.trackWrite && !half.randomize && !half.ramInspect && !half.transpose && !half.instantWrite);
   assert.deepStrictEqual(C.decodePolySettings([0, 2, 3, 1, 2]), { total: 2, mode: 3, modeName: 'Mono', value: 1, prio: 2 });
