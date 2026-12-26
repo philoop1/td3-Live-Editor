@@ -33,8 +33,8 @@ still connects and works.
 
 ### 2.1 Pattern chains of up to 8
 
-Stock TD-3 and n0nx0xed chain at most 4 patterns (1–4 or 5–8, n0nx0xed also any 4 in a row such as
-2–5). plus allows **up to 8 patterns in a row**.
+The stock TD-3 (1.3.7) can chain 8 patterns; n0nx0xed limits chains to 4 (any 4 in a row, such as
+2–5). plus brings back **up to 8 patterns in a row**.
 
 - Hold the first pattern key and press the last one, as usual, e.g. 1 + 8 or 3 + 7.
 - All pattern LEDs of the chain light up.
