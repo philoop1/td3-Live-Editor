@@ -306,7 +306,7 @@
     if (!confirm(`Flash ${t.name} to the TD-3?\n\n${t.frames.length} blocks, sha256 ${t.sha.slice(0, 16)}…` +
       (backup ? '\nAll 64 patterns are backed up first (download).' : '\nNo pattern backup.') +
       (back ? '\nThe patterns are written back after the flash.' : '') +
-      '\n\nDo not unplug the TD-3 while it flashes. If it stops halfway, press Flash again: update mode stays reachable.')) return;
+      '\n\nFlash at your own risk.\nDo not unplug the TD-3 while it flashes. If it stops halfway, press Flash again: update mode stays reachable.')) return;
     F.busy = true; env.hold(true); render();
     $('fwBar').style.width = '0%'; $('fwProg').textContent = '';
     let dumps = null;
@@ -342,7 +342,7 @@
       #fwView .note { color: var(--text); opacity: .85; font-size: 13px; }
       #fwView #fwLog { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: rgba(0,0,0,.25); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
       #fwView #fwLog .ok { color: var(--good, #7ddc8b); } #fwView #fwLog .bad { color: var(--bad, #ff8080); }
-      #fwView .fwTrack { width: 320px; height: 14px; border: 1px solid var(--line, #3a4456); border-radius: 7px; background: rgba(0,0,0,.3); overflow: hidden; }
+      #fwView .fwTrack { width: 320px; height: 14px; border: 1px solid #c8ced8; border-radius: 7px; background: #c8ced8; overflow: hidden; }
       #fwView #fwBar { height: 100%; width: 0%; background: var(--good, #7ddc8b); transition: width .1s; }
       #fwView .fwFeat ul { margin: 4px 0 6px; padding-left: 20px; } #fwView .fwFeat li { margin: 2px 0; }
       #fwView a { color: var(--accent, #8fc3ff); }
@@ -384,6 +384,7 @@
     <div class="fwBox"><h3>3 · Flash</h3>
       <div class="row"><button id="fwGo" disabled>⬆ Flash</button><span id="fwTarget"></span></div>
       <div class="row"><div class="fwTrack"><div id="fwBar"></div></div><span id="fwProg"></span></div>
+      <div class="note" style="color:var(--warn, #ffcf6b)"><b>Flash at your own risk.</b> n0nx0xed and plus are unofficial firmware, not from Behringer. Back up your patterns first.</div>
       <div class="note">While it flashes the other tabs send nothing. If it stops halfway, press Flash again: the bootloader is never touched, update mode stays reachable.</div>
       <div id="fwLog"></div>
     </div>`;
