@@ -947,3 +947,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Regionen PB, PKH, PR, PK, PL, PD in `n0nplus.s` (Entwurf `prob-draft.s` aufgelöst), NH auf 158 B verkleinert (PK liegt im alten NH-Rest). REGION_SHA ergänzt.
 - `out/td-3-n0nx0xed_30.3.0-plus-stage6a.syx`: Image 55296 B, Checksumme 0x564A3C, sha256 8a034ab77944. Gegenüber 5c nur geändert: 0x08008034 (4), 0x0800A2C4–A323, 0x0800A3B8–A3EB, 0x0800A4E6–A53D, 0x0800E636 (4); Sprungstummel A2E6/A2E8, A324–A32F, Trampoline A3EC ff. und Literal-Pool A53E ff. unverändert (verglichen). `flash.py --selftest` ok.
 - Am Gerät zu prüfen: Triolen öffnet/schließt (LED 8), Stufen 1–8, Ausfälle hörbar, Tonhöhen verrutschen nicht, Step → n0n-Seite, Rückkehr der normalen Anzeige.
+- 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 6a läuft, Probability „funktioniert super“.
