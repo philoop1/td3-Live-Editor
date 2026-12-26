@@ -358,9 +358,7 @@
         <label><input type="radio" name="fwVar" id="fwPlus" checked disabled> with plus patch (<span id="fwPlusName">–</span>)</label></div>
       <div class="note fwFeat" style="margin-left:28px"><b>What plus adds to n0nx0xed 30.3.0:</b>
         <ul>
-          <li><b>Pattern chains of up to 8</b> in play mode – link patterns as usual: hold the first pattern key, press the last (e.g. 1 + 8 or 3 + 7).<br>
-            Before: stock only 1–4 or 5–8, n0nx0xed any 4 in a row (e.g. 2–5) – never more than 4. Chains longer than 4 are for playing:
-            while one runs, editing on the device reaches only its first 4 patterns (edit the others on their own, or in this app).</li>
+          <li><b>Pattern chains of up to 8</b> in play mode – link patterns as usual (hold the first pattern key, press the last, e.g. 1 + 8). Stock and n0nx0xed: 4.</li>
           <li><b>Random pattern:</b> hold Clear, press Start – new notes, accents and slides; length and triplets stay, the sequencer does not start.</li>
           <li><b>Extras page</b> (write mode while running, Triplet key): probability, random step, play direction (forward / reverse / random).</li>
           <li><b>Program Change 0–63</b> selects group, A/B and pattern, over USB and DIN, also while running (switches at the pattern end).</li>
