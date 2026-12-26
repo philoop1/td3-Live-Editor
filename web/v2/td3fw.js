@@ -308,7 +308,7 @@
       (back ? '\nThe patterns are written back after the flash.' : '') +
       '\n\nDo not unplug the TD-3 while it flashes. If it stops halfway, press Flash again: update mode stays reachable.')) return;
     F.busy = true; env.hold(true); render();
-    $('fwBar').value = 0; $('fwBar').max = t.frames.length;
+    $('fwBar').style.width = '0%'; $('fwProg').textContent = '';
     let dumps = null;
     try {
       if (!await io.connect()) throw new Fail('No TD-3 among the MIDI ports. Is it plugged in? Another program may hold it.');
@@ -325,7 +325,7 @@
           say('Backup saved (download).', 'ok');
         }
       } else say('The TD-3 is already in update mode (patterns cannot be backed up there).');
-      await flashRun(io, t.frames, say, (i, n) => { $('fwBar').value = i; $('fwProg').textContent = `${i} / ${n}`; });
+      await flashRun(io, t.frames, say, (i, n) => { $('fwBar').style.width = (100 * i / n).toFixed(1) + '%'; $('fwProg').textContent = `${i} / ${n}`; });
       say('Flash done.', 'ok');
       if (back && dumps) { say('Waiting for the new firmware, then writing the patterns back …'); await writeBack(io, dumps, say); say('Patterns written back.', 'ok'); }
     } catch (e) { say('ERROR: ' + e.message, 'bad'); }
@@ -342,7 +342,8 @@
       #fwView .note { color: var(--text); opacity: .85; font-size: 13px; }
       #fwView #fwLog { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: rgba(0,0,0,.25); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
       #fwView #fwLog .ok { color: var(--good, #7ddc8b); } #fwView #fwLog .bad { color: var(--bad, #ff8080); }
-      #fwView progress { width: 320px; height: 14px; }
+      #fwView .fwTrack { width: 320px; height: 14px; border: 1px solid var(--line, #3a4456); border-radius: 7px; background: rgba(0,0,0,.3); overflow: hidden; }
+      #fwView #fwBar { height: 100%; width: 0%; background: var(--good, #7ddc8b); transition: width .1s; }
       #fwView .fwFeat ul { margin: 4px 0 6px; padding-left: 20px; } #fwView .fwFeat li { margin: 2px 0; }
       #fwView a { color: var(--accent, #8fc3ff); }
     </style>
@@ -379,7 +380,7 @@
     </div>
     <div class="fwBox"><h3>3 · Flash</h3>
       <div class="row"><button id="fwGo" disabled>⬆ Flash</button><span id="fwTarget"></span></div>
-      <div class="row"><progress id="fwBar" value="0" max="1"></progress><span id="fwProg"></span></div>
+      <div class="row"><div class="fwTrack"><div id="fwBar"></div></div><span id="fwProg"></span></div>
       <div class="note">While it flashes the other tabs send nothing. If it stops halfway, press Flash again: the bootloader is never touched, update mode stays reachable.</div>
       <div id="fwLog"></div>
     </div>`;
