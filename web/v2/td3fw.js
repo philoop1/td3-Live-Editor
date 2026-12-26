@@ -375,6 +375,9 @@
     </div>
     <div class="fwBox"><h3>2 · Patterns</h3>
       <div class="row"><label><input type="checkbox" id="fwBackup" checked> back up all 64 patterns first (download)</label></div>
+      <div class="note" style="margin-left:24px">The backup is saved like any download, as <code>TD-3_patterns_backup_&lt;date-time&gt;.syx</code> in your browser's download folder.
+        Tip: make a folder for your TD-3 backups (e.g. Documents\\TD-3 backups) and either move the file there or let the browser ask where to save
+        (browser settings → Downloads → "Ask where to save each file"). To restore: Patterns tab → Load all.</div>
       <div class="row"><label><input type="checkbox" id="fwWriteBack"> write them back after the flash</label>
         <span class="note">(ticked when coming from 1.3.7: n0nx0xed converts them to its own format)</span></div>
     </div>
