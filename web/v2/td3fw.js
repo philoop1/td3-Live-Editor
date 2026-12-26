@@ -343,6 +343,7 @@
       #fwView #fwLog { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: rgba(0,0,0,.25); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
       #fwView #fwLog .ok { color: var(--good, #7ddc8b); } #fwView #fwLog .bad { color: var(--bad, #ff8080); }
       #fwView progress { width: 320px; height: 14px; }
+      #fwView .fwFeat ul { margin: 4px 0 6px; padding-left: 20px; } #fwView .fwFeat li { margin: 2px 0; }
       #fwView a { color: var(--accent, #8fc3ff); }
     </style>
     <div class="row"><b id="fwTabState">TD-3: –</b>
@@ -354,9 +355,18 @@
       <div class="row" style="margin-left:28px">
         <label><input type="radio" name="fwVar" id="fwUnchanged" disabled> unchanged (n0nx0xed 30.3.0)</label>
         <label><input type="radio" name="fwVar" id="fwPlus" checked disabled> with plus patch (<span id="fwPlusName">–</span>)</label></div>
-      <div class="note" style="margin-left:28px">Plus: chains of up to 8 patterns, random pattern (Clear + Start), extras page (probability, random step, direction),
-        transpose while editing, Program Change, transpose by MIDI note, live editing from this app. Poly Chain is removed.
-        Get rv0's file from <a href="${RV0_PAGE}" target="_blank" rel="noopener">rv0's page</a> – this app ships only the plus bytes, never the firmware.</div>
+      <div class="note fwFeat" style="margin-left:28px"><b>What plus adds to n0nx0xed 30.3.0:</b>
+        <ul>
+          <li><b>Pattern chains of up to 8</b> in play mode – link patterns as usual (hold the first pattern key, press the last, e.g. 1 + 8). Stock and n0nx0xed: 4. Editing on the device works on the first 4 of the chain.</li>
+          <li><b>Random pattern:</b> hold Clear, press Start – new notes, accents and slides; length and triplets stay, the sequencer does not start.</li>
+          <li><b>Extras page</b> (write mode while running, Triplet key): probability, random step, play direction (forward / reverse / random).</li>
+          <li><b>Program Change 0–63</b> selects group, A/B and pattern, over USB and DIN, also while running (switches at the pattern end).</li>
+          <li><b>Transpose by MIDI note</b> while running (C = 0 … B = +11), off by default – switch in Config.</li>
+          <li><b>Live editing from this app:</b> a written pattern is heard at once, transpose 0…+12 from the editor, the playing step and pattern are read back.</li>
+        </ul>
+        <b>Removed to make room:</b> Poly Chain (SynthTribe still connects), and filling all 64 patterns with random data on a blank EEPROM.<br>
+        Get rv0's file from <a href="${RV0_PAGE}" target="_blank" rel="noopener">rv0's page</a> – this app ships only the plus bytes, never the firmware.
+        Details: <a href="${MANUAL}" target="_blank" rel="noopener">manual</a>.</div>
       <div class="row"><label><input type="radio" name="fwSrc" id="fwSrcOther" disabled></label>
         <button id="fwOtherBtn">Load other .syx …</button><input id="fwOtherFile" type="file" accept=".syx" hidden>
         <span id="fwOtherState">not loaded</span></div>
