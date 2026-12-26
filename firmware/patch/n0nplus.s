@@ -265,25 +265,12 @@ k3:
 @ same callers: 0x08003568 "all 64" for blank EEPROM, 0x0800FCFE). New: every pattern keeps its old
 @ length (first step with low nibble 0xE) and its triplet flag (step 16 low nibble 0xD); random steps
 @ never become an end marker. No LED blinking. Ends with a reload like the original.
-@ The PRNG is seeded once from SysTick (the original also mixed in RAM words; dropped for space).
+@ 7b: random bytes from rng (shared LCG with SysTick mixing, word 0x200015F4) instead of Behringer's PRNG.
 rf:
     push    {r4, r5, r6, r7, r8, sb, lr}
     sub     sp, #20
     mov     r5, r0
     mov     r6, r1
-    ldr     r4, lit_1a44r
-    ldrh    r2, [r4, #0x2a]
-    cbnz    r2, seeded
-    mov.w   r3, #0xE000E000
-    ldr     r3, [r3, #0x18]
-    strh    r3, [r4, #0x2e]
-    movw    r3, #0x3bb5
-    strh    r3, [r4, #0x2a]
-    movw    r3, #0x1333
-    strh    r3, [r4, #0x2c]
-    movw    r3, #0xd465
-    strh    r3, [r4, #0x28]
-seeded:
     bl      0x08002F24
     mov     r4, sp
 pat:
@@ -306,7 +293,7 @@ fd:
     and     sb, r0, #15
     mov.w   r8, #0
 gl:
-    bl      0x08003060
+    bl      rng
     and     r1, r0, #15
     cmp     r1, #12
     it      hi
@@ -344,7 +331,20 @@ rnd_cur:
     movs    r1, #1
     pop     {r3, lr}
     b       rf
-
+@ rng (7b): x = 5x + SysTick VAL (word 0x200015F4), returns r0 = x >> 16; clobbers r1, ip.
+@ Also called by ph (probability) and rs (random step).
+rng:
+    movw    r1, #0x15F4
+    movt    r1, #0x2000
+    ldr     r0, [r1]
+    mov.w   ip, #0xE000E000
+    ldr.w   ip, [ip, #0x18]
+    add.w   r0, r0, r0, lsl #2
+    add     r0, ip
+    str     r0, [r1]
+    lsrs    r0, r0, #16
+    bx      lr
+    nop
     nop                         @ pad: rc at 0x08003C40 (no .align: keystone then shifts absolute b.w targets)
 @ (was region RC 0x08003C50; RF and RC are one region now so that pc2 and the literal fit)
 @ rc must stay at 0x08003C40 (LV), pc2 at 0x08003C6C (PC1)
@@ -586,30 +586,27 @@ e2:
 @@ region PKH 0x0800E636 4
     bl      0x0800A4E6
 @@ region PR 0x0800A2EA 58
+@ ph (7b): probability level byte 0x200015F8 (v = 8 - k, 0 = every step plays), random from rng.
 ph:
-    movw    r3, #0x15F0
+    push    {lr}
+    movw    r3, #0x15F8
     movt    r3, #0x2000
     ldrb    r2, [r3]
-    ands    r2, r2, #7
-    beq     php
-    ldr     r0, [r3, #4]
-    mov.w   r1, #0x05050505
-    muls    r0, r1, r0
-    adds    r0, #1
-    str     r0, [r3, #4]
-    lsrs    r0, r0, #29
-    cmp     r0, r2
-    bhs     php
+    cbz     r2, php
+    bl      0x08003C1E
+    cmp.w   r2, r0, lsr #13
+    bls     php
     str     r6, [r7]
     str.w   r8, [r4, #0x28]
     ldr     r0, [r4, #0x14]
     adds    r0, #1
     str     r0, [r4, #0x14]
+    ldr     lr, [sp], #4
     b.w     0x0800809A
 php:
     ldr     r0, [r4, #0x14]
     ldr     r1, [r4, #0x2c]
-    bx      lr
+    pop     {pc}
 @@ region PK 0x0800A4E6 88
 pk:
     push    {r4, r5, r6, lr}
@@ -646,7 +643,7 @@ pkn:
     pop     {r4, r5, r6, lr}
     b.w     0x08005614
 @@ region PL 0x0800A3B8 52
-@ 6b: close rv0's mod page if open. 7a: white key -> ps (in RS) stores the level of the chosen function.
+@ 6b: close rv0's mod page if open. White key -> ps (PSA/PSB) stores the level of the chosen function.
     addw    r2, r4, #0x454
     ldrb    r0, [r2, #0x10]
     subs    r0, #3
@@ -661,7 +658,7 @@ pkl:
     ldrb    r0, [r6, #0xE]
     bl      0x0800E4B8
     cbz     r0, pkx
-    b.w     0x08009F8C
+    b.w     0x0800A330
 pkx:
     adds    r6, #1
     adds    r5, #1
@@ -669,21 +666,16 @@ pkx:
     bne     pkl
     b.w     0x08002E48
 @@ region PD 0x0800A2C4 34
+@ draw: clear keyboard LEDs, light the level key of the chosen function (level byte 0x15F8 + sel)
     bl      0x08009706
     ldrb    r1, [r4]
-    lsls    r2, r1, #28
-    ite     mi
-    ldrbmi  r1, [r4, #8]
-    andpl   r1, r1, #7
+    and     r1, r1, #3
+    add     r1, r4
+    ldrb    r1, [r1, #8]
     subs    r0, r6, r1
     ldrb    r0, [r0, #0x29]
     bl      0x08009824
     b.w     0x0800A420
-
-@ ---- stage 7a: random step (G# on the triplet page; A# = probability). 7E is switched off ----
-@ Level byte 0x200015F8 (v = 8 - k, 0 = off). 0x15F0 bit 3 = chosen function (1 = random step).
-@ Per step with chance v/8 a random step j < length is played instead (position unchanged, so
-@ pattern end and chains stay in time); the note pointer is recomputed from j for every step.
 
 @@ region T7E 0x0800A43A 2
     b       0x0800A3AE
@@ -692,25 +684,39 @@ pkx:
     bl      0x08009F40
 
 @@ region RS 0x08009F40 104
+@ rs (7b): bytes 0x200015F9 = random step level v, 0x200015FA = direction v (k = 8 - v: key 1
+@ forward, 2 backward, 3 random every step, other keys forward). Position [r4+8] unchanged.
 rs:
+    push    {lr}
+    bl      0x08003C1E
+    mov     ip, r0
     ldrb    r3, [r4, #8]
     movw    r2, #0x15F0
     movt    r2, #0x2000
-    ldrb    r0, [r2, #8]
+    ldrb    r1, [r2, #10]
+    ldrb    r0, [r2, #9]
+    cmp     r1, #5
+    it      eq
+    moveq   r0, #8
+    cmp     r1, #6
+    bne     rs1
+    ldrb    r1, [r5, #0x32]
+    subs    r3, r1, r3
+    subs    r3, #1
+    b       rs2
+rs1:
     cbz     r0, rsx
-    ldr     r1, [r2, #4]
-    mov.w   ip, #0x05050505
-    mul     r1, r1, ip
-    adds    r1, #1
-    str     r1, [r2, #4]
-    cmp.w   r0, r1, lsr #29
-    bls     rsp
+rs2:
+    cmp.w   r0, ip, lsr #13
+    bls     rsc
     ldrb    r0, [r5, #0x32]
-    ubfx    r1, r1, #12, #16
+    ubfx    r1, ip, #0, #13
     muls    r1, r0, r1
-    lsrs    r3, r1, #16
-rsp:
+    lsrs    r3, r1, #13
+rsc:
     ldrh    r1, [r5, #0x34]
+    ldrh    r2, [r5, #0x36]
+    bics    r1, r2
     movs    r0, #1
     lsls    r0, r3
     subs    r0, #1
@@ -727,42 +733,44 @@ rsd:
 rsx:
     ldrh    r2, [r5, #0x36]
     movs    r1, #1
-    bx      lr
-ps:
-    rsb     r2, r5, #7
-    ldrb    r1, [r4]
-    lsls    r3, r1, #28
-    ite     mi
-    strbmi  r2, [r4, #8]
-    bfipl   r1, r2, #0, #3
-    strb    r1, [r4]
-    b.w     0x0800A3DE
-
+    pop     {pc}
 @@ region PG 0x08002E48 40
-    movs    r0, #12
+@ black keys on the page: F# (11) -> direction, G# (12) -> random step, A# (13) -> probability;
+@ 0x15F0 bits 0-1 = chosen function (0 prob, 1 random step, 2 direction) = 13 - key.
+    movs    r5, #11
+pgl:
+    mov     r0, r5
     bl      0x0800E4B8
-    cbz     r0, pg1
+    cbz     r0, pgn
     ldrb    r1, [r4]
-    orr     r1, r1, #8
+    rsb     r2, r5, #13
+    bfi     r1, r2, #0, #2
     strb    r1, [r4]
-pg1:
-    movs    r0, #13
-    bl      0x0800E4B8
-    cbz     r0, pg2
-    ldrb    r1, [r4]
-    bic     r1, r1, #8
-    strb    r1, [r4]
-pg2:
+pgn:
+    adds    r5, #1
+    cmp     r5, #14
+    bne     pgl
     b.w     0x0800A2C4
-
 @@ region PD2 0x0800A420 26
+@ Triplet LED 8 and the LED of the chosen black key: A# 12, G# 14, F# 16 = (sel + 6) * 2
     movs    r0, #8
     bl      0x08009824
-    ldrb    r1, [r4]
-    lsls    r1, r1, #28
-    ite     mi
-    movmi   r0, #14
-    movpl   r0, #12
+    ldrb    r0, [r4]
+    and     r0, r0, #3
+    adds    r0, #6
+    lsls    r0, r0, #1
     bl      0x08009824
     movs    r0, #1
     pop     {r4, r5, r6, pc}
+
+@ ps (7b), from PL with r5 = key 0..7: level of the chosen function = 7 - k
+@@ region PSA 0x0800A330 14
+    rsb     r2, r5, #7
+    ldrb    r1, [r4]
+    and     r1, r1, #3
+    b.w     0x0800722C
+
+@@ region PSB 0x0800722C 12
+    add     r1, r4
+    strb    r2, [r1, #8]
+    b.w     0x0800A3DE

@@ -62,6 +62,8 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x08009F40, 104): "825f581644dabbf1",   # 7E reply builder, dead once 7E is off                    -> RS
     (0x08002E48, 40): "c687cec2827f43bc",    # dead all-notes-off (only caller was 03 21)              -> PG
     (0x0800A420, 26): "44a051f4b100044a",    # dead 7A handler                                          -> PD2
+    (0x0800A330, 14): "de0ea1918c739baa",            # dead 03 21 tail                                          -> PSA
+    (0x0800722C, 12): "67fda48a7895826a",            # dead poly timeout setter (callers 03 20/21, 79, 7A)       -> PSB
 }
 
 

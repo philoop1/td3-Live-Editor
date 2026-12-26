@@ -987,3 +987,12 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7a.syx`: Checksumme 0x564F82, sha256 6fac0a762e31. Gegenüber 6b geändert: 0x08002E48 (40), 0x0800800E (4), 0x08009F40 (104), PD, PL, PD2 + 0x0800A43A, 0x0800A522 (2). Selbsttest ok.
 - Am Gerät zu prüfen: SynthTribe verbindet noch (7E); A#/G#-Auswahl und LEDs; Random Step Stufen; Tonhöhen bei Random Step stimmen; Probability weiterhin; 6b (n0n-Seite verschwindet beim Wechsel).
 - Frei danach: RS 6, PR 2, PK 2, PL 2, PD 4, PG 4, PD2 2, 0x0800A330 (14), 0x0800722C (12), SC 4.
+
+## 27. Stufe 7b: gepackt + Laufrichtung (F#) (gebaut 26.12.2026)
+
+- **Gemeinsamer Zufallsgenerator rng** (in RF, 0x08003C1E): x = 5x + SysTick-VAL in 0x200015F4, Rückgabe x >> 16. Ersetzt Behringers PRNG samt Seeding in rf (−32 B) und die eigenen LCGs in ph und rs. rc bleibt bei 0x08003C40, pc2 bei 0x08003C6C (geprüft), rnd_cur jetzt 0x08003C10 (build setzt die bl-Ziele).
+- **Fehler in 7a behoben (nie am Gerät):** rs zählte für den Notenzeiger alle Bits von D54+0x34; richtig ist 0x34 & ~0x36 wie in rc (Pause gewinnt).
+- **Neue Speicheraufteilung:** 0x15F0 Bit 7 = Seite offen, Bits 0–1 = gewählte Funktion (0 Probability, 1 Random Step, 2 Richtung); Stufen je Byte 0x15F8 (Probability), 0x15F9 (Random Step), 0x15FA (Richtung), alle v = 8 − k, 0 = aus/Taste 8.
+- **Laufrichtung (F#, Taste 11, LED 16):** Taste 1 vorwärts, 2 rückwärts (j = Länge − 1 − Position), 3 jeder Step zufällig; Tasten 4–8 = vorwärts (nach dem Einschalten leuchtet Taste 8). Taktfest, Notenzeiger wird bei Rückwärts/Zufall pro Step neu gezählt. Random Step wirkt zusätzlich.
+- Seite: PG-Schleife über F#/G#/A# (Funktion = 13 − Taste), PD liest die Stufe aus 0x15F8 + Funktion, PD2 zeigt LED (Funktion + 6) · 2 = 12/14/16. ps jetzt in PSA (0x0800A330, Rest von 03 21) + PSB (0x0800722C, toter Poly-Timeout).
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7b.syx`: Checksumme 0x56556E, sha256 e0d0df17c3bd. Selbsttest ok. Frei danach: PR 8, RS 8, PG 8, PD 6, PSB 4, PL/PD2/PK je 2, SC 4.
