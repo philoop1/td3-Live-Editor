@@ -871,3 +871,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Freigewordener Code (noch nicht überschrieben, vor Wiederverwendung jede Adresse auf Sprungziele prüfen): 79 0x0800A3B8–A3EB, 7A 0x0800A420–A439 und A442–A447, 7B 0x0800A448–A4AB, 7C 0x0800A4AC–A53D und A56C–A58B. **Nicht anfassen:** Trampoline A3EC–A3F1 und A43A–A441, gemeinsamer Code A3F2–A41F, Literal-Pool A53E–A56B, Antwortweg A58C–A593.
 - Annahme: Die gespeicherte Config hat Poly aus (Zustand 0). Wäre Poly beim Start schon an, ließe es sich nur noch über `03 00` ausschalten (bleibt erlaubt).
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5a.syx`, Image 55296 Byte, Prüfsumme 0x564C97, Image-sha256 70fc90498730. Gegenüber 4c genau 8 Byte anders.
+- 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 5a läuft, alles wie vorher.
