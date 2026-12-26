@@ -948,3 +948,15 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - `out/td-3-n0nx0xed_30.3.0-plus-stage6a.syx`: Image 55296 B, Checksumme 0x564A3C, sha256 8a034ab77944. Gegenüber 5c nur geändert: 0x08008034 (4), 0x0800A2C4–A323, 0x0800A3B8–A3EB, 0x0800A4E6–A53D, 0x0800E636 (4); Sprungstummel A2E6/A2E8, A324–A32F, Trampoline A3EC ff. und Literal-Pool A53E ff. unverändert (verglichen). `flash.py --selftest` ok.
 - Am Gerät zu prüfen: Triolen öffnet/schließt (LED 8), Stufen 1–8, Ausfälle hörbar, Tonhöhen verrutschen nicht, Step → n0n-Seite, Rückkehr der normalen Anzeige.
 - 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 6a läuft, Probability „funktioniert super“.
+
+## 23. Suche nach totem Code (26.12.2026)
+
+- Werkzeuge (Scratchpad): `dead2.py` (Funktionen mit `push` ohne Sprung-/bl-/Literal-Referenz), `deadcall.py` (Funktionen, deren Aufrufer alle in stillgelegtem Code liegen).
+- **Sicher tot durch unsere Stilllegungen** (einzige Aufrufer in den toten 03-20/21-, 79-, 7A-Handlern, keine Literal-Referenz):
+  - 0x08002E48–0x08002E6F (40 B inkl. Literal): „All Notes Off“ auf 16 Kanälen, nur von 03 21 aufgerufen.
+  - 0x0800722C–0x08007237 (12 B inkl. Literal): Poly-Timeout setzen (0x20000514 = 0x14), nur von 03 20/21, 79, 7A.
+- Kleine Reste: 0x0800A330–A33D (14 B), 7A 0x0800A420–A439 (26 B) und A442–A447 (6 B), Regionsreste PL 16, PD 4, PR 2, PK 2, SC 4, K1 2. Zusammen mit oben ≈ 128 B, verstreut.
+- **Option 7E** (Poly-Status-Abfrage): Handler 0x0800A7BA → 0x08009F40–0x08009FA7 (104 B, einziger Aufrufer), antwortet mit Poly-Einstellungen aus 0x200012FC. Wird frei, wenn 7E stillgelegt wird – Risiko: SynthTribe könnte 7E beim Verbinden abfragen (unbekannt, nur am Gerät prüfbar).
+- 7D (Einstellungen zurücksetzen): nur ~30 B Handler, 0x080071F0 wird auch von lebendem Code (0x0800A572) gerufen → lohnt nicht.
+- **Nicht anfassen** (in Stock 1.3.7 ohne direkte Referenz, aber wohl indirekt über Tabellen im komprimierten RW-Init oder USB-Strukturen benutzt): 0x0800602C/6080/6098/60B4 und 0x0800C988/D040/D084/D0F0 (USB-Request-Handler), 0x08004A08 (184 B, liest 0x1FFFF800 – vermutlich USB-Seriennummer), 0x0800B09C (Flash-Steuerung), 0x08004B4A (memcpy-Variante, 22 B). 0x08006E98 ist nur rv0s 4-B-Stummel nach 0x0800DD10.
+- Packen der eigenen Patches noch nicht ausgemessen (Schätzung 20–40 B, v. a. RF-Seeding, END, VEC).
