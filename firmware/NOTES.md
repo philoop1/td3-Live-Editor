@@ -975,3 +975,8 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Plan: Hook am Anfang der Abspielroutine 0x0800800E (`ldrb r3,[r4,#8]; ldrh r2,[r5,#0x36]`, r1 = 1 muss erhalten bleiben). Ist Random Step aktiv: mit Chance k/8 j = Zufall · Länge (D54+0x32), sonst j = Position; r3 = j; Notenzeiger [r4+0x14] = Anzahl Noten-Bits (D54+0x34) unter j, bei aktiver Funktion für **jeden** Step neu berechnet (sonst stimmt er nach einem Zufallsstep nicht mehr). Position [r4+8] bleibt unverändert → taktfest, Ketten/Pattern-Wechsel bleiben im Takt.
 - Speicher: 0x15F0 Bits 0–2 Probability, Bit 3 gewählte Funktion, Bits 4–6 Random Step, Bit 7 Seite offen.
 - Schätzung: Abspiel-Hook ~70 B, Seite (A#/G# wählen, Stufe je Funktion, LEDs) ~40 B. Frei ~128 B verstreut (+104 B mit 7E-Stilllegung).
+- **Entwurf Stufe 7a (Random Step), ausgemessen** in `firmware/patch/rstep-draft.s`, 244 B (davon 98 B im 7E-Bereich):
+  - Braucht die Stilllegung von **7E**: T7E 0x0800A43A `b 0x0800A3AE` (7E antwortet nur noch „ok“), dadurch 0x08009F40–A7 (104 B) frei.
+  - RSH 0x0800800E `bl rs`; RS rs: Stufe Random Step in Byte **0x200015F8** (0 = aus); bei aktiver Funktion pro Step mit Chance v/8 j = Zufall·Länge, r3 = j, Notenzeiger = Anzahl Noten-Bits unter j (jeder Step neu). Position bleibt → taktfest.
+  - Seite: 0x15F0 Bit 3 = gewählte Funktion (A# 13 → Probability, G# 12 → Random Step); PL-Schleife → ps (im RS-Bereich) schreibt die Stufe ins gewählte Feld; PG (0x08002E48, toter All-Notes-Off-Code) wertet G#/A# aus; PD/PD2 (PD2 im toten 7A-Rest 0x0800A420) löschen über 0x08009706 alle Tastatur-LEDs und zeigen Stufe, LED 8 und LED 14 (G#) bzw. 12 (A#).
+  - Beim Bauen zusätzlich: PK-Schließen ruft 0x08009706 statt 0x080098A4 (sonst bliebe die A#/G#-LED an).
