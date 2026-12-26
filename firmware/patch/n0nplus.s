@@ -494,3 +494,15 @@ pcr:
 @@ region RUN 0x0800623A 2
     @ running: was "bne 0x080062AE" (only CC passes); now "blo": CIN 0xB-0xE pass (CC, Program Change, pressure, pitch bend)
     .hword 0xD338
+
+@ ---- stage 5a: poly chain off. SysEx 79/7A/7B/7C answer "ok" (0x0800A3AE) and do nothing;
+@ 03 20 / 03 21 fall through to the error reply. Their old code stays unreachable (reuse later
+@ only after checking xrefs; literal pool 0x0800A53E-A56B and trampolines A3EC/A43A are shared).
+@@ region TBB 0x0800A25C 4
+    .byte 0xA9, 0xA9, 0xA9, 0xA9
+
+@@ region P20 0x0800A28C 2
+    nop
+
+@@ region P21 0x0800A2A6 2
+    nop

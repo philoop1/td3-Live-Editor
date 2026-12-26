@@ -860,3 +860,14 @@ Bedienung von 1 und 2 am billigsten über ein freies RAM-Byte, das die Web-App m
 
 Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die Web-App mit `44` setzt, und bricht bei 0 ab (etwa 6–8 Byte). Nach dem Ausschalten wäre es wieder an bzw. aus, je nach Startwert. Dauerhaft über EEPROM wäre deutlich teurer.
 - 26.12.2026 (Nutzer): SynthTribe verbindet sich mit Stufe 4c problemlos und öffnet den Editor. Für 5a heißt das: Abfrage-/Einstellbefehle, die SynthTribe beim Verbinden schickt (02, 08, 75–78, 7E, 7B), unbedingt behalten.
+
+## 18. Stufe 5a: Poly Chain stillgelegt (26.12.2026, gebaut, am Gerät noch nicht getestet)
+
+- Korrektur zu §17: Die SysEx-Sprungtabelle bei 0x0800A258 (tbb, Befehl − 0x79) zeigt auf 79 → 0x0800A3B8 (Position in der Kette, reicht `79 n+1` weiter), 7A → 0x0800A420, **7B → 0x0800A448**, 7C → 0x0800A4AC, **7D → 0x0800A796** (Config-Reset), 7E → 0x0800A7BA (Abfrage). In §17 war 7B/7D vertauscht bzw. 79 falsch zugeordnet.
+- Änderungen (8 Byte):
+  - TBB 0x0800A25C: Tabelleneinträge für 79/7A/7B/7C → 0xA9 = 0x0800A3AE (gemeinsamer „ok“-Antwortweg). Die Befehle werden bestätigt, tun aber nichts.
+  - P20 0x0800A28C, P21 0x0800A2A6: `beq` → `nop`. `03 20` und `03 21` laufen damit in die Fehlerantwort (0x0800A19C). `03 00` (Poly aus), `03 10`, `03 30` unverändert.
+  - 7D und 7E bleiben.
+- Freigewordener Code (noch nicht überschrieben, vor Wiederverwendung jede Adresse auf Sprungziele prüfen): 79 0x0800A3B8–A3EB, 7A 0x0800A420–A439 und A442–A447, 7B 0x0800A448–A4AB, 7C 0x0800A4AC–A53D und A56C–A58B. **Nicht anfassen:** Trampoline A3EC–A3F1 und A43A–A441, gemeinsamer Code A3F2–A41F, Literal-Pool A53E–A56B, Antwortweg A58C–A593.
+- Annahme: Die gespeicherte Config hat Poly aus (Zustand 0). Wäre Poly beim Start schon an, ließe es sich nur noch über `03 00` ausschalten (bleibt erlaubt).
+- Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5a.syx`, Image 55296 Byte, Prüfsumme 0x564C97, Image-sha256 70fc90498730. Gegenüber 4c genau 8 Byte anders.
