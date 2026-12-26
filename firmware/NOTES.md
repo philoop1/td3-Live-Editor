@@ -888,4 +888,11 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - Verwerfen = Rücksprung nach 0x080062AF (Handler-Epilog).
 - Keystone kennt kein `udiv`: von Hand kodiert (`.hword 0xFBB1, 0xF0F3` = udiv r0, r1, r3).
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5b.syx`, Image 55296 Byte, Prüfsumme 0x564790, Image-sha256 28641d074c85.
-- Test von Hand: RAM schreiben Adresse 15F1, Wert 01 (Transpose an) bzw. 02 (Program Change aus).
+- **Fehler in 5b:** Es gibt keinen RAM-Schreibbefehl; `44` ist Track-Schreiben (track_set ins EEPROM, i ≤ 0xFA), damit lässt sich 0x15F1 nicht erreichen. Gemerkt von der Web-App-Sitzung. 5b ist deshalb nicht bedienbar → Stufe 5c.
+
+## 20. Stufe 5c: Befehl `4A v` für das Einstellungs-Byte (26.12.2026, gebaut, am Gerät noch nicht getestet)
+
+- **`F0 00 20 32 00 01 0A 4A v F7`**: 0x200015F1 = v (0…0x7F, ganzes Byte; Bit 0 Transpose per Note, Bit 1 Program Change aus). Antwort wie bei `44`/`48` (Weg 0x0800A9B0). Lesen mit `40` (Adresse 0x15F1, 1 Byte).
+- END-Hook 0x0800FF5C: `cmp #0x48; bne; b.w t48` (8 B) → `b.w 0x0800A4C6` + 2 × nop. ext bei 0x0800A4C6 (in NH): 48 → 0x080075BC, 4A → Byte schreiben, sonst zurück nach not48 0x0800FF64.
+- NH jetzt 158 von 246 B. Rest 88 B (0x0800A4E6–A53D) für Random/Probability.
+- Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5c.syx`, Image 55296 Byte, Prüfsumme 0x564BB4, Image-sha256 4e3267124cfd. Enthält alles aus 5b.

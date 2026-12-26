@@ -27,9 +27,9 @@
 @ hook: replaces "ldr.w r8, [pc, #0x364]" at 0x0800A1EC (bl hook)
 hook:
     ldr.w   r8, lit_12fc
-    cmp     r0, #0x48
-    bne     not48
-    b.w     0x080075BC          @ (keystone mis-encodes conditional b.w to absolute targets: avoid them)
+    b.w     0x0800A4C6          @ stage 5c: ext in NH (48 -> 0x080075BC, 4A -> settings byte), else back to not48
+    nop
+    nop
 not48:
     cmp     r0, #0x44
     beq     trk
@@ -558,3 +558,19 @@ rej:
     bx      lr
 go:
     b.w     0x0800DD10
+@ ext (0x0800A4C6), from the SysEx hook: r0 = command, r7 = &command byte, r8 = 0x200012FC.
+@ 4A v: settings byte 0x200015F1 = v (0..0x7F), reply like 44/48 (0x0800A9B0).
+ext:
+    cmp     r0, #0x48
+    bne     e1
+    b.w     0x080075BC
+e1:
+    cmp     r0, #0x4A
+    bne     e2
+    ldrb    r1, [r7, #1]
+    movw    r2, #0x15F1
+    movt    r2, #0x2000
+    strb    r1, [r2]
+    b.w     0x0800A9B0
+e2:
+    b.w     0x0800FF64
