@@ -872,3 +872,20 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Annahme: Die gespeicherte Config hat Poly aus (Zustand 0). Wäre Poly beim Start schon an, ließe es sich nur noch über `03 00` ausschalten (bleibt erlaubt).
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5a.syx`, Image 55296 Byte, Prüfsumme 0x564C97, Image-sha256 70fc90498730. Gegenüber 4c genau 8 Byte anders.
 - 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 5a läuft, alles wie vorher.
+
+## 19. Stufe 5b: Transpose per Note im Lauf + Program-Change-Schalter (26.12.2026, gebaut, am Gerät noch nicht getestet)
+
+- **Einstellungs-Byte 0x200015F1** (liegt im Zero-Init-Bereich 0x200005CC–0x20001A1F der Scatter-Tabelle, also nach jedem Start 0; bisher unbenutzt). Die Web-App schreibt es mit `44`:
+  - Bit 0 = Transpose per Note im Lauf an (Standard aus).
+  - Bit 1 = Program Change ignorieren (Standard 0 = Program Change an).
+  - Bits 2–7 frei (Random, Probability …).
+- RUN2 0x08006238: Lauf-Sperre `cmp r0,#0xB` → `cmp r0,#8`. Im Lauf kommen CIN 8–E durch die Sperre zur Kanalprüfung; Noten fängt danach nh ab.
+- PCH 0x08006290: `bl 0x0800A448` (nh) statt `bl 0x0800DD10`; nh springt für alles Übrige nach pc1.
+- NH 0x0800A448 (126 von 246 B, im frei gewordenen 7B/7C-Code):
+  - CIN 0xC: Bit 1 gesetzt → verwerfen, sonst pc1.
+  - CIN 8/9 und (läuft [0x20000428] ≠ 0 oder [0x20000364] == 2): Note On mit Velocity > 0 und Bit 0 gesetzt → Transpose = Note mod 12, geschrieben wie `48` (0x3CC, 0x444 als Wort, state+0xF, state+0x54). Die Note wird in jedem Fall verworfen (wie bisher im Lauf).
+  - Sonst pc1 (normaler Weg, r1/r3 unverändert).
+  - Verwerfen = Rücksprung nach 0x080062AF (Handler-Epilog).
+- Keystone kennt kein `udiv`: von Hand kodiert (`.hword 0xFBB1, 0xF0F3` = udiv r0, r1, r3).
+- Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage5b.syx`, Image 55296 Byte, Prüfsumme 0x564790, Image-sha256 28641d074c85.
+- Test von Hand: RAM schreiben Adresse 15F1, Wert 01 (Transpose an) bzw. 02 (Program Change aus).

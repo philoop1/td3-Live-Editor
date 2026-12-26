@@ -49,6 +49,8 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x0800A25C, 4): "db1395f24af3187f",     # SysEx tbb 79/7A/7B/7C targets                        -> TBB
     (0x0800A28C, 2): "98f6f01892bf8e04",     # 03 sub 0x20: beq 0x0800A2C4                          -> P20
     (0x0800A2A6, 2): "83d392866c1e6486",     # 03 sub 0x21: beq 0x0800A2EA                          -> P21
+    (0x08006238, 2): "b89f6c155ea697da",     # MIDI handler running gate: cmp r0, #0xB              -> RUN2
+    (0x0800A448, 246): "12431812ddd4b94d",   # freed poly chain 7B/7C handlers (5a)                -> NH
     (0x0800420C, 4): "644341c0858328aa",     # chain LEDs: add r1, r6; uxtb r1, r1                    -> LD
 }
 

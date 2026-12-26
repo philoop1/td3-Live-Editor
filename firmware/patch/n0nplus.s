@@ -484,7 +484,7 @@ pcr:
     b.w     0x0800FFE0          @ pcl (END)
 
 @@ region PCH 0x08006290 6
-    bl      0x0800DD10
+    bl      0x0800A448      @ stage 5b: nh (note transpose / PC switch), then pc1
     nop
 
 @@ region BOOT 0x0800AD12 4
@@ -506,3 +506,55 @@ pcr:
 
 @@ region P21 0x0800A2A6 2
     nop
+
+@ ---- stage 5b: settings byte 0x200015F1 (zero at boot, written by the web app with 44):
+@ bit0 = transpose by note while running, bit1 = ignore Program Change.
+@@ region RUN2 0x08006238 2
+    cmp     r0, #8          @ running gate: was #0xB; now CIN 8..E pass (notes are handled in nh)
+
+@@ region NH 0x0800A448 246
+@ Called (bl) from 0x08006290 for every accepted channel message. r0 = CIN, r1/r3/r7 live (do not
+@ touch on the pass-through paths), r2 free, ip free (pc1 sets it). Rejected: lr = 0x080062AF.
+nh:
+    mov.w   r2, #0x20000000
+    cmp     r0, #0xC
+    bne     nh1
+    movw    ip, #0x15F1
+    ldrb.w  ip, [r2, ip]
+    tst.w   ip, #2
+    bne     rej
+    b       go
+nh1:
+    sub.w   ip, r0, #8
+    cmp.w   ip, #1
+    bhi     go
+    ldr.w   ip, [r2, #0x428]
+    cmp.w   ip, #0
+    bne     blk
+    ldrb.w  ip, [r2, #0x364]
+    cmp.w   ip, #2
+    bne     go
+blk:
+    cmp     r0, #9
+    bne     rej
+    movw    ip, #0x15F1
+    ldrb.w  ip, [r2, ip]
+    tst.w   ip, #1
+    beq     rej
+    ldrb.w  r1, [sp, #11]
+    cbz     r1, rej
+    ldrb.w  r1, [sp, #10]
+    movs    r3, #12
+    .hword  0xFBB1, 0xF0F3  @ udiv r0, r1, r3 (keystone lacks udiv)
+    mls     r1, r0, r3, r1
+    str.w   r1, [r2, #0x3cc]
+    str.w   r1, [r2, #0x444]
+    add.w   r3, r2, #0x1A00
+    strb.w  r1, [r3, #0x53]
+    strb.w  r1, [r3, #0x98]
+rej:
+    movw    lr, #0x62AF
+    movt    lr, #0x0800
+    bx      lr
+go:
+    b.w     0x0800DD10
