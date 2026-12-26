@@ -966,3 +966,12 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - PL (52/52): beim Öffnen der Probability-Seite wird rv0s Mod-Seite (state+0x10 == 3) geschlossen wie bei rv0 (+0x10 = 0, 0x08009706 löscht Step-, Triolen-, A-, LED 5 und die 13 Tastatur-LEDs über 0x0800E4F4/Tabelle 0x0800FEA9). Sonst gegenüber 6a unverändert (Vergleich: nur 0x0800A3B8–A3EA).
 - `out/td-3-n0nx0xed_30.3.0-plus-stage6b.syx`: Checksumme 0x564B6C, sha256 e7d1e9bfb44d, Selbsttest ok.
 - Nutzer: Mit Sustain eingerastete Loops laufen dabei vermutlich weiter (gewollt).
+
+## 25. Idee Random Step (26.12.2026, Analyse)
+
+- Wunsch Nutzer: zweite Funktion auf der Triolen-Seite, **A# = Probability, G# = Random Step**, weiße Tasten 1–8 = Wahrscheinlichkeit k/8, dass ein Step durch einen zufälligen Step des Patterns ersetzt wird; Anzeige über die LEDs von A#/G#.
+- Tastatur-LEDs C..C (Tabelle 0x0800FEA9): 22 21 20 19 18 17 16 15 14 13 12 11 10 → **G# = LED 14, A# = LED 12**. Tastennummern C..C (0x0800FE8D): 4 9 5 10 6 7 11 17 12 18 13 16 19 → **G# = 12, A# = 13**.
+- Keine rv0-Funktion gefunden, die Step und Notenzeiger zusammen umsetzt; der Loop arbeitet über die Liste state+0x7B (0x08009058).
+- Plan: Hook am Anfang der Abspielroutine 0x0800800E (`ldrb r3,[r4,#8]; ldrh r2,[r5,#0x36]`, r1 = 1 muss erhalten bleiben). Ist Random Step aktiv: mit Chance k/8 j = Zufall · Länge (D54+0x32), sonst j = Position; r3 = j; Notenzeiger [r4+0x14] = Anzahl Noten-Bits (D54+0x34) unter j, bei aktiver Funktion für **jeden** Step neu berechnet (sonst stimmt er nach einem Zufallsstep nicht mehr). Position [r4+8] bleibt unverändert → taktfest, Ketten/Pattern-Wechsel bleiben im Takt.
+- Speicher: 0x15F0 Bits 0–2 Probability, Bit 3 gewählte Funktion, Bits 4–6 Random Step, Bit 7 Seite offen.
+- Schätzung: Abspiel-Hook ~70 B, Seite (A#/G# wählen, Stufe je Funktion, LEDs) ~40 B. Frei ~128 B verstreut (+104 B mit 7E-Stilllegung).
