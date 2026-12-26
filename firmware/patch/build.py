@@ -57,6 +57,11 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x0800A2EA, 58): "a893911857d5c054",    # dead 03 21 handler (5a)                                -> PR
     (0x0800A3B8, 52): "699dd664fe2f1f63",    # dead 79 handler (5a)                                   -> PL
     (0x0800A2C4, 34): "1bb07bc2fda2c7ba",    # dead 03 20 handler (5a)                                -> PD
+    (0x0800A43A, 2): "82e3cc3ddc3d2871",     # 7E trampoline: b 0x0800A7BA (poly status query)          -> T7E
+    (0x0800800E, 4): "89b173ab6e2a5baa",     # step playback: ldrb r3,[r4,#8]; ldrh r2,[r5,#0x36]        -> RSH
+    (0x08009F40, 104): "825f581644dabbf1",   # 7E reply builder, dead once 7E is off                    -> RS
+    (0x08002E48, 40): "c687cec2827f43bc",    # dead all-notes-off (only caller was 03 21)              -> PG
+    (0x0800A420, 26): "44a051f4b100044a",    # dead 7A handler                                          -> PD2
 }
 
 
@@ -158,7 +163,7 @@ def main(src_syx, out_syx):
             if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
                 t = int(i.op_str[1:], 16)
                 assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C, 0x08006290, 0x0800AD12, 0x08006238, 0x0800A288, 0x0800A2A4, 0x08008034, 0x0800E636):  # region disassembly: see NOTES / tdis
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C, 0x08006290, 0x0800AD12, 0x08006238, 0x0800A288, 0x0800A2A4, 0x08008034, 0x0800E636, 0x0800800E, 0x0800A43A):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 

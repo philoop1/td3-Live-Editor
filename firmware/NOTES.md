@@ -980,3 +980,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - RSH 0x0800800E `bl rs`; RS rs: Stufe Random Step in Byte **0x200015F8** (0 = aus); bei aktiver Funktion pro Step mit Chance v/8 j = Zufall·Länge, r3 = j, Notenzeiger = Anzahl Noten-Bits unter j (jeder Step neu). Position bleibt → taktfest.
   - Seite: 0x15F0 Bit 3 = gewählte Funktion (A# 13 → Probability, G# 12 → Random Step); PL-Schleife → ps (im RS-Bereich) schreibt die Stufe ins gewählte Feld; PG (0x08002E48, toter All-Notes-Off-Code) wertet G#/A# aus; PD/PD2 (PD2 im toten 7A-Rest 0x0800A420) löschen über 0x08009706 alle Tastatur-LEDs und zeigen Stufe, LED 8 und LED 14 (G#) bzw. 12 (A#).
   - Beim Bauen zusätzlich: PK-Schließen ruft 0x08009706 statt 0x080098A4 (sonst bliebe die A#/G#-LED an).
+
+## 26. Stufe 7a: Random Step (gebaut 26.12.2026)
+
+- Entwurf `rstep-draft.s` in `n0nplus.s` übernommen (Regionen T7E, RSH, RS, PG, PD2; PL und PD ersetzt; PK-Schließen ruft 0x08009706). **7E antwortet nur noch „ok“** (Poly-Status-Abfrage aus).
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7a.syx`: Checksumme 0x564F82, sha256 6fac0a762e31. Gegenüber 6b geändert: 0x08002E48 (40), 0x0800800E (4), 0x08009F40 (104), PD, PL, PD2 + 0x0800A43A, 0x0800A522 (2). Selbsttest ok.
+- Am Gerät zu prüfen: SynthTribe verbindet noch (7E); A#/G#-Auswahl und LEDs; Random Step Stufen; Tonhöhen bei Random Step stimmen; Probability weiterhin; 6b (n0n-Seite verschwindet beim Wechsel).
+- Frei danach: RS 6, PR 2, PK 2, PL 2, PD 4, PG 4, PD2 2, 0x0800A330 (14), 0x0800722C (12), SC 4.
