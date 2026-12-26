@@ -997,3 +997,9 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Seite: PG-Schleife über F#/G#/A# (Funktion = 13 − Taste), PD liest die Stufe aus 0x15F8 + Funktion, PD2 zeigt LED (Funktion + 6) · 2 = 12/14/16. ps jetzt in PSA (0x0800A330, Rest von 03 21) + PSB (0x0800722C, toter Poly-Timeout).
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7b.syx`: Checksumme 0x56556E, sha256 e0d0df17c3bd. Selbsttest ok. Frei danach: PR 8, RS 8, PG 8, PD 6, PSB 4, PL/PD2/PK je 2, SC 4.
 - 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 7b läuft, „das funktioniert alles“ (Probability, Random Step, Laufrichtung, Seitenwechsel).
+
+## 28. Stufe 7c: Random-Step-Skala „Medium“ (gebaut 26.12.2026)
+
+- Nutzer: Random Step unten feiner. Neue Skala (Taste → Anteil gewürfelter Steps): 1 = 100 %, 2 = 60 %, 3 = 40 %, 4 = 25 %, 5 = 15 %, 6 = 10 %, 7 = 5 %, 8 = aus. Probability bleibt linear.
+- rs: Tabelle rstab (8 B, Schwelle T von 256, Index = Stufe v) am Ende von RS; gewürfelt, wenn Zufallsbits 8–15 ≤ T. Position aus Bits 0–7 (unabhängig von der Entscheidung). Richtung „zufällig“ setzt v = 7 (= 100 %). Rückwärts ohne Random Step zählt nur den Notenzeiger neu (cbz). Basis 0x15F4 kommt aus rng in r1 (movw/movt gespart).
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7c.syx`: Checksumme 0x565421, sha256 6df92b97e8d9. Gegenüber 7b nur 0x08009F4A–0x08009FA7 geändert. RS jetzt 104/104. Selbsttest ok.

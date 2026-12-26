@@ -82,13 +82,13 @@ The settings keep working in the background after you close the page.
 
 | White key | Probability (A#): chance that a step plays | Random step (G#): chance that a step is replaced by a random one |
 |---|---|---|
-| 1 | 12.5 % | 87.5 % |
-| 2 | 25 % | 75 % |
-| 3 | 37.5 % | 62.5 % |
-| 4 | 50 % | 50 % |
-| 5 | 62.5 % | 37.5 % |
-| 6 | 75 % | 25 % |
-| 7 | 87.5 % | 12.5 % |
+| 1 | 12.5 % | **100 %** |
+| 2 | 25 % | 60 % |
+| 3 | 37.5 % | 40 % |
+| 4 | 50 % | 25 % |
+| 5 | 62.5 % | 15 % |
+| 6 | 75 % | 10 % |
+| 7 | 87.5 % | 5 % |
 | 8 | **100 % = off** | **0 % = off** |
 
 - **Probability:** every step rolls the dice. A step that loses becomes a rest; the note list
@@ -183,7 +183,7 @@ You need: the plus `.syx` file, the TD-3 on USB, Python 3 on Windows. Close the 
 Ableton and any other program that uses the TD-3's MIDI port first.
 
 ```powershell
-python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7b.syx
+python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7c.syx
 ```
 
 The script:

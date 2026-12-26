@@ -684,35 +684,38 @@ pkx:
     bl      0x08009F40
 
 @@ region RS 0x08009F40 104
-@ rs (7b): bytes 0x200015F9 = random step level v, 0x200015FA = direction v (k = 8 - v: key 1
+@ rs (7c): bytes 0x200015F9 = random step level v, 0x200015FA = direction v (k = 8 - v: key 1
 @ forward, 2 backward, 3 random every step, other keys forward). Position [r4+8] unchanged.
+@ Random step chance per level from rstab (out of 256): key 1 100 %, 2 60, 3 40, 4 25, 5 15, 6 10, 7 5, 8 off.
+@ rng leaves r1 = 0x200015F4. Decision uses random bits 8-15, the position bits 0-7 (independent).
 rs:
     push    {lr}
     bl      0x08003C1E
     mov     ip, r0
     ldrb    r3, [r4, #8]
-    movw    r2, #0x15F0
-    movt    r2, #0x2000
-    ldrb    r1, [r2, #10]
-    ldrb    r0, [r2, #9]
+    ldrb    r0, [r1, #5]
+    ldrb    r1, [r1, #6]
     cmp     r1, #5
     it      eq
-    moveq   r0, #8
+    moveq   r0, #7
     cmp     r1, #6
     bne     rs1
     ldrb    r1, [r5, #0x32]
     subs    r3, r1, r3
     subs    r3, #1
+    cbz     r0, rsc
     b       rs2
 rs1:
     cbz     r0, rsx
 rs2:
-    cmp.w   r0, ip, lsr #13
-    bls     rsc
+    adr     r1, rstab
+    ldrb    r0, [r1, r0]
+    cmp.w   r0, ip, lsr #8
+    blo     rsc
     ldrb    r0, [r5, #0x32]
-    ubfx    r1, ip, #0, #13
+    uxtb    r1, ip
     muls    r1, r0, r1
-    lsrs    r3, r1, #13
+    lsrs    r3, r1, #8
 rsc:
     ldrh    r1, [r5, #0x34]
     ldrh    r2, [r5, #0x36]
@@ -734,6 +737,10 @@ rsx:
     ldrh    r2, [r5, #0x36]
     movs    r1, #1
     pop     {pc}
+    .align  2
+rstab:
+    .byte   0, 12, 25, 37, 63, 101, 153, 255
+
 @@ region PG 0x08002E48 40
 @ black keys on the page: F# (11) -> direction, G# (12) -> random step, A# (13) -> probability;
 @ 0x15F0 bits 0-1 = chosen function (0 prob, 1 random step, 2 direction) = 13 - key.
