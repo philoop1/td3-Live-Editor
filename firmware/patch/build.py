@@ -52,6 +52,11 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x08006238, 2): "b89f6c155ea697da",     # MIDI handler running gate: cmp r0, #0xB              -> RUN2
     (0x0800A448, 246): "12431812ddd4b94d",   # freed poly chain 7B/7C handlers (5a)                -> NH
     (0x0800420C, 4): "644341c0858328aa",     # chain LEDs: add r1, r6; uxtb r1, r1                    -> LD
+    (0x08008034, 4): "16b7158ab5a09d64",     # step playback: ldr r0,[r4,#0x14]; ldr r1,[r4,#0x2c]     -> PB
+    (0x0800E636, 4): "9f18475f37b9c0c9",     # write-mode key dispatch: bl 0x08005614 (rv0 mod page)  -> PKH
+    (0x0800A2EA, 58): "a893911857d5c054",    # dead 03 21 handler (5a)                                -> PR
+    (0x0800A3B8, 52): "699dd664fe2f1f63",    # dead 79 handler (5a)                                   -> PL
+    (0x0800A2C4, 34): "1bb07bc2fda2c7ba",    # dead 03 20 handler (5a)                                -> PD
 }
 
 
@@ -153,7 +158,7 @@ def main(src_syx, out_syx):
             if i.mnemonic.startswith("b") and i.op_str.startswith("#"):
                 t = int(i.op_str[1:], 16)
                 assert BASE <= t < BASE + len(img), "%s: bad branch %08X -> %08X" % (name, i.address, t)
-    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C, 0x08006290, 0x0800AD12, 0x08006238, 0x0800A288, 0x0800A2A4):  # region disassembly: see NOTES / tdis
+    for src in (0x0800A1EC, 0x0800DE94, 0x0800A23A, 0x0800420C, 0x08006290, 0x0800AD12, 0x08006238, 0x0800A288, 0x0800A2A4, 0x08008034, 0x0800E636):  # region disassembly: see NOTES / tdis
         for i in md.disasm(bytes(img[src - BASE:src - BASE + 4]), src):
             print("  %08X: %s %s" % (i.address, i.mnemonic, i.op_str))
 

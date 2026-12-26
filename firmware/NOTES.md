@@ -941,3 +941,9 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
   - PL 0x0800A3B8 (36/52): weiße Taste k (Tabelle 0x0800FE9A) → 0x15F0 = 0x80 | (7 − k).
   - PD 0x0800A2C4 (30/34): weiße LEDs aus, LED der Stufe (0x0800FEB6) an, LED 8 an, r0 = 1 (verbraucht, rv0 sieht die Tasten nicht).
 - Wunsch Nutzer: von der Probability-Seite mit **Step** direkt auf die n0n-Mod-Seite. Entwurf angepasst (PK 86/88, gesamt 216 B): Step bei offener Probability-Seite schließt sie und reicht denselben Tastendruck an rv0 0x08005614 weiter, rv0 öffnet seine Seite. Umgekehrt öffnet Triolen auf der n0n-Seite die Probability-Seite; rv0s Seite bleibt intern offen (Step-Loslassen sieht rv0 dann nicht), Step bringt zurück.
+
+## 22. Stufe 6a: Probability-Seite (gebaut 26.12.2026)
+
+- Regionen PB, PKH, PR, PK, PL, PD in `n0nplus.s` (Entwurf `prob-draft.s` aufgelöst), NH auf 158 B verkleinert (PK liegt im alten NH-Rest). REGION_SHA ergänzt.
+- `out/td-3-n0nx0xed_30.3.0-plus-stage6a.syx`: Image 55296 B, Checksumme 0x564A3C, sha256 8a034ab77944. Gegenüber 5c nur geändert: 0x08008034 (4), 0x0800A2C4–A323, 0x0800A3B8–A3EB, 0x0800A4E6–A53D, 0x0800E636 (4); Sprungstummel A2E6/A2E8, A324–A32F, Trampoline A3EC ff. und Literal-Pool A53E ff. unverändert (verglichen). `flash.py --selftest` ok.
+- Am Gerät zu prüfen: Triolen öffnet/schließt (LED 8), Stufen 1–8, Ausfälle hörbar, Tonhöhen verrutschen nicht, Step → n0n-Seite, Rückkehr der normalen Anzeige.

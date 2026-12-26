@@ -512,7 +512,7 @@ pcr:
 @@ region RUN2 0x08006238 2
     cmp     r0, #8          @ running gate: was #0xB; now CIN 8..E pass (notes are handled in nh)
 
-@@ region NH 0x0800A448 246
+@@ region NH 0x0800A448 158
 @ Called (bl) from 0x08006290 for every accepted channel message. r0 = CIN, r1/r3/r7 live (do not
 @ touch on the pass-through paths), r2 free, ip free (pc1 sets it). Rejected: lr = 0x080062AF.
 nh:
@@ -574,3 +574,101 @@ e1:
     b.w     0x0800A9B0
 e2:
     b.w     0x0800FF64
+
+@ ---- stage 6a: probability page (Triplet, write mode while running) ----
+@ Level byte 0x200015F0: bits 0-2 = v = 8 - k (0 = every step plays), bit 7 = page open.
+@ RNG word 0x200015F4 (LCG x*0x05050505+1, top 3 bits). A dropped step acts like a rest
+@ (gate off, slide 0) but still advances the note pointer, so later pitches stay in place.
+@ Triplet opens/closes the page, white keys 1-8 set k, Step closes it and hands the press
+@ to rv0 (n0n mod page opens). LEDs: level key + Triplet LED 8.
+@@ region PB 0x08008034 4
+    bl      0x0800A2EA
+@@ region PKH 0x0800E636 4
+    bl      0x0800A4E6
+@@ region PR 0x0800A2EA 58
+ph:
+    movw    r3, #0x15F0
+    movt    r3, #0x2000
+    ldrb    r2, [r3]
+    ands    r2, r2, #7
+    beq     php
+    ldr     r0, [r3, #4]
+    mov.w   r1, #0x05050505
+    muls    r0, r1, r0
+    adds    r0, #1
+    str     r0, [r3, #4]
+    lsrs    r0, r0, #29
+    cmp     r0, r2
+    bhs     php
+    str     r6, [r7]
+    str.w   r8, [r4, #0x28]
+    ldr     r0, [r4, #0x14]
+    adds    r0, #1
+    str     r0, [r4, #0x14]
+    b.w     0x0800809A
+php:
+    ldr     r0, [r4, #0x14]
+    ldr     r1, [r4, #0x2c]
+    bx      lr
+@@ region PK 0x0800A4E6 88
+pk:
+    push    {r4, r5, r6, lr}
+    movw    r4, #0x15F0
+    movt    r4, #0x2000
+    movs    r0, #15
+    bl      0x0800E4B8
+    mov     r5, r0
+    ldrb    r1, [r4]
+    lsls    r2, r1, #24
+    bmi     pko
+    cbz     r5, pkn
+    orr     r1, r1, #0x80
+    strb    r1, [r4]
+    b.w     0x0800A3B8
+pko:
+    cbnz    r5, pkc
+    movs    r0, #14
+    bl      0x0800E4B8
+    cbnz    r0, pkc
+    b.w     0x0800A3B8
+pkc:
+    ldrb    r1, [r4]
+    and     r1, r1, #0x7F
+    strb    r1, [r4]
+    bl      0x080098A4
+    movs    r0, #8
+    bl      0x080095E8
+    movs    r0, #1
+    strb.w  r0, [r4, #0x4A3]
+    cbz     r5, pkn
+    pop     {r4, r5, r6, pc}
+pkn:
+    pop     {r4, r5, r6, lr}
+    b.w     0x08005614
+@@ region PL 0x0800A3B8 52
+    movw    r6, #0xFE8C
+    movt    r6, #0x0800
+    movs    r5, #0
+pkl:
+    ldrb    r0, [r6, #0xE]
+    bl      0x0800E4B8
+    cbz     r0, pkx
+    rsb     r1, r5, #0x87
+    strb    r1, [r4]
+pkx:
+    adds    r6, #1
+    adds    r5, #1
+    cmp     r5, #8
+    bne     pkl
+    b.w     0x0800A2C4
+@@ region PD 0x0800A2C4 34
+    bl      0x080098A4
+    ldrb    r1, [r4]
+    and     r1, r1, #7
+    subs    r0, r6, r1
+    ldrb    r0, [r0, #0x29]
+    bl      0x08009824
+    movs    r0, #8
+    bl      0x08009824
+    movs    r0, #1
+    pop     {r4, r5, r6, pc}
