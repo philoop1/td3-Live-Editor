@@ -1010,3 +1010,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Umsetzung: Bei offener Seite prüft PD in jedem Tick „Clear gehalten“ (0x0800E4E0, zerstört nur r0/r3) und setzt dann das Wort 0x15F8–0x15FB auf 0. Dafür sind `bl 0x08009706` (LEDs löschen) und `movs r0,#3` ans Ende von PG gewandert. Clear halten + Triolen öffnet die Seite also gleich zurückgesetzt. Bei offener Seite bekommt rv0 Clear nicht zu sehen (PK gibt „verbraucht“ zurück).
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7d.syx`: Checksumme 0x5652C5, sha256 7a06f365bc88. Gegenüber 7c nur 0x08002E64–0x08002E6D und 0x0800A2C4–0x0800A2E5 geändert; Stummel A2E6/A2E8 intakt. Selbsttest ok. PD 34/34, PG 38/40.
 - Am Gerät zu prüfen: Clear allein im laufenden Write-Modus (Seite zu) darf nichts löschen.
+
+## 30. Patch-Datei für den Firmware-Tab (26.12.2026)
+
+- `patch/mkpatch.py make RV0.syx PLUS.syx OUT.json`: Patch nur aus unseren Bytes (Stellen, die sich vom rv0-Image unterscheiden, plus angehängtes Ende; kein fremdes Byte in einem Lauf). `apply` ist die Referenz für den Browser.
+- `patches/plus-stage7d.json`: 94 Läufe, 1398 Byte (168 angehängt). base sha256 5889e769… (rv0 30.3.0, 55128 B), result 7a06f365bc88…; `apply` ergibt die .syx byte-gleich zum Build (sha256 Datei e05bcc47e827).
+- Spezifikation für den Tab (Format, Flash-Ablauf, UI) im gemeinsamen Notizordner: `firmware-tab-spec.md`. Umsetzung durch die Web-App-Sitzung.
+- Bei jeder neuen Stufe: build.py, dann mkpatch.py make → neue JSON.
