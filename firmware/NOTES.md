@@ -834,3 +834,13 @@ Umsetzung:
 - Datei: `out/td-3-n0nx0xed_30.3.0-plus-stage4c.syx`, Image 55296 Byte, Prüfsumme 0x564DC6, Image-sha256 3fcc390a039b. Am Gerät noch nicht getestet.
 - 26.12.2026 am Gerät bestätigt (Nutzer): Stufe 4c läuft, Program Change schaltet jetzt auch im Lauf.
 - Platz nach 4c: praktisch keiner. Reste: 0x08006E98 (4 B, `b.w` ohne Aufrufer seit BOOT), VEC-Lücke 4 B bei 0x080028E4, K1 2 B. 0x08003568 war im Original nur ein 8-Byte-Wrapper (rand_fill-Aufruf), da ist nichts mehr zu holen; 0x0800DD10 (0x30 B inkl. Literal) belegt PC1 komplett.
+
+## 16. Ideen für später (Stand 26.12.2026, noch nichts gebaut)
+
+Voraussetzung für alles: Platz. Plan: Poly Chain (7A/7C ab 0x0800A420 plus Notenverteilung) ausmessen und sauber stilllegen (immer „aus“), geschätzt einige hundert Byte.
+
+1. **Random-Ablauf:** Beim Step-Weiterzählen zufälliger Step innerhalb der Pattern-Länge.
+2. **Probability fürs ganze Pattern:** Pro Step würfeln, mit Wahrscheinlichkeit p wird der Step zur Pause. Offen: Slides, eigene Wahrscheinlichkeit für Akzente?
+3. **Transpose per Note im Lauf (Nutzer, 26.12.):** Eingehende Note im Lauf nicht sperren, sondern als Transpose nehmen: Note mod 12 → 0…11 Halbtöne (C = keine Transposition, immer C bis C, egal welche Oktave). Setzt die gleiche Variable wie `48`. Dafür braucht der Lauf-Filter bei 0x08006238 einen Weg für CIN 9 (Note On), der nicht in Behringers Notenverarbeitung läuft.
+
+Bedienung von 1 und 2 am billigsten über ein freies RAM-Byte, das die Web-App mit `44` schreibt (kein Tastencode, nach dem Ausschalten weg). Tastenkombinationen nur, wenn danach noch Platz ist.
