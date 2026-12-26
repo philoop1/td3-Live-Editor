@@ -376,5 +376,32 @@ test('stack dump: text with full addresses, 64 lines, lowest differing address',
   assert(t[64].startsWith('0x20001A10'), 'last line');
   assert(C.splitReads([{ addr: C.STACK_FROM, n: C.STACK_N }]).every(q => q.n <= 32), 'reads of max. 32 bytes');
 });
-console.log(failures ? `\n${failures} failed` : '\nall passed');
-process.exit(failures ? 1 : 0);
+test('reply matching: 41 / 43 only with the same address bytes', () => {
+  const req = C.B.ramRead(0x1CAC, 4);                                 // 40 2C 39 04
+  const r = (cmd, data) => ({ cmd, data });
+  assert(C.replyMatches(req, [0x41], r(0x41, [0x2C, 0x39, 4])), 'own address');
+  assert(!C.replyMatches(req, [0x41], r(0x41, [0x20, 0x08, 12])), 'fast-follow reply (0x0420) does not count');
+  assert(!C.replyMatches(req, [0x41], r(0x01, [0])), 'not expected');
+  assert(C.replyMatches([...C.HEADER, 0x77, 0, 0, 0xF7], [0x78], r(0x78, [])), 'pattern dump');
+});
+(async () => {
+  // one at a time: the second request goes out only after the first finished; foreground before bg
+  const order = []; const pend = [];
+  const q = C.makeQueue(it => new Promise(res => { order.push('send ' + it.n); pend.push(() => { order.push('reply ' + it.n); res(it.n); }); }));
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  const a = q.add({ n: 'poll1', bg: true }), b = q.add({ n: 'poll2', bg: true }), c = q.add({ n: 'manual' });
+  await tick();
+  const ok1 = order.join() === 'send poll1';
+  pend.shift()(); await tick(); await tick();
+  const ok2 = order.join() === 'send poll1,reply poll1,send manual';   // manual jumps ahead of poll2
+  pend.shift()(); await tick(); await tick(); pend.shift()(); await tick();
+  const res = await Promise.all([a, b, c]);
+  try {
+    assert(ok1, 'only one in flight'); assert(ok2, 'foreground first, after the reply');
+    assert(order.join() === 'send poll1,reply poll1,send manual,reply manual,send poll2,reply poll2', 'whole order');
+    assert(res.join() === 'poll1,poll2,manual', 'results to their callers');
+    console.log('ok   queue: one request in flight, manual before background polls');
+  } catch (e) { failures++; console.log('FAIL queue: ' + e.message); }
+  console.log(failures ? `\n${failures} failed` : '\nall passed');
+  process.exit(failures ? 1 : 0);
+})();

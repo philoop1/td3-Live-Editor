@@ -403,7 +403,38 @@
 
   function hx(a) { return Array.from(a, b => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join(' '); }
 
-  const api = { HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
+  // The TD-3 has ONE SysEx receive buffer: a second message that arrives before the first was
+  // handled overwrites it, and the first is never answered. So every request goes through one
+  // queue, one at a time; background polls (bg) wait behind everything else.
+  function makeQueue(start) {              // start(item) -> Promise of the result
+    const q = []; let busy = false;
+    function pump() {
+      if (busy || !q.length) return;
+      busy = true; const it = q.shift();
+      Promise.resolve().then(() => start(it)).then(r => it.resolve(r), () => it.resolve(null))
+        .then(() => { busy = false; pump(); });
+    }
+    return {
+      add(it) {
+        return new Promise(res => {
+          it.resolve = res;
+          const i = it.bg ? -1 : q.findIndex(x => x.bg);
+          if (i < 0) q.push(it); else q.splice(i, 0, it);
+          pump();
+        });
+      },
+      get size() { return q.length + (busy ? 1 : 0); },
+    };
+  }
+  // does reply r (parsed) answer request bytes? 40 / 42 need 41 / 43 with the same address bytes
+  function replyMatches(bytes, expect, r) {
+    if (!r || !expect || !expect.includes(r.cmd)) return false;
+    const c = bytes[7];
+    if ((c === 0x40 || c === 0x42) && r.cmd === c + 1) return r.data[0] === bytes[8] && r.data[1] === bytes[9];
+    return true;
+  }
+
+  const api = { makeQueue, replyMatches, HEADER, SETTINGS, VOICE, CAL_UP, CAL_DOWN, CAL_SHOW, PATCH_FEATURES, PROBES, LIVE_READS, B, msg, forbidden, s7, parse,
     decodeGlobals, decodeVersion, decodePolySettings, decodeNibbles, patchFeatures, mayProbe, probeMatches, decodeLive, decodeTrack, hx,
     TRACK_CUR_ADDR, trackAddr, barByte, trackDiff, barsToTrack, trackToBars, INSPECT_RANGES, RUN_READS, decodeRunningSlot, decodeLoaded, loadedToSlot, SONG_POS_READ, decodeSongPos, RamSong, CHAIN_READ, decodeChain, chainIdx, decodePlaying, TRANSPOSE_SEL_ADDR, TRANSPOSE_EFF_ADDR, SETTINGS_ADDR, settingsByte, settingsFrom, transposeOk, plusUi, splitReads, inspectRequests, inspectRows, inspectText, STACK_FROM, STACK_N, stackText, stackFirstDiff };
 
@@ -415,7 +446,6 @@
   // =====================================================================================
   let io = null;            // { out: () => MIDIOutput|null }
   let waiter = null;        // { cmds:Set, resolve, to }
-  let chain = Promise.resolve();
   const st = { ver: null, globals: null, feats: {}, cal: { on: false, point: 0, step: 35, offs: [0, 0, 0, 0, 0] }, read: false };
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -432,30 +462,47 @@
   }
   // one message out; expect = reply command bytes to wait for (or null = no reply expected)
   // silent: nothing in the log (the fast polls of the editor would flood it)
-  function xfer(bytes, note, expect, timeout = 800, quiet = false, silent = false) {
-    const run = () => new Promise(resolve => {
-      const out = io && io.out();
-      if (!out) { if (!silent) log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
-      if (expect) waiter = { cmds: new Set(expect), resolve, silent, to: setTimeout(() => { waiter = null; if (!silent) log('…', null, note + ': no reply', quiet ? '' : 'bad'); resolve(null); }, timeout) };
-      try { out.send(bytes); } catch (e) { if (waiter) { clearTimeout(waiter.to); waiter = null; } log('→', bytes, note + ' – send failed: ' + e.message, 'bad'); return resolve(null); }
-      if (!silent) log('→', bytes, note);
-      if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
-    });
-    const p = chain.then(run, run);
-    chain = p.catch(() => {});
-    return p;
+  // every request that expects a reply goes through this queue (also the editor's 77 / 78)
+  const queue = makeQueue(it => new Promise(resolve => {
+    const { bytes, note, expect, timeout, quiet, silent } = it;
+    const out = io && io.out();
+    if (!out) { if (!silent) log('→', bytes, note + ' – not sent: no MIDI output', 'wr'); return resolve(null); }
+    if (expect) waiter = { bytes, expect, resolve, silent, to: setTimeout(() => {
+      waiter = null; if (!silent) log('…', null, note + ': no reply', quiet ? '' : 'bad');
+      setTimeout(() => resolve(null), 40);        // a late reply must not meet the next request
+    }, timeout) };
+    try { out.send(bytes); } catch (e) { if (waiter) { clearTimeout(waiter.to); waiter = null; } log('→', bytes, note + ' – send failed: ' + e.message, 'bad'); return resolve(null); }
+    if (!silent) log('→', bytes, note);
+    if (!expect) setTimeout(() => resolve(true), 25);   // small gap between messages without reply
+  }));
+  function xfer(bytes, note, expect, timeout = 800, quiet = false, silent = false, bg = false) {
+    return queue.add({ bytes, note, expect, timeout, quiet, silent, bg });
   }
+  const bgXfer = (bytes, note, expect, timeout) => xfer(bytes, note, expect, timeout, true, true, true);
+  // for the editor: pattern requests (77 → 78) and writes (78 → ack 01), first in line
+  const request = (bytes, note, expect, timeout = 1500) => xfer(Array.from(bytes), note, expect, timeout, true, true);
   function onSysex(d) {
     const r = parse(d); if (!r) return false;
     const known = { 0x01: 'ack', 0x03: 'poly state', 0x09: 'version', 0x76: 'settings', 0x7E: 'poly settings', 0x41: 'RAM', 0x43: 'EEPROM' };
+    if (waiter && waiter.expect.includes(r.cmd)) {
+      if (!replyMatches(waiter.bytes, waiter.expect, r)) {       // a late answer to an earlier read
+        if (!waiter.silent) log('←', d, 'late reply for another address – ignored', '');
+        return true;
+      }
+      const w = waiter; waiter = null; clearTimeout(w.to);
+      const ok = r.cmd !== 0x01 || r.data[0] === 0x00;
+      if (!w.silent && r.cmd in known) log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
+      else if (w.silent && r.cmd === 0x01 && !ok) log('←', d, 'ack ERROR ' + hx(r.data), 'bad');
+      r.raw = d; w.resolve(r);
+      return r.cmd in known;                    // pattern dumps (78) also go on to the editor
+    }
     if (!(r.cmd in known)) return false;          // pattern dumps (78) etc. stay with the editor
-    if (!waiter && r.cmd === 0x01) {              // an ack nobody here waits for (pattern write): log only
+    if (r.cmd === 0x01) {                         // an ack nobody waits for: log only
       log('←', d, 'ack' + (r.data[0] === 0x00 ? ' ok' : ' ERROR ' + hx(r.data)), r.data[0] === 0x00 ? 'ok' : 'bad');
       return false;
     }
-    const ok = r.cmd !== 0x01 || r.data[0] === 0x00;
-    if (!(waiter && waiter.silent && waiter.cmds.has(r.cmd))) log('←', d, known[r.cmd] + (r.cmd === 0x01 ? (ok ? ' ok' : ' ERROR ' + hx(r.data)) : ''), ok ? 'ok' : 'bad');
-    if (waiter && waiter.cmds.has(r.cmd)) { const w = waiter; waiter = null; clearTimeout(w.to); w.resolve(r); }
+    if (r.cmd === 0x41 || r.cmd === 0x43) return true;   // late read reply, nobody waits: drop quietly
+    log('←', d, known[r.cmd], 'ok');
     return true;
   }
   const isOk = r => r && r.cmd === 0x01 && r.data[0] === 0x00;
@@ -1111,7 +1158,7 @@
   // index 0..63 (= group*16 + AB*8 + slot), 'reload' for 0xFFFF, or null (no reply / not plus).
   async function readLoaded() {
     if (!st.feats.ramRead) return null;
-    const r = await xfer(B.ramRead(0x0404, 2), 'RAM loaded pattern', [0x41], 300, true, true);
+    const r = await bgXfer(B.ramRead(0x0404, 2), 'RAM loaded pattern', [0x41], 300);
     const d = r && decodeNibbles(r.data);
     return d && d.addr === 0x0404 && d.bytes.length === 2 ? decodeLoaded(d.bytes) : null;
   }
@@ -1127,7 +1174,7 @@
     let stepT = null;
     for (const q of reqs) {
       const t0 = performance.now();
-      const r = await xfer(B.ramRead(q.addr, q.n), 'RAM playing', [0x41], 300, true, true);
+      const r = await bgXfer(B.ramRead(q.addr, q.n), 'RAM playing', [0x41], 300);
       if (q.addr === 0x0420) stepT = (t0 + performance.now()) / 2;   // when the step was read: about halfway
       const d = r && decodeNibbles(r.data);
       if (!d || d.addr !== q.addr) return null;
@@ -1141,7 +1188,7 @@
   async function readSongPos() {
     if (!st.feats.ramRead) return null;
     const t0 = performance.now();
-    const r = await xfer(B.ramRead(SONG_POS_READ.addr, SONG_POS_READ.n), 'RAM song position', [0x41], 200, true, true);
+    const r = await bgXfer(B.ramRead(SONG_POS_READ.addr, SONG_POS_READ.n), 'RAM song position', [0x41], 200);
     const d = r && decodeNibbles(r.data);
     const pos = d && d.addr === SONG_POS_READ.addr ? decodeSongPos(d.bytes) : null;
     if (pos) pos.t = (t0 + performance.now()) / 2;   // when the step was read: about halfway
@@ -1152,7 +1199,7 @@
     if (!st.feats.ramRead) return null;
     const mem = {};
     for (const q of splitReads([CHAIN_READ])) {
-      const r = await xfer(B.ramRead(q.addr, q.n), 'RAM chain', [0x41], 300, true, true);
+      const r = await bgXfer(B.ramRead(q.addr, q.n), 'RAM chain', [0x41], 300);
       const d = r && decodeNibbles(r.data);
       if (!d || d.addr !== q.addr) return null;
       d.bytes.forEach((v, k) => { mem[q.addr + k] = v; });
@@ -1164,5 +1211,5 @@
     const m = await readBlocks(0x40, RUN_READS, 'RAM running slot');
     return m ? decodeRunningSlot(m) : null;
   }
-  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, trSet, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
+  Object.assign(root.TD3CFG, { init, onSysex, shown, portsChanged, state: st, randomize, trSet, request, runningSlot, readLoaded, readChain, readPlaying, readSongPos, log, readTrackBytes, readCurTrack, writeTrack });
 })(typeof window !== 'undefined' ? window : this);

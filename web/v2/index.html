@@ -1344,18 +1344,17 @@ function slot() { return { g: Number($('grpSel').value), p: Number($('secSel').v
 function slotName(g, p) { return `${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][g] || g + 1} / ${(p % 8) + 1} / ${p < 8 ? 'A' : 'B'}`; }
 function hex(d) { return Array.from(d, b => b.toString(16).padStart(2, '0')).join(' '); }
 
-let sysWait = null;
 function onSysex(d) {
-  if (TD3CFG.onSysex(d)) return;   // v2: replies for the TD-3 Config tab (settings, poly chain, version …)
-  if (TD3.isPatternDump(d) && sysWait) { const w = sysWait; sysWait = null; clearTimeout(w.to); w.resolve(d); }
+  TD3CFG.onSysex(d);   // v2: every reply is matched to its request in TD3CFG's one-at-a-time queue
 }
-function fetchSlot(g, p) {
-  return new Promise((resolve, reject) => {
-    if (!S.output || !S.input) return reject(new Error('select MIDI In/Out'));
-    sysWait = { resolve, to: setTimeout(() => { sysWait = null; reject(new Error('no reply')); }, 1500) };
-    S.output.send(TD3.requestPattern(g, p));
-  });
+// the TD-3 has one SysEx receive buffer: requests and writes go through TD3CFG's queue, one at a time
+async function fetchSlot(g, p) {
+  if (!S.output || !S.input) throw new Error('select MIDI In/Out');
+  const r = await TD3CFG.request(TD3.requestPattern(g, p), 'editor: pattern request (77)', [0x78], 1500);
+  if (!r || !TD3.isPatternDump(r.raw)) throw new Error('no reply');
+  return r.raw;
 }
+function sysWrite(d) { TD3CFG.request(d, 'editor: pattern write (78)', [0x01], 400); }   // in order, not awaited
 // the device's own numbering, as found in its reply
 function setTarget(d) {
   const prev = S.target;
@@ -1414,7 +1413,7 @@ async function writeTarget(ask) {
     }
     x.sl.backedUp = true; S.backedUp.add(bk);
     const out = TD3.encodeDump(x.pat, x.sl.g, x.sl.p, S.codec, x.sl.extra, x.sl.backup);
-    S.output.send(out);
+    sysWrite(out);
     if (window.TD3CFG) TD3CFG.log('→', out, 'editor: write pattern ' + slotName(x.sl.g, x.sl.p) + ' (78)');
     cachePut(out);
     if (S.chain) x.sl.sig = sigOf(x.pat);
@@ -1439,7 +1438,7 @@ $('restoreBtn').onclick = () => {
   if (!confirm(`Write ${slotName(t.g, t.p)} back as it was when it was first fetched (your edits since then are undone)?`)) return;
   const d = t.orig.slice();
   S.edit = TD3.decodeDump(d, S.codec).pattern; S.sel.clear(); changed();
-  S.output.send(Uint8Array.from(d)); cachePut(d);
+  sysWrite(Uint8Array.from(d)); cachePut(d);
   t.backup = d.slice(); S.aligned = true;
   setRef(S.edit);
   S.writeGraceUntil = Date.now() + 6000;
@@ -1466,7 +1465,7 @@ async function setLength(len, trip) {
   if (trip) { d[108] = 0; d[109] = len === 12 ? 1 : 0; }
   const tripNow = ((d[108] & 15) << 4) | (d[109] & 15);
   if (was === len && tripWas === tripNow) { $('sysState').textContent = tag + slotName(t.g, t.p) + ' has it already'; return; }
-  S.output.send(Uint8Array.from(d)); cachePut(d);
+  sysWrite(Uint8Array.from(d)); cachePut(d);
   t.backup = d.slice();
   if (!S.chain) { S.edit.length = len; $('editLen').value = len; setRef(S.edit); }
   S.writeGraceUntil = Date.now() + 6000;   // Auto: the TD-3 plays the new length from its next loop
@@ -1784,7 +1783,7 @@ async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'u
   for (const x of list) {
     const d = Array.from(x.d); d[8] = x.g; d[9] = x.p;
     $('ovState').textContent = `writing ${slotName(x.g, x.p)} …`;
-    S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+    sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
     await sleep(60);
   }
   if (mode === 'undo') ovRedo.push(old);
@@ -2308,7 +2307,7 @@ function sgWrite(k) {
   const x = SG.armedSlot;
   const d = k < 0 ? Array.from(TD3.encodeDump(TD3.emptyPattern(16), x.g, x.p, S.codec, [0, 0])) : unhex(SG.song[k].d);
   d[8] = x.g; d[9] = x.p;
-  S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
+  sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
   SG.slotK = k;
 }
 // a question in the page instead of confirm()/alert(): a browser dialog throws a phone out of full screen.
@@ -2472,7 +2471,7 @@ $('sgRestore').onclick = async () => {
   const b = SG.backup; if (!b) return;
   if (!confirm(`Write back what ${b.key} held before the song?`)) return;
   sgStop(true);
-  for (const o of b.list) { const d = Array.from(o.d); S.output.send(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
+  for (const o of b.list) { const d = Array.from(o.d); sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
   SG.backup = null; SG.slotK = null; $('sgRestore').disabled = true;
   sgState('slot restored'); sgLog(`${b.key} restored`, 'wr'); renderSongList();
 };
