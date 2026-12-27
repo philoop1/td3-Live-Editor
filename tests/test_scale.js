@@ -19,11 +19,12 @@ test('well known modes', () => {
   assert.strictEqual(mode('mel', 'Lydian dominant'), '0 2 4 6 7 9 10');
   assert.strictEqual(mode('dbl', 'Hungarian minor'), '0 2 3 6 7 8 11');
   assert.strictEqual(mode('dbl', 'Locrian ♭♭3 ♭♭7'), '0 1 2 5 6 8 9');
-  assert.strictEqual(mode('pent', 'Anchihoye'), '0 1 5 6 9');
+  assert.strictEqual(mode('pent', 'Major pentatonic'), '0 2 4 7 9');
+  assert.strictEqual(mode('pent', 'Man Gong'), '0 3 5 8 10');
+  assert.strictEqual(mode('eth', 'Anchihoye'), '0 1 5 6 9');
 });
-test('no scale is offered twice', () => {
-  const all = FAMILIES.flatMap(f => f.groups.flatMap(g => choices(g).map(c => c.steps.join())));
-  assert.strictEqual(new Set(all).size, all.length);
+test('no scale is offered twice in one tab', () => {
+  for (const f of FAMILIES) { const all = f.groups.flatMap(g => choices(g).map(c => c.steps.join())); assert.strictEqual(new Set(all).size, all.length, f.name); }
 });
 test('snap: nearest note, lower one when equal, always in the scale and in range', () => {
   const minor = [0, 2, 3, 5, 7, 8, 10];

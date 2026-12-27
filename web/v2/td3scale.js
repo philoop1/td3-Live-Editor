@@ -11,12 +11,13 @@
       modes: ['Melodic minor', 'Dorian ♭2', 'Lydian augmented', 'Lydian dominant', 'Mixolydian ♭6', 'Locrian ♮2', 'Altered'] }] },
     { key: 'dbl', name: 'Double harmonic', groups: [{ steps: [0, 1, 4, 5, 7, 8, 11],
       modes: ['Double harmonic', 'Lydian ♯2 ♯6', 'Ultraphrygian', 'Hungarian minor', 'Oriental', 'Ionian ♯2 ♯5', 'Locrian ♭♭3 ♭♭7'] }] },
-    // no modes here (they only repeat the same notes): single scales, each one different. Minor
-    // pentatonic is the same as Bati minor, Tizita major the same as major pentatonic.
-    { key: 'pent', name: 'Pentatonic', groups: [{ scales: [
-      ['Minor pentatonic (Bati minor)', [0, 3, 5, 7, 10]],
+    { key: 'pent', name: 'Pentatonic', groups: [{ steps: [0, 3, 5, 7, 10],
+      modes: ['Minor pentatonic', 'Major pentatonic', 'Egyptian', 'Man Gong', 'Ritusen'] }] },
+    // no modes here: the kignit are single scales
+    { key: 'eth', name: 'Ethiopian', groups: [{ scales: [
       ['Tizita major', [0, 2, 4, 7, 9]], ['Tizita minor', [0, 2, 3, 7, 8]],
-      ['Bati major', [0, 4, 5, 7, 11]], ['Ambassel', [0, 1, 5, 7, 8]], ['Anchihoye', [0, 1, 5, 6, 9]]] }] },
+      ['Bati major', [0, 4, 5, 7, 11]], ['Bati minor', [0, 3, 5, 7, 10]],
+      ['Ambassel', [0, 1, 5, 7, 8]], ['Anchihoye', [0, 1, 5, 6, 9]]] }] },
   ];
   // the mode on a degree (0-based), counted from its own first note
   function modeSteps(steps, degree) { return steps.map((_, k) => (steps[(degree + k) % steps.length] - steps[degree] + 12) % 12); }
