@@ -205,7 +205,7 @@
   if (typeof document === 'undefined') return;
   const RV0_PAGE = 'https://td-3-n0nx0xed.rv0.be/';
   const MANUAL = 'https://github.com/philoop1/td3-Live-Editor/blob/main/firmware/MANUAL.md';
-  const PATCH_URL = 'patches/plus-stage7h.json';
+  const PATCH_URL = 'patches/plus-stage7i.json';
   let env = null;            // from index.html: midi(), hold(on), download(name, bytes), status()
   const F = { rv0: null, other: null, patch: null, busy: false, inbox: [], wake: null, port: null };
   const $ = id => document.getElementById(id);

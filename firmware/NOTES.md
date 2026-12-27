@@ -1058,3 +1058,11 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Platz: ph liest die Probability-Stufe jetzt über r5 = 0x20000D54 (`ldrb.w r2,[r5,#0x8A4]`) statt movw/movt (6 B gespart). PR 54/58.
 - Bei Quelle TRIG verwirft das Gate 0x08004C6C alle Realtime-Nachrichten; Start/Stop dann über den Sync-Eingang (0x08003B20, nur Quelle 3). SPP (CIN 3) wird nicht ausgewertet.
 - Vergleich gegen 7g: nur 0x080064CA–CD und 0x0800A2EC–A31F. Selbsttest ok. `out/…-plus-stage7h.syx`: Checksumme 0x565AB3, Image-sha256 e32181c277e8, Datei-sha256 5a981e5484ff. Patch `patches/plus-stage7h.json` (100 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7h, Tests grün. Am Gerät noch nicht getestet.
+
+## 35. Stufe 7i (gebaut 27.12.2026): Richtung auf der Extras-Seite immer sichtbar
+
+- Wunsch (Nutzer): auf der Triolen-Seite neben Funktion (schwarze Taste) und Stufe auch die Spielrichtung als weiße Taste zeigen; vorwärts = Taste 1.
+- Neuer Platz VR 0x0800281C (16 B): reservierte Cortex-M-Vektoren 7–10, waren 0, kein Leser (litref leer). pdir: Richtung 0x200015FA, 5/6 bleiben, sonst 7 (= Taste 1); pdraw: LED [r6 − v], r6 = 0x0800FE94 + 0x29 (PD setzt `adds r6,#0x29`, pop stellt r6 wieder her).
+- PD (34/34): Clear-Reset wie 7d, r5 = sel (Byte 0x15F0 − 0x80, Bit 7 ist beim Zeichnen gesetzt, Bits 2–6 nie benutzt), Richtung immer, Stufe nur bei sel ≠ 2, dann `b` PD2. PD2 (18/26) nutzt r5 für die schwarze LED (8 B frei).
+- Nebeneffekt: auf der F#-Seite leuchtet bei vorwärts jetzt Taste 1 statt 8 bzw. 4–7.
+- Vergleich gegen 7h: nur 0x0800281C–2B, 0x0800A2C4–A2E5, 0x0800A420–A43x. Selbsttest ok. `out/…-plus-stage7i.syx`: Checksumme 0x5663AE, Image-sha256 a25fe943566c, Datei-sha256 98446c0480b8. Patch `patches/plus-stage7i.json` (103 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7i, Tests grün. Am Gerät noch nicht getestet.

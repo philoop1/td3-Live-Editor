@@ -687,20 +687,23 @@ pkx:
 @@ region PD 0x0800A2C4 34
 @ (PG already cleared the keyboard LEDs and set r0 = 3 = Clear key)
 @ 7d: Clear held on the page -> all three levels 0 (probability off, random step off, forward).
-@ draw: light the level key of the chosen function (level byte 0x15F8 + sel)
+@ 7i draw: direction key always (key 1 forward, 2 backward, 3 random); for A#/G# also the level key.
     bl      0x0800E4E0
     cbz     r0, pdd
     movs    r0, #0
     str     r0, [r4, #8]
 pdd:
-    ldrb    r1, [r4]
-    and     r1, r1, #3
-    add     r1, r4
+    ldrb    r5, [r4]
+    subs    r5, #0x80           @ bit 7 is set while the page is open -> r5 = sel (0 prob, 1 rnd, 2 dir)
+    adds    r6, #0x29           @ r6 = 0x0800FEBD: LED of white key 7 - v is [r6 - v] (pop restores r6)
+    bl      0x0800281C          @ pdir: direction key
+    cmp     r5, #2
+    beq     pde
+    adds    r1, r4, r5
     ldrb    r1, [r1, #8]
-    subs    r0, r6, r1
-    ldrb    r0, [r0, #0x29]
-    bl      0x08009824
-    b.w     0x0800A420
+    bl      0x08002824          @ pdraw: level key of the chosen function
+pde:
+    b       0x0800A420
 
 @@ region T7E 0x0800A43A 2
     b       0x0800A3AE
@@ -786,16 +789,28 @@ pgn:
     movs    r0, #3
     b.w     0x0800A2C4
 @@ region PD2 0x0800A420 26
-@ Triplet LED 8 and the LED of the chosen black key: A# 12, G# 14, F# 16 = (sel + 6) * 2
+@ Triplet LED 8 and the LED of the chosen black key: A# 12, G# 14, F# 16 = (sel + 6) * 2 (r5 = sel)
     movs    r0, #8
     bl      0x08009824
-    ldrb    r0, [r4]
-    and     r0, r0, #3
-    adds    r0, #6
+    adds    r0, r5, #6
     lsls    r0, r0, #1
     bl      0x08009824
     movs    r0, #1
     pop     {r4, r5, r6, pc}
+
+@@ region VR 0x0800281C 16
+@ 7i: in reserved Cortex-M vector slots 7-10 (never fetched, were 0, no reader).
+@ pdir: r1 = direction level (0x200015FA), shown as key 1 unless backward (6) or random (5).
+@ pdraw: light white key 7 - r1 (r6 = 0x0800FE94 after PL's key loop, + 0x29 in PD).
+pdir:
+    ldrb    r1, [r4, #10]
+    cmp     r1, #5
+    bhs     pdraw
+    movs    r1, #7
+pdraw:
+    subs    r0, r6, r1
+    ldrb    r0, [r0]
+    b.w     0x08009824
 
 @ ps (7b), from PL with r5 = key 0..7: level of the chosen function = 7 - k
 @@ region PSA 0x0800A330 14

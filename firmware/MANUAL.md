@@ -80,7 +80,9 @@ The settings keep working in the background after you close the page.
 | **G#** | Random step | G# lights |
 | **F#** | Play direction | F# lights |
 
-**Set the level with the 8 white keys.** The white key of the current level lights.
+**Set the level with the 8 white keys.** The white key of the current level lights. The white key of
+the play direction lights as well (key 1 forward, 2 reverse, 3 random), so on the A# and G# pages two
+white keys can light; if both are the same key, one LED lights.
 
 | White key | Probability (A#): chance that a step plays | Random step (G#): chance that a step is replaced by a random one |
 |---|---|---|
@@ -103,7 +105,7 @@ The settings keep working in the background after you close the page.
 | 1 | forward |
 | 2 | **reverse** |
 | 3 | **random**: every step plays a random step of the pattern |
-| 4 – 8 | forward (after power on, key 8 lights) |
+| 4 – 8 | forward (key 1 lights) |
 
 All three work together (e.g. reverse with 25 % random steps and 75 % probability). The timing never
 changes: pattern end, chains, pattern changes and Program Change come exactly as before.
@@ -202,7 +204,7 @@ You need: the plus `.syx` file, the TD-3 on USB, Python 3 on Windows. Close the 
 Ableton and any other program that uses the TD-3's MIDI port first.
 
 ```powershell
-python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7h.syx
+python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7i.syx
 ```
 
 The script:
