@@ -73,7 +73,9 @@
   .tile.tkOff { opacity: .6; }
   .tile.tkOn { border-color: #4a5a78; }
   .tile .tkAdd { float: right; padding: 0 5px; line-height: 14px; font-size: 12px; margin: -1px -2px 0 2px; }
-  #tkBars { display: flex; flex-wrap: wrap; gap: 4px; min-height: 48px; padding: 6px; margin-top: 8px; border: 1px dashed var(--line); border-radius: 6px; }
+  #tkBars { display: flex; flex-wrap: wrap; gap: 4px; min-height: 48px; padding: 6px; margin-top: 8px; border: 1px dashed #8593ad; background: #2b3344; border-radius: 6px; }
+  .firstTile { display: flex; align-items: center; gap: 8px; min-width: 92px; min-height: 52px; padding: 4px 12px; border: 1px dashed var(--note); border-radius: 6px; background: var(--panel); color: var(--text); pointer-events: none; }
+  .firstTile b { font-size: 16px; color: var(--note); }
   #tkBars.drop { border-color: var(--slide); }
   .tkBar { position: relative; overflow: hidden; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; font-size: 12px; text-align: center; }
   .tkBar { min-height: 70px; min-width: 96px; display: flex; flex-direction: column; justify-content: space-between; }
@@ -134,8 +136,8 @@
   #editMain:-webkit-full-screen #fsExit { display: inline-block; }
   /* song view */
   .sgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin-top: 6px; }
-  .sgList { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 64px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
-  .sgList.drop { border-color: var(--slide); background: #ffb5470d; }
+  .sgList { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 64px; border: 1px dashed #8593ad; background: #2b3344; border-radius: 6px; padding: 5px; }
+  .sgList.drop { border-color: var(--slide); background: #3a3a3f; }
   .sgList .tile { width: 92px; position: relative; }
   .sgList .tile .x { display: flex; gap: 2px; margin-top: 2px; }
   .sgList .tile .x button { flex: 1; padding: 0; font-size: 11px; min-height: 0; }
@@ -2148,7 +2150,7 @@ function renderSongList() {
       ? `<button class="xa" data-a="x" data-k="${k}" title="Remove from the song">✕</button><div class="pg"><i></i></div><div class="bf">${where || '&nbsp;'}</div>`
       : `<div class="x"><button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
     return sgTile(unhex(e.d), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
-  }).join('');
+  }).join('') || '<div class="firstTile"><b>1</b> drag a pattern here</div>';
   $('sgClear').disabled = armed || !SG.song.length;
   $('sgSaveBtn').disabled = !SG.song.length;
   $('sgLoadBtn').disabled = armed;
@@ -2200,7 +2202,7 @@ function renderTrack() {
     h += `<div class="tkBar" data-i="${i}">${tkPic(TK.g, b.p)}<span class="tkN" title="Open ${TK_GR[TK.g]} ${(b.p % 8) + 1}${b.p < 8 ? 'A' : 'B'} in the editor">${i + 1}: ${(b.p % 8) + 1}${b.p < 8 ? 'A' : 'B'}</span>` +
       `<div class="tkX"><button data-a="dn" title="transpose down">−</button><span>${b.tr ? '+' + b.tr : '0'}</span><button data-a="up" title="transpose up">+</button><button data-a="rm" title="remove">×</button></div></div>`;
   });
-  $('tkBars').innerHTML = h || '<span class="muted">empty – add bars from the group above</span>';
+  $('tkBars').innerHTML = h || '<div class="firstTile"><b>1</b> drag a pattern here, or + on its tile</div>';
 }
 $('tkBars').addEventListener('click', e => {
   const bar = e.target.closest('.tkBar'); if (!bar) return;
