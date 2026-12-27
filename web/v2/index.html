@@ -278,9 +278,8 @@
 
   <div class="panel" id="editPanel">
     <div class="row" id="playRow">
-      <button id="playBtn" title="Starts the TD-3 (MIDI Start) – with Send clock also the clock at the BPM (TD-3 on external / MIDI clock); again: Stop">▶ Play</button>
+      <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the BPM; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
-      <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now">🧬</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -461,7 +460,7 @@ function fsOn() { return document.fullscreenElement || document.webkitFullscreen
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
-  const pos = player && $('sendClock').checked ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
+  const pos = player ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
   // so the drawing is not stretched; on a wide screen the width follows the element
@@ -1569,19 +1568,18 @@ function startPlay() {
       const L = player.loops;
       while (L.length > 1 && now >= L[1].t0) L.shift();
       const pos = Math.floor((now - L[0].t0) / L[0].dur);
-      // the play head only when the app sends the clock (otherwise the TD-3's own tempo is not known)
-      if ($('sendClock').checked && pos !== S.playPos && pos >= 0 && pos < L[0].len) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+      if (pos !== S.playPos && pos >= 0 && pos < L[0].len) { S.playPos = pos; if (S.mode === 'edit') draw(); }
     }
   };
   player.timer = setInterval(tick, 20); tick();
 }
 function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
 function scheduleLoop() {
-  // Play starts the TD-3 itself (MIDI Start, with Send clock also the clock) – no notes are sent
+  // Play starts the TD-3 itself (MIDI Start and clock) – no notes are sent
   // the clock keeps its 24 ticks per beat; a triplet step is 4 of them instead of 6 (the TD-3 divides)
   const p = S.edit, dur = stepMs(p), t0 = player.loopStart, ticks = TD3.stepTicks(p);
   if (!player.started) { send([0xFA], t0); player.started = true; }
-  if ($('sendClock').checked) for (let k = 0; k < p.length * ticks; k++) send([0xF8], t0 + k * dur / ticks);
+  for (let k = 0; k < p.length * ticks; k++) send([0xF8], t0 + k * dur / ticks);
   player.loops.push({ t0, dur, len: p.length });
   player.loopStart = t0 + p.length * dur;
 }
@@ -2849,7 +2847,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop over USB); with Send clock the app also sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
+  '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
