@@ -1,0 +1,25 @@
+// Only with the launch argument -selftest (GitHub's simulator, with a made-up TD-3 in App.swift).
+(function () {
+  var errors = [];
+  addEventListener('error', function (e) { errors.push(String(e.message) + ' @' + e.lineno); });
+  addEventListener('unhandledrejection', function (e) { errors.push('promise: ' + (e.reason && e.reason.message || e.reason)); });
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  addEventListener('load', async function () {
+    var r = { errors: errors };
+    try {
+      await wait(4000);
+      r.input = S.input ? S.input.name : null; r.output = S.output ? S.output.name : null;
+      r.firmware = document.getElementById('fwState').textContent;
+      var n = 0, t0 = performance.now();
+      for (var p = 0; p < 16; p++) { var d = await fetchSlot(0, p); if (d.length === 123 && d[9] === p) n++; }
+      r.dumps = n; r.msPerDump = Math.round((performance.now() - t0) / 16);
+      localStorage.setItem('selftest', 'x'); r.storage = localStorage.getItem('selftest') === 'x';
+      r.firmwareTabHidden = getComputedStyle(document.getElementById('tabFw')).display === 'none';
+      r.width = innerWidth; r.overflow = document.documentElement.scrollWidth - innerWidth;
+      r.dialogs = confirm('test') === true && prompt('test', 'abc') === 'abc';
+      download('selftest.syx', new Uint8Array([0xF0, 1, 2, 0xF7]));
+      await wait(1000);
+    } catch (e) { errors.push('test: ' + e.message); }
+    window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });
+  });
+})();

@@ -1,0 +1,34 @@
+# iPad app (ios/): builds the unsigned .ipa and tests the app in the simulator.
+# Runs when ios/ changes or by hand (Actions > ios-build > Run workflow).
+name: ios-build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+permissions:
+  contents: read
+jobs:
+  ipad:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app
+        run: |
+          set -o pipefail
+          bash ios/build.sh device 2>&1 | tee build.log || {
+            grep -E 'error:' build.log | head -8 | sed 's/^/::error title=Build::/'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TD-3-Editor-iPad
+          path: ios/build/*.ipa
+          if-no-files-found: error
+      - name: Self-test in the simulator
+        run: bash ios/build.sh simulator && bash ios/selftest.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-screenshot
+          path: ios/build/selftest.png
+          if-no-files-found: ignore

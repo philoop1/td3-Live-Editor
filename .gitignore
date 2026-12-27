@@ -9,3 +9,5 @@ firmware/**/*.bin
 firmware/**/*.syx
 firmware/**/*.hex
 *.pcapng
+
+ios/build/

@@ -1,0 +1,16 @@
+# TD-3 Editor for the iPad
+
+The web app `web/v2` as an iPad app that works offline, with its own MIDI connection (iPadOS browsers have
+no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hidden: flash from a computer.
+
+- **Get it:** GitHub > Actions > ios-build > newest green run > Artifacts > `TD-3-Editor-iPad`; unzip once,
+  inside is `TD-3-Editor-<version>.ipa`.
+- **Install:** with [Sideloadly](https://sideloadly.io) and an Apple ID. With a free Apple ID the app runs for
+  7 days, then install it again over the old one with the same Apple ID (patterns and settings stay).
+  On the iPad: trust the Apple ID (Settings > General > VPN & Device Management) and switch on
+  Developer Mode (Settings > Privacy & Security, iPadOS 16+).
+- **Connect:** Lightning iPads need Apple's USB camera adapter. The app picks the TD-3 by itself (Config tab).
+- **Files:** saved to Files > On My iPad > TD-3 Editor.
+
+Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
+project needed). `selftest.*` run the app in GitHub's simulator against a made-up TD-3.

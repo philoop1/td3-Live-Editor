@@ -1,0 +1,88 @@
+// iPad app: Web MIDI, saving and clipboard for the page (web/v2), which stays as it is.
+// Injected before the page's scripts; the other side is App.swift.
+//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], delay} {cmd:'clear', id}
+//                {cmd:'save', name, b64} {cmd:'copy', text}
+//   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …])
+//                __td3.saved(ok, text)
+(function () {
+  function post(o) { window.webkit.messageHandlers.td3.postMessage(o); }
+  var access = { sysexEnabled: true, onstatechange: null, inputs: new Map(), outputs: new Map() };
+  var ready, started = new Promise(function (r) { ready = r; }), asked = false;
+
+  function port(type, p) {
+    var o = { id: p.id, name: p.name, manufacturer: '', type: type, state: 'connected', connection: 'open',
+      open: function () { return Promise.resolve(o); }, close: function () { return Promise.resolve(o); } };
+    if (type === 'input') o.onmidimessage = null;
+    else {
+      o.send = function (data, t) {
+        post({ cmd: 'send', id: o.id, d: Array.prototype.slice.call(data), delay: t ? Math.max(0, t - performance.now()) : 0 });
+      };
+      o.clear = function () { post({ cmd: 'clear', id: o.id }); };
+    }
+    return o;
+  }
+  // the port objects stay the same while a port is there: the page has put its handler on them
+  function sync(map, type, list) {
+    var changed = null, ids = list.map(function (p) { return p.id; });
+    Array.from(map.keys()).forEach(function (id) {
+      if (ids.indexOf(id) < 0) { changed = map.get(id); changed.state = 'disconnected'; map.delete(id); }
+    });
+    list.forEach(function (p) { if (!map.has(p.id)) { changed = port(type, p); map.set(p.id, changed); } });
+    return changed;
+  }
+  function toast(text) {
+    var el = document.createElement('div');
+    el.textContent = text;
+    el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:90%;' +
+      'background:#222936;color:#eef2f8;border:1px solid #4fd1e8;border-radius:8px;padding:10px 16px;font:15px system-ui;pointer-events:none';
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 4000);
+  }
+  window.__td3 = {
+    ports: function (o) {
+      var a = sync(access.inputs, 'input', o.inputs), b = sync(access.outputs, 'output', o.outputs);
+      ready(access);
+      if ((a || b) && access.onstatechange) access.onstatechange({ port: b || a });
+    },
+    rx: function (list) {
+      var now = performance.now();
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i], p = access.inputs.get(m[0]);
+        if (p && p.onmidimessage) p.onmidimessage({ data: Uint8Array.from(m.slice(2)), timeStamp: now - m[1], target: p });
+      }
+    },
+    saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
+  };
+  navigator.requestMIDIAccess = function () {
+    if (!asked) { asked = true; post({ cmd: 'start' }); }
+    return started;
+  };
+
+  // downloads (blob URL + a.download) become files in the Files app
+  var blobs = new Map(), create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  URL.createObjectURL = function (b) { var u = create.call(URL, b); if (b instanceof Blob) blobs.set(u, b); return u; };
+  URL.revokeObjectURL = function (u) { blobs.delete(u); revoke.call(URL, u); };
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    var b = this.download && blobs.get(this.href), name = this.download;
+    if (!b) return click.call(this);
+    var r = new FileReader();
+    r.onload = function () { post({ cmd: 'save', name: name, b64: String(r.result).split(',')[1] || '' }); };
+    r.readAsDataURL(b);
+  };
+  try {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: function (t) { post({ cmd: 'copy', text: String(t) }); return Promise.resolve(); } } });
+  } catch (e) {}
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // flashing stays on the computer
+    var st = document.createElement('style');
+    st.textContent = '#tabFw { display: none !important; }';
+    document.head.appendChild(st);
+    // the page's port hints talk about browsers
+    var h = document.getElementById('midiHint'), hint = 'No TD-3 found. Switch it on and connect it with the USB camera adapter.';
+    if (h) new MutationObserver(function () { if (h.textContent && h.textContent !== hint) h.textContent = hint; })
+      .observe(h, { childList: true, characterData: true, subtree: true });
+  });
+})();
