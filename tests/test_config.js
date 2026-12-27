@@ -305,12 +305,12 @@ test('editor: setPlus does not touch the song part before it exists (init runs f
   assert.ok(line && !/[^(]sgPlusMode\(\)/.test(line) && /setTimeout\(sgPlusMode, 0\)/.test(line), line);
 });
 
-test('editor: plus is always live (no switch), backup in Config, one Config tab', () => {
+test('editor: plus is always live (no switch), Auto backup in Patterns, one Config tab', () => {
   const html = require('fs').readFileSync(require('path').join(__dirname, '../web/v2/index.html'), 'utf8');
   assert.ok(!/liveSw|liveWrap/.test(html), 'no Live switch');
-  const cfg = html.slice(html.indexOf('<div id="configView"'), html.indexOf('<div id="td3cfgView"'));
-  assert.ok(/id="backupSw"/.test(cfg), 'backup switch in Config');
-  assert.strictEqual((html.match(/id="backupSw"/g) || []).length, 1);
+  const over = html.slice(html.indexOf('<div id="overView"'), html.indexOf('<div id="ovGrid"'));
+  assert.ok(/id="backupBtn"/.test(over), 'Auto backup button on the Patterns page');
+  assert.strictEqual((html.match(/id="backupBtn"/g) || []).length, 1);
   assert.ok(!/id="tabTd3"/.test(html) && /⚙ Config/.test(html), 'App + TD-3 Config are one tab');
   assert.ok(html.indexOf('<div id="configView"') < html.indexOf('<div id="td3cfgView"'), 'MIDI first');
   const sched = html.slice(html.indexOf('function scheduleAutoWrite()'), html.indexOf("$('autoWrite').onchange"));
