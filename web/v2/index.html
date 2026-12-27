@@ -748,7 +748,7 @@ function handleAt(h) {
   }
   return null;
 }
-// drag the note end to step e: ties up to e, rests after; held up to the next note = slide into it
+// drag the note end to step e: ties up to e, rests after; over the next note = slide into it
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
   S.lenA = a;
@@ -757,7 +757,7 @@ function applyLen(d, h) {
   const e = Math.max(a, Math.min(L - 1, h.i));
   const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
-  if (k < L && reach >= k - 0.25) {   // the end touches the next note: same pitch = one long note, else slide into it
+  if (k < L && reach >= k + 0.3) {   // dragged over the next note: same pitch = one long note, else slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
     if (snap[k].note === snap[a].note) {
       st[k].mode = 'tie'; st[k].accent = false;   // its own slide (at its end) stays
@@ -768,10 +768,7 @@ function applyLen(d, h) {
     }
   } else {
     for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
-    // held right up to a note of another pitch: slide into it
-    const slide = k < L && e > a && e >= k - 1 && snap[k].note !== snap[a].note;
-    if (slide) st[k - 1].slide = true;
-    d.lenTo = { e: Math.min(e, k - 1), slide };
+    d.lenTo = { e: Math.min(e, k - 1), slide: false };   // up to the next note, but not over it: only held
   }
   TD3.normalize(S.edit); draw();
 }
@@ -2906,7 +2903,7 @@ const HELP = {
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
-  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); onto the next note: same pitch = one long note, other pitch = slide.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); over the next note: same pitch = one long note, other pitch = slide.'],
   '#grid .flags button.a': ['A', 'Accent on this step.'],
   '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
   '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
@@ -2985,7 +2982,7 @@ $('helpBtn').onclick = () => helpSet(!helpOn);
 document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
 document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
 // over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
-const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), up to a note of another pitch: slide into it, onto one of the same pitch: one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
+const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag it over the next note: slide into it, with the same pitch one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
 const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
 $('view').addEventListener('mousemove', e => {
   if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
