@@ -563,6 +563,7 @@
     return g;
   }
   async function readPoly() {
+    if (st.feats.ramRead) return;                      // plus has no Poly Chain (removed to make room)
     const a = await xfer(B.polyState(), 'poly chain state', [0x03]);
     const b = await xfer(B.polySettings(), 'poly chain settings', [0x7E]);
     const s = b && decodePolySettings(b.data);
@@ -799,6 +800,7 @@
   }
   function setRender() {
     const box = document.getElementById('tcSetBox'); if (!box) return;
+    $('tcPolyBox').hidden = !!st.feats.ramRead;        // plus has no Poly Chain
     const on = !!st.feats.settings, s = settingsFrom(st.setVal != null ? st.setVal : settingsByte(setWanted() || { noteTr: false, pcOn: true }));
     for (const [id, v] of [['tcSetNote', s.noteTr], ['tcSetPc', s.pcOn]]) { const el = $(id); el.checked = v; el.disabled = !on; el.closest('label').style.cssText += on ? ';border:1px solid transparent' : ';border:1px dashed var(--line);border-radius:6px;padding:2px 6px'; }
     $('tcSetState').textContent = on ? '' : st.feats.ramRead ? 'locked: needs a newer plus firmware (stage 5c)' : st.ver ? 'locked: needs the plus firmware' : 'locked: no TD-3 detected yet';
@@ -993,7 +995,7 @@
         ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row tcBtns" data-k="${s.key}" style="gap:0;flex-wrap:nowrap">${s.names.map((n, v) => `<button data-v="${v}">${esc(n)}</button>`).join('')}</span>
              <select id="tcS_${s.key}" hidden>${opt(s)}</select></label>`
         : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}${gr.name === 'Playing' ? LIVE_IN : ''}</div></div>`).join('')}
-      <div class="tcBox"><h3>Poly chain <span id="tcPolyState" class="pill" style="text-transform:none;letter-spacing:0">–</span></h3>
+      <div class="tcBox" id="tcPolyBox"><h3>Poly chain <span id="tcPolyState" class="pill" style="text-transform:none;letter-spacing:0">–</span></h3>
         <div class="tcGrid tcGlob">
           <label>${twoLines('Voice mode')} <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
           <label>${twoLines('Total devices')} <select id="tcPolyDev">${Array.from({ length: 15 }, (_, i) => `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
