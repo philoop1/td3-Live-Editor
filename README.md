@@ -56,6 +56,13 @@ every time.
   phone held sideways; the step row then shows only note names (accent, tie and
   slide by the gestures above). **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
+## Librarian (v2)
+
+Two full sets of 64 patterns side by side, each from the TD-3, a .syx / .sqs file or a set saved in the
+browser. Drag a pattern, a side (A / B), a whole bank (I – IV) or everything marked onto another place:
+copy, swap or move. Nothing reaches the TD-3 before **↑ Write to TD-3**: it compares with the connected
+TD-3, asks, writes only the patterns that differ and reads them back.
+
 ## Pattern overview
 
 **▦ Patterns** (top) switches to all 64 patterns as small pictures (4 groups × A 1–8 |

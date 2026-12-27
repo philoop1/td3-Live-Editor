@@ -1,6 +1,6 @@
 # Konzept: Librarian (neuer Tab in web/v2)
 
-Stand 28.12.2026. Nur Konzept, noch nichts gebaut.
+Stand 28.12.2026. Phase 1 ist gebaut (Tab „Librarian“, `td3library.js`), Phase 2 und 3 noch nicht.
 
 ## Idee
 

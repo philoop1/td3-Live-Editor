@@ -88,6 +88,19 @@
   .tkBar .tkX span { min-width: 24px; color: var(--dim); }
   .tile.drop { border-color: var(--slide); box-shadow: inset 0 0 0 2px var(--slide); }
   .tile.lift { opacity: .35; }
+  #libSets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; -webkit-user-select: none; user-select: none; }
+  .libSet { border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
+  .libSet h3 { margin: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .libSet .row { gap: 6px; margin-top: 6px; }
+  .libBank { display: grid; grid-template-columns: 24px 18px repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+  .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
+  .libBank .lbG { grid-row: span 2; }
+  .libBank .tile { padding: 1px 2px 2px; cursor: grab; }
+  .libBank .tile.chg { border-color: var(--slide); }
+  .libBank .tile.chg .tn span:first-child { color: var(--slide); }
+  .libBank .tile.mk { background: #24506b; }
+  .libBank .tile.drop { border-color: var(--note); box-shadow: inset 0 0 0 2px var(--note); }
+  @media (max-width: 700px) { #libSets { grid-template-columns: minmax(0, 1fr); } }
   #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
   #scaleBox, #rndBox { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
   .scRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -231,6 +244,7 @@
   <span class="row tabs" style="gap:4px">
     <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
+    <button id="tabLib" title="Two full sets side by side: move patterns and banks between them">⇄ Librarian</button>
     <button id="tabConfig" title="MIDI ports and channels, and the TD-3's own settings, poly chain, CV calibration and firmware (replaces SynthTribe)">⚙ Config</button>
     <button id="tabFw" title="Flash the TD-3: rv0's n0nx0xed, with or without the plus patch, or Behringer's firmware">⬆ Firmware</button>
   </span>
@@ -330,6 +344,19 @@
   <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
   <div id="ovGrid"></div>
 </div>
+<div id="libView" class="panel" hidden>
+  <div class="row" style="justify-content: space-between">
+    <div class="row">
+      <button id="libUndo" disabled title="Takes the last step in the Librarian back">Undo</button>
+      <button id="libRedo" disabled title="Does the undone step again">Redo</button>
+      <button id="libNone" disabled title="Nothing marked any more (Escape)">Unmark</button>
+    </div>
+    <span id="libState" class="muted"></span>
+  </div>
+  <p class="muted">Drag a pattern, a side (A / B) or a whole bank (I – IV) onto another place = copy, swap or move · click = mark, drag one of the marked = all of them · nothing goes to the TD-3 before “Write”</p>
+  <input id="libFile" type="file" accept=".syx,.sqs" hidden>
+  <div id="libSets"></div>
+</div>
 <div id="arrTabs" class="row tabs" hidden style="margin-bottom:12px">
   <button id="arrTrack" title="Track: bars from one group, written into one of the TD-3's 7 tracks – the TD-3 plays it by itself">Track</button>
   <button id="arrSong" title="Song: any patterns in a row, played through one slot while the app runs">Song</button>
@@ -414,6 +441,7 @@
 <script src="td3scale.js"></script>
 <script src="td3random.js"></script>
 <script src="td3versions.js"></script>
+<script src="td3library.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -2025,15 +2053,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
   $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('arrTabs').hidden = v !== 'over'; $('songView').hidden = v !== 'over' || ARR.m !== 'song'; $('trackView').hidden = v !== 'over' || ARR.m !== 'track';
+  $('libView').hidden = v !== 'lib'; $('tabLib').classList.toggle('on', v === 'lib'); if (v !== 'lib') libEndDrag();
   $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config'; $('fwView').hidden = v !== 'fw';
   $('tabFw').classList.toggle('on', v === 'fw'); if (v === 'fw') TD3FW.shown();
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
   $('tabConfig').classList.toggle('on', v === 'config');
   if (v === 'config') TD3CFG.shown();
-  if (v === 'editor') draw(); else if (v === 'over') { renderOverview(); renderTrack(); renderSong(); }
+  if (v === 'editor') draw(); else if (v === 'lib') renderLib(); else if (v === 'over') { renderOverview(); renderTrack(); renderSong(); }
 }
 $('tabEditor').onclick = () => showView('editor');
 $('tabOver').onclick = () => showView('over');
+$('tabLib').onclick = () => showView('lib');
 // Patterns tab: Track or Song below the tiles (one at a time)
 function arrSet(m) {
   ARR.m = m; save('td3.arrMode', m);
@@ -2300,20 +2330,251 @@ function splitSyx(buf) {
   }
   return out;
 }
+// the patterns of a .syx or SynthTribe .sqs file
+function dumpsOf(buf) {
+  let dumps;
+  if (TD3.isSqs(buf)) { const r = TD3.parseSqs(buf); dumps = r.dumps; S.sqsFirmware = r.firmware; }   // its firmware string is kept for .sqs backups
+  else dumps = splitSyx(buf);
+  return dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
+}
 $('loadAllBtn').onclick = () => $('loadAllFile').click();
 $('loadAllFile').onchange = async () => {
   const f = $('loadAllFile').files[0]; $('loadAllFile').value = '';
   if (!f) return;
   const buf = new Uint8Array(await f.arrayBuffer());
   let dumps;
-  if (TD3.isSqs(buf)) {                       // SynthTribe: its firmware string is kept for .sqs backups
-    try { const r = TD3.parseSqs(buf); dumps = r.dumps; S.sqsFirmware = r.firmware; } catch (e) { alert(e.message); return; }
-  } else dumps = splitSyx(buf);
-  dumps = dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
+  try { dumps = dumpsOf(buf); } catch (e) { alert(e.message); return; }
   if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
   if (!confirm(`${f.name}: ${dumps.length} pattern(s). Write them to their slots on the TD-3? The patterns there are overwritten (Undo keeps them).`)) return;
   try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
 };
+
+// ---------- librarian: two sets side by side (td3library.js) ----------
+const LIB = TD3LIB.Library((i, old) => Array.from(TD3.encodeDump(TD3.emptyPattern(16), i >> 4, i & 15, S.codec, [old[10], old[11]])));
+const LB = { mk: null, busy: false, fileFor: 0, drag: null };     // mk: { s, set of marked slots }
+LIB.unpack(load('td3.lib'));
+function libSay(t) { $('libState').textContent = t; }
+function libSaved() { return load('td3.libSets') || {}; }
+function libKeep() { try { localStorage.setItem('td3.lib', JSON.stringify(LIB.pack())); } catch (e) { /* storage full: only not there after a reload */ } }
+function libChanged() { libKeep(); renderLib(); }
+function renderLib() {
+  if ($('libView').hidden) return;
+  const esc = t => t.replace(/[&<>"]/g, ch => '&#' + ch.charCodeAt(0) + ';'), names = Object.keys(libSaved()).sort();
+  $('libSets').innerHTML = LIB.sets.map((set, s) => {
+    const n = LIB.filled(s).length, ch = LIB.changes(s).length;
+    let h = `<div class="libSet" data-s="${s}"><h3>${s ? 'Right' : 'Left'}: ${n ? esc(set.name) : 'empty'}</h3>` +
+      `<div class="muted">${n ? n + ' patterns' + (ch ? ` · <span style="color:var(--slide)">${ch} changed</span>` : '') : 'load a set from the TD-3 or a file'}</div>` +
+      `<div class="row"><button data-k="td3" title="Reads all 64 patterns of the connected TD-3">↓ TD-3</button><button data-k="file" title="Loads a .syx or SynthTribe .sqs file">File …</button>` +
+      `<select data-k="saved" title="Sets saved in this browser"><option value="">Saved sets</option>${names.map(x => `<option>${esc(x)}</option>`).join('')}</select>` +
+      (n ? `<button data-k="save" title="Keeps this set under a name in this browser">Save as …</button><button data-k="syx" title="Saves this set as a .syx file">.syx</button>` +
+        (n === 64 ? `<button data-k="sqs" title="Saves this set as a SynthTribe .sqs file">.sqs</button>` : '') +
+        `<button data-k="write" title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button>` : '') + '</div>';
+    for (let g = 0; g < 4; g++) {
+      h += `<div class="libBank"><div class="lbG" data-i="${g * 16}" data-n="16" title="Bank ${['I', 'II', 'III', 'IV'][g]}: drag all 16 patterns, click = mark them">${['I', 'II', 'III', 'IV'][g]}</div>`;
+      for (let p = 0; p < 16; p++) {
+        const i = g * 16 + p, d = set.slots[i], pat = d ? TD3.decodeDump(d, S.codec).pattern : null;
+        if (p % 8 === 0) h += `<div class="lbS" data-i="${i}" data-n="8" title="Side ${p ? 'B' : 'A'}: drag its 8 patterns, click = mark them">${p ? 'B' : 'A'}</div>`;
+        h += `<div class="tile${d ? '' : ' none'}${LIB.changed(s, i) ? ' chg' : ''}${LB.mk && LB.mk.s === s && LB.mk.set.has(i) ? ' mk' : ''}" data-i="${i}" data-n="1" title="${slotName(g, p)}">` +
+          `<div class="tn"><span>${p % 8 + 1}</span><span>${pat ? (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '') : ''}</span></div>${pat ? miniSvg(pat) : '<svg viewBox="0 0 160 40"></svg>'}</div>`;
+      }
+      h += '</div>';
+    }
+    return h + '</div>';
+  }).join('');
+  $('libUndo').disabled = LB.busy || !LIB.canUndo(); $('libRedo').disabled = LB.busy || !LIB.canRedo(); $('libNone').disabled = !LB.mk;
+  if (LB.busy) $('libSets').querySelectorAll('button, select').forEach(b => { b.disabled = true; });
+}
+function libUndoRedo(dir) {
+  if (LB.busy || !(dir < 0 ? LIB.undo() : LIB.redo())) return;
+  LB.mk = null; libChanged(); libSay(dir < 0 ? 'undone (nothing written to the TD-3)' : 'done again');
+}
+$('libUndo').onclick = () => libUndoRedo(-1); $('libRedo').onclick = () => libUndoRedo(1);
+$('libNone').onclick = () => { LB.mk = null; renderLib(); };
+// one job at a time; the sets cannot be changed while the TD-3 is read or written
+async function libJob(fn) {
+  if (LB.busy) return;
+  if (SG.follower) { libSay('stop the song first'); return; }
+  LB.busy = true; renderLib();
+  try { await fn(); } catch (e) { libSay(e.message); } finally { LB.busy = false; libChanged(); }
+}
+function libLoad(s, name, src, dumps) {
+  LIB.load(s, name, src, dumps); LB.mk = null;
+  libSay(`${name}: ${dumps.length} patterns loaded`);
+}
+function libRead(s) {
+  return libJob(async () => {
+    const dumps = [];
+    for (let i = 0; i < 64; i++) {
+      libSay(`reading ${slotName(i >> 4, i & 15)} …`);
+      const d = await fetchSlot(i >> 4, i & 15); cachePut(d); S.ovFresh.add(hex([i >> 4, i & 15])); dumps.push(Array.from(d));
+    }
+    libLoad(s, 'TD-3, read ' + new Date().toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), 'td3', dumps);
+  });
+}
+// only what differs on the TD-3 is written: every slot in question is read fresh first
+function libWrite(s) {
+  return libJob(async () => {
+    if (!S.output || !S.input) throw new Error('no TD-3 connected');
+    const set = LIB.sets[s], own = set.src === 'td3', idx = (own ? LIB.changes(s) : LIB.filled(s)).filter(i => set.slots[i]);
+    const diff = []; let other = 0;
+    for (const i of idx) {
+      const g = i >> 4, p = i & 15;
+      libSay(`comparing ${slotName(g, p)} …`);
+      const d = Array.from(await fetchSlot(g, p)); cachePut(d); S.ovFresh.add(hex([g, p]));
+      if (own && !TD3LIB.same(d, set.base[i])) other++;
+      if (!TD3LIB.same(d, set.slots[i])) diff.push(i);
+    }
+    if (!diff.length) { LIB.written(s, idx); libSay('nothing to write: the TD-3 has these patterns already'); return; }
+    const q = `Write ${diff.length} pattern${diff.length > 1 ? 's' : ''} of “${set.name}” to the connected TD-3 (${S.output.name})?\n\n` +
+      (diff.length > 8 ? '' : diff.map(i => slotName(i >> 4, i & 15)).join(', ') + '\n\n') +
+      (other ? `Careful: ${other} of them changed on the TD-3 since this set was read, or it is another TD-3.\n\n` : '') +
+      'The old ones stay in Undo on the Patterns page and in Restore.';
+    if (!confirm(q)) { libSay('not written'); return; }
+    libSay(`writing ${diff.length} patterns …`);
+    await ovWrite(diff.map(i => ({ g: i >> 4, p: i & 15, d: set.slots[i] })), 'librarian');
+    const bad = [];
+    for (const i of diff) {
+      libSay(`checking ${slotName(i >> 4, i & 15)} …`);
+      if (!TD3LIB.same(Array.from(await fetchSlot(i >> 4, i & 15)), set.slots[i])) bad.push(i);
+    }
+    LIB.written(s, idx.filter(i => !bad.includes(i)));
+    libSay(bad.length ? `not stored on the TD-3: ${bad.map(i => slotName(i >> 4, i & 15)).join(', ')}` : `${diff.length} pattern${diff.length > 1 ? 's' : ''} written and checked ` + new Date().toLocaleTimeString());
+  });
+}
+$('libSets').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b || LB.busy) return;
+  const s = +b.closest('.libSet').dataset.s, k = b.dataset.k, set = LIB.sets[s];
+  const file = set.name.replace(/\.(syx|sqs)$/i, '').replace(/[^\w\- ]+/g, '-');
+  if (k === 'td3') libRead(s);
+  else if (k === 'file') { LB.fileFor = s; $('libFile').click(); }
+  else if (k === 'write') libWrite(s);
+  else if (k === 'syx') download(file + '.syx', Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])));
+  else if (k === 'sqs') download(file + '.sqs', TD3.buildSqs(set.slots, S.sqsFirmware));
+  else if (k === 'save') {
+    const name = (prompt('Name of the set, for example “Machine 1”', set.src === 'saved' ? set.name : '') || '').trim();
+    if (!name) return;
+    const all = libSaved();
+    if (Object.prototype.hasOwnProperty.call(all, name) && !confirm(`Replace the saved set “${name}”?`)) return;
+    all[name] = LIB.filled(s).map(i => TD3LIB.hx(set.slots[i]));
+    try { localStorage.setItem('td3.libSets', JSON.stringify(all)); libSay(`“${name}” saved in this browser`); } catch (err) { libSay('no room left in the browser: save it as a file'); }
+    renderLib();
+  }
+});
+$('libSets').addEventListener('change', e => {
+  const sel = e.target.closest('select[data-k=saved]'), l = sel && sel.value && libSaved()[sel.value];
+  if (!l || LB.busy) return;
+  libLoad(+sel.closest('.libSet').dataset.s, sel.value, 'saved', l.map(TD3LIB.un)); libChanged();
+});
+$('libFile').onchange = async () => {
+  const f = $('libFile').files[0]; $('libFile').value = '';
+  if (!f) return;
+  try {
+    const dumps = dumpsOf(new Uint8Array(await f.arrayBuffer()));
+    if (!dumps.length) { libSay('no TD-3 patterns in this file'); return; }
+    libLoad(LB.fileFor, f.name, 'file', dumps); libChanged();
+  } catch (e) { libSay(e.message); }
+};
+// dragging: a pattern, a side, a bank, or everything marked. Finger: hold, then drag.
+function libAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#libSets [data-i]') : null; }
+function libTarget(x, y) {
+  const d = LB.drag, t = libAt(x, y);
+  if (!t) return null;
+  const s = +t.closest('.libSet').dataset.s, dst = LIB.targets(d.idx, d.from, +t.dataset.i);
+  return dst && !(s === d.s && +t.dataset.i === d.from) ? { s, dst } : null;
+}
+function libTile(s, i) { return $('libSets').querySelector(`.libSet[data-s="${s}"] .tile[data-i="${i}"]`); }
+function libEndDrag() {
+  if (!LB.drag) return;
+  clearTimeout(LB.drag.timer);
+  if (LB.drag.ghost) LB.drag.ghost.remove();
+  document.querySelectorAll('#libSets .drop, #libSets .lift').forEach(t => t.classList.remove('drop', 'lift'));
+  LB.drag = null;
+}
+function libLift() {
+  const d = LB.drag; d.lifted = true;
+  d.idx.forEach(i => libTile(d.s, i).classList.add('lift'));
+  d.ghost = libTile(d.s, d.from).cloneNode(true); d.ghost.id = 'ovGhost'; d.ghost.classList.remove('lift');
+  if (d.idx.length > 1) d.ghost.querySelector('.tn').textContent = d.idx.length + ' patterns';
+  document.body.appendChild(d.ghost); libMoveGhost();
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+function libMoveGhost() {
+  const d = LB.drag, t = libTarget(d.x, d.y);
+  d.ghost.style.left = (d.x - 45) + 'px'; d.ghost.style.top = (d.y - 30) + 'px';
+  document.querySelectorAll('#libSets .drop').forEach(o => o.classList.remove('drop'));
+  if (t) t.dst.forEach(i => libTile(t.s, i).classList.add('drop'));
+}
+$('libSets').addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-i]');
+  if (!t || !e.isPrimary || e.button > 0 || LB.busy) return;
+  e.preventDefault(); ovMenuClose();
+  const s = +t.closest('.libSet').dataset.s, from = +t.dataset.i, n = +t.dataset.n;
+  const own = Array.from({ length: n }, (_, k) => from + k), marked = LB.mk && LB.mk.s === s && LB.mk.set.has(from);
+  const idx = marked && n === 1 ? [...LB.mk.set].sort((a, b) => a - b) : own;
+  LB.drag = { s, from, own, idx, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', shift: e.shiftKey, lifted: false };
+  if (LB.drag.touch) LB.drag.timer = setTimeout(() => { if (LB.drag) libLift(); }, 380);
+});
+addEventListener('pointermove', e => {
+  const d = LB.drag;
+  if (!d || !e.isPrimary) return;
+  d.x = e.clientX; d.y = e.clientY;
+  if (!d.lifted) {
+    if (Math.hypot(d.x - d.sx, d.y - d.sy) <= 8) return;
+    if (d.touch) { libEndDrag(); return; }           // a finger moved before the hold: the page scrolls
+    libLift();
+  }
+  libMoveGhost();
+});
+addEventListener('touchmove', e => { if (LB.drag && LB.drag.lifted) e.preventDefault(); }, { passive: false });
+addEventListener('pointercancel', () => libEndDrag());
+addEventListener('pointerup', e => {
+  const d = LB.drag;
+  if (!d || !e.isPrimary) return;
+  d.x = e.clientX; d.y = e.clientY;
+  const t = d.lifted ? libTarget(d.x, d.y) : null;
+  libEndDrag();
+  if (!d.lifted) { libMark(d); return; }
+  if (t) libMenu(d, t);
+});
+// click = mark on / off (a side or bank: all of it); Shift + click = from the last one to here
+function libMark(d) {
+  if (!LB.mk || LB.mk.s !== d.s) LB.mk = { s: d.s, set: new Set(), last: null };
+  const m = LB.mk;
+  if (d.shift && d.own.length === 1 && m.last != null) for (let i = Math.min(m.last, d.from); i <= Math.max(m.last, d.from); i++) m.set.add(i);
+  else { const on = !d.own.every(i => m.set.has(i)); d.own.forEach(i => on ? m.set.add(i) : m.set.delete(i)); }
+  m.last = d.from;
+  if (!m.set.size) LB.mk = null;
+  renderLib();
+}
+function libMenu(d, t) {
+  ovMenuClose();
+  const m = document.createElement('div'); m.id = 'ovMenu';
+  const nm = i => slotName(i >> 4, i & 15), side = s => s ? 'right' : 'left';
+  const what = d.idx.length > 1 ? `${d.idx.length} patterns → ${side(t.s)}, from ${nm(t.dst[0])}` : `${nm(d.from)} → ${side(t.s)} ${nm(t.dst[0])}`;
+  m.innerHTML = `<span class="muted" style="align-self:center">${what}</span><button data-k="copy">Copy</button><button data-k="swap">Swap</button><button data-k="move">Move</button><button data-k="">✕</button>`;
+  document.body.appendChild(m);
+  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, d.x - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, d.y + 12)) + 'px';
+  m.onclick = ev => {
+    const k = ev.target.dataset && ev.target.dataset.k;
+    if (k === undefined) return;
+    ovMenuClose();
+    if (!k || LB.busy) return;
+    const n = LIB.apply(k, d.s, d.idx, t.s, t.dst);
+    if (n) LB.mk = null;
+    libChanged();
+    libSay(n ? `${n} pattern${n > 1 ? 's' : ''} ${{ copy: 'copied', swap: 'swapped', move: 'moved' }[k]} (not on the TD-3 yet)` : k === 'swap' ? 'cannot swap: the places overlap or are empty' : 'nothing to do: these places are empty');
+  };
+}
+// while the Librarian is open the keys belong to it, not to the pattern in the editor
+addEventListener('keydown', ev => {
+  if ($('libView').hidden) return;
+  ev.stopPropagation();
+  const k = ev.key.toLowerCase(), cmd = ev.ctrlKey || ev.metaKey;
+  if (k === 'escape') { if (LB.drag) libEndDrag(); else if ($('ovMenu')) ovMenuClose(); else { LB.mk = null; renderLib(); } }
+  else if (cmd && k === 'z' && !ev.shiftKey) { ev.preventDefault(); libUndoRedo(-1); }
+  else if (cmd && (k === 'y' || k === 'z')) { ev.preventDefault(); libUndoRedo(1); }
+}, true);
 
 // ---------- song: a long arrangement through one slot ----------
 // The TD-3 loops a single slot. The song is a list of dumps kept here; the follower (td3core)
@@ -2897,6 +3158,12 @@ const HELP = {
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
+  '#tabLib': ['Librarian', 'Two full sets of 64 patterns side by side. Move patterns or whole banks between them, then write the result to the TD-3.'],
+  '#libSets .tile': ['Pattern', 'Drag it onto another place, also in the other set: copy, swap or move. Click = mark; dragging a marked one takes all marked ones. Shift + click = mark a row. Orange = changed.'],
+  '#libSets .lbG': ['Bank', 'Drag it: all 16 patterns of this group. Click: mark them.'],
+  '#libSets .lbS': ['Side', 'Drag it: the 8 patterns of this side. Click: mark them.'],
+  '#libSets [data-k=td3]': ['↓ TD-3', 'Reads all 64 patterns of the connected TD-3 into this side.'],
+  '#libSets [data-k=write]': ['↑ Write to TD-3', 'Compares with the connected TD-3, asks, writes only the patterns that differ and checks them.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
   'label:has(> #vstPortOut)': ['Out', 'The TD-3 of this plugin instance - in and out go together, so this is the same choice as In.'],
   'label:has(> #vstPort)': ['In', 'The TD-3 of this plugin instance (MIDI in and out). Auto takes the first free one. For two TD-3s: two instances on two tracks.'],
