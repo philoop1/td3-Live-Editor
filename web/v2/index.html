@@ -88,6 +88,15 @@
   .tile.drop { border-color: var(--slide); box-shadow: inset 0 0 0 2px var(--slide); }
   .tile.lift { opacity: .35; }
   #ovGhost { position: fixed; pointer-events: none; z-index: 10; width: 90px; opacity: .85; }
+  #scaleBox { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .scRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .scRow .scName { min-width: 3.2em; }
+  .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
+  #scRoots button { min-width: 34px; }
+  .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 12px 10px; }
+  .scWin h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--note); }
+  .scWin h3:not(:first-child) { margin-top: 10px; }
+  .scWin button:not(.on) { background: var(--panel); }
   #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
   #rotateHint { display: none; }
   #fsExit { display: none; }
@@ -242,12 +251,18 @@
       <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
-        <button id="scaleBtn" disabled title="Not built yet: will pull the notes to a scale">Scale</button>
+        <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
         <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
         <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
       </span>
+      <div id="scaleBox" hidden>
+        <div class="scRow"><span class="scName">Root</span><span id="scRoots" class="scBtns"></span></div>
+        <div class="scRow"><span class="scName">Scale</span><span id="scFams" class="scBtns"></span></div>
+        <div id="scModes" class="scWin" hidden></div>
+        <div class="scRow"><button id="scOrig" disabled title="The notes as they were before the scale">Original</button><span id="scInfo"></span></div>
+      </div>
     </div>
 
     <div class="row" style="margin-top:14px" hidden>   <!-- manual fetch / write: not needed with Take / Live (kept for the code) -->
@@ -361,6 +376,7 @@
 <script src="../td3core.js"></script>
 <script src="td3config.js"></script>
 <script src="td3fw.js"></script>
+<script src="td3scale.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -601,6 +617,7 @@ function undoRedo(dir) {
   save('td3.edit', S.edit); S.editDirty = true;
   syncLen();
   updateUndo(); draw(); scheduleAutoWrite();
+  if (!$('scaleBox').hidden) { SC.mode = null; scRender(); }
 }
 $('undoBtn').onclick = () => undoRedo(-1);
 $('redoBtn').onclick = () => undoRedo(1);
@@ -883,6 +900,57 @@ function transpose(d) {
 }
 $('upBtn').onclick = ev => transpose(ev.shiftKey ? 12 : 1);
 $('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
+
+// ---------- scale: root + mother scale + mode pull the notes onto a scale ----------
+// SC.base = the notes before the scale: trying another mode or root starts from them again, so
+// nothing gets lost on the way. Any other edit (or other marked notes) makes a new base.
+const SC = Object.assign({ root: 0, fam: null }, load('td3.scale'), { mode: null, base: null, last: null });   // mode: {f, g, d}
+const SC_NOTES = [...Array(12).keys()].map(i => TD3.noteName(24 + i).replace(/\d+$/, ''));
+const SC_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+function scSave() { save('td3.scale', { root: SC.root, fam: SC.fam }); }
+function scTargets() {
+  const L = S.edit.length, notes = k => k < L && S.edit.steps[k].mode === 'note';
+  const ks = [...S.sel].filter(notes).sort((a, b) => a - b);
+  return ks.length ? ks : [...Array(L).keys()].filter(notes);
+}
+function scSteps(m) { const g = TD3SCALE.FAMILIES[m.f].groups[m.g]; return TD3SCALE.modeSteps(g.steps, m.d); }
+function scKey() { return slotKey() + '|' + [...S.sel].sort((a, b) => a - b).join(); }
+function scValid() { return !!SC.base && SC.key === scKey() && TD3.patternsEqual(SC.last, S.edit); }   // nothing else edited since
+function scPut(noteOf) {
+  if (!scValid()) { SC.base = TD3.clonePattern(S.edit); SC.key = scKey(); SC.ks = scTargets(); }
+  S.edit = TD3.clonePattern(SC.base);
+  for (const k of SC.ks) S.edit.steps[k].note = noteOf(S.edit.steps[k].note);
+  changed();
+  SC.last = TD3.clonePattern(S.edit);
+}
+function scApply() { if (SC.mode && S.mode === 'edit') { const st = scSteps(SC.mode); scPut(n => TD3SCALE.snap(n, SC.root, st, NOTE_MIN, NOTE_MAX)); } scRender(); }
+function scRender() {
+  const btn = (txt, on, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.className = on ? 'on' : ''; if (title) b.title = title; b.onclick = fn; return b; };
+  const notes = m => scSteps(m).map(x => SC_NOTES[(SC.root + x) % 12]).join(' ');
+  $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { if (!scValid()) SC.mode = null; SC.root = i; scSave(); scApply(); })));
+  $('scFams').replaceChildren(...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, SC.fam === i, 'Shows its modes', () => { SC.fam = i; scSave(); scRender(); })));
+  const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
+  win.hidden = !fam; win.replaceChildren();
+  if (fam) fam.groups.forEach((g, gi) => {
+    const h = document.createElement('h3'); h.textContent = fam.name + (g.name ? ' – ' + g.name : '') + ' modes';
+    const box = document.createElement('div'); box.className = 'scBtns';
+    g.modes.forEach((name, d) => {
+      const m = { f: SC.fam, g: gi, d }, on = !!SC.mode && SC.mode.f === m.f && SC.mode.g === gi && SC.mode.d === d;
+      box.append(btn(SC_ROMAN[d] + ' · ' + name, on, notes(m), () => { SC.mode = m; scApply(); }));
+    });
+    win.append(h, box);
+  });
+  const m = SC.mode;
+  $('scOrig').disabled = !m || !SC.base;
+  $('scInfo').textContent = m ? `${SC_NOTES[SC.root]} ${TD3SCALE.FAMILIES[m.f].groups[m.g].modes[m.d]}: ${notes(m)}` : 'Choose a mode: the marked notes (or all) move to the nearest note of the scale.';
+}
+$('scOrig').onclick = () => { if (scValid()) scPut(n => n); SC.mode = null; scRender(); };
+$('scaleBtn').onclick = () => {
+  const open = $('scaleBox').hidden;
+  $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open);
+  SC.mode = null; SC.base = null;
+  if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
+};
 
 // ---------- capture ----------
 const cap = new TD3.Capture({
@@ -2598,7 +2666,7 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
-  '#scaleBtn': ['Scale', 'Not built yet: will pull the notes of the pattern to a scale.'],
+  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Original or Undo brings them back.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
