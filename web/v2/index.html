@@ -2421,14 +2421,14 @@ function renderLib() {
   if ($('libView').hidden) return;
   const esc = t => t.replace(/[&<>"]/g, ch => '&#' + ch.charCodeAt(0) + ';'), names = Object.keys(libSaved()).sort();
   $('libSets').innerHTML = LIB.sets.map((set, s) => {
-    const n = LIB.filled(s).length, ch = LIB.changes(s).length;
+    const n = LIB.filled(s).length, ch = LIB.changes(s).length, off = n ? '' : ' disabled';
     let h = `<div class="libSet" data-s="${s}"><h3>${s ? 'Right' : 'Left'}: ${n ? esc(set.name) : 'empty'}</h3>` +
       `<div class="muted">${n ? n + ' patterns' + (ch ? ` · <span style="color:var(--slide)">${ch} changed</span>` : '') : 'load a set from the TD-3 or a file'}</div>` +
       `<div class="row"><button data-k="td3" title="Reads all 64 patterns of the connected TD-3">↓ TD-3</button><button data-k="file" title="Loads a .syx or SynthTribe .sqs file">File …</button>` +
       `<select data-k="saved" title="Sets saved in this browser"><option value="">Saved sets</option>${names.map(x => `<option>${esc(x)}</option>`).join('')}</select>` +
-      (n ? `<button data-k="save" title="Keeps this set under a name in this browser">Save as …</button><button data-k="syx" title="Saves this set as a .syx file">.syx</button>` +
-        (n === 64 ? `<button data-k="sqs" title="Saves this set as a SynthTribe .sqs file">.sqs</button>` : '') +
-        `<button data-k="write" title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button>` : '') + '</div>';
+      `<button data-k="save"${off} title="Keeps this set under a name in this browser">Save as …</button><button data-k="syx"${off} title="Saves this set as a .syx file">.syx</button>` +
+        `<button data-k="sqs"${n === 64 ? '' : ' disabled'} title="Saves this set as a SynthTribe .sqs file (needs all 64 patterns)">.sqs</button>` +
+        `<button data-k="write"${off} title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button></div>`;
     for (let g = 0; g < 4; g++) {
       h += `<div class="libBank"><div class="lbG" data-i="${g * 16}" data-n="16" title="Bank ${['I', 'II', 'III', 'IV'][g]}: drag all 16 patterns, click = mark them">${['I', 'II', 'III', 'IV'][g]}</div>`;
       for (let p = 0; p < 16; p++) {
@@ -2516,7 +2516,7 @@ $('libSets').addEventListener('click', e => {
     const all = libSaved();
     if (Object.prototype.hasOwnProperty.call(all, name) && !confirm(`Replace the saved set “${name}”?`)) return;
     all[name] = LIB.filled(s).map(i => TD3LIB.hx(set.slots[i]));
-    try { localStorage.setItem('td3.libSets', JSON.stringify(all)); libSay(`“${name}” saved in this browser`); } catch (err) { libSay('no room left in the browser: save it as a file'); }
+    try { localStorage.setItem('td3.libSets', JSON.stringify(all)); set.name = name; set.src = 'saved'; libKeep(); libSay(`“${name}” saved in this browser`); } catch (err) { libSay('no room left in the browser: save it as a file'); }
     renderLib();
   }
 });
