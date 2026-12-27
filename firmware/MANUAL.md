@@ -19,6 +19,7 @@ This manual covers only what plus adds or changes.
 | Random pattern without starting the sequencer | Clear + Start | – |
 | Program Change selects patterns (USB and DIN, also while running) | MIDI | on |
 | Transpose by MIDI note while running | MIDI | off |
+| Start on the beat with external MIDI clock but no MIDI Start | Start key | – |
 | Live editing: a saved pattern is heard at once, even while it plays | editor / SysEx | – |
 | Extras page: probability, random step, play direction | Triplet key in write mode | all off |
 | Extra SysEx commands for editors (read RAM/EEPROM, transpose, settings …) | SysEx | – |
@@ -144,6 +145,15 @@ played. While stopped, notes behave as before.
 
 ---
 
+### 2.7 Start with external MIDI clock (no MIDI Start)
+
+Set the sync source to MIDI DIN or USB (BACK + WRITE/NEXT, white key 2 or 3). If the clock runs but no
+MIDI Start came (or the TD-3 is stopped), **Start** starts the pattern on the very next clock tick at
+step 1. Pressing Start again while it plays restarts at step 1, as often as you like. rv0's "wait for the
+next bar" is skipped in this case. After a MIDI Start, while the TD-3 runs, Start keeps rv0's bar sync.
+
+Note: stages 5b–7d ignored MIDI clock, Start and Stop completely (a register bug); fixed in 7e.
+
 ## 3. SysEx commands (for editors and developers)
 
 All messages use the TD-3 header `F0 00 20 32 00 01 0A` … `F7`. Addresses are 14 bit,
@@ -184,7 +194,7 @@ You need: the plus `.syx` file, the TD-3 on USB, Python 3 on Windows. Close the 
 Ableton and any other program that uses the TD-3's MIDI port first.
 
 ```powershell
-python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7d.syx
+python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7e.syx
 ```
 
 The script:

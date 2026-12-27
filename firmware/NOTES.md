@@ -1025,3 +1025,13 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Rate (0x20001420+0x45) → Bits 0x8000 / 0x2000 / 0x800 / 0x400 (1 PPS / 2 PPQ / 24 PPQ / 48 PPQ).
 - Beide LEDs blinken (Zähler +0x38, aus ab 25, Periode 50).
 - Nutzer 27.12.2026: Weiße Tasten 4 und 5 leuchten. Das passt zu TRIG + 1 PPS (so auch im SynthTribe-Mitschnitt), also Tasten 1–4 = Quelle, 5–8 = Rate (Zuordnung Bit → Taste daraus geschlossen).
+
+## 31. Stufe 7e (gebaut 27.12.2026): MIDI-Sync-Fehler + Start ohne MIDI Start
+
+- **Fehler seit 5b:** nh (0x0800A448) setzte r2 = 0x20000000. r2 ist aber der MIDI-Port (0 USB, 1 DIN) von 0x080061F0. Die Realtime-Prüfung 0x08004C6C (`mov r0, r2` bei 0x0800641A) verwarf darum Clock/Start/Stop bei Quelle DIN und USB, auch die SysEx-Antwort (0x080085B4, sb = r2) bekam einen falschen Port. Nutzer: TD-3 startet mit MIDI-Sync nicht, Start-Status state+0x48 bleibt 0.
+- Fix: nh sichert r2 mit push/pop (Paketbytes jetzt sp+12…, Velocity [sp,#15], Note [sp,#14]); Abweisen springt direkt nach 0x080062AE. Platz aus: Einstellungsbyte über r3 = 0x200012FC (+0x2F5), Transpose-Speicher 0x1A53/0x1A98 über r3 (+0x757/+0x79C), 4A über r8 (+0x2F5), Bereichsprüfung 8..9 ohne sub. ext liegt jetzt bei 0x0800A4B8 (Sprung im END-Hook angepasst).
+- Start-Taste bei Quelle MIDI (rv0 0x0800DAC4 ff.): rv0 schärft (0x20001F08 = 1) und startet beim nächsten Durchlauf seines Clock-Zählers 0x20001F04 (0..95, durch MIDI Start auf 0). Neu: Flag 0x20001F0A = 1 bei MIDI Start (FAS 0x0800DB5E, rv0s Magic-Prüfung entfällt). STK 0x0800DADC: ohne Flag oder wenn die TD-3 nicht läuft → Zähler 0, Flag 0 → Start beim nächsten Clock-Tick, jedes weitere Drücken startet neu auf Step 1. Mit MIDI Start und laufend bleibt rv0s Taktsync. Rest von rv0s Block (0x20000368 = 1, [r8+8] = 4, Sprung 0x0800515E) als sx am Ende von NH.
+- 0x20001F0A: von rv0 sonst nicht benutzt (nur +0/+4/+8/+9), durch rv0s Wortschreiben auf +8 beim Init 0.
+- Vergleich gegen 7d: nur 0x0800A448–A4E5, 0x0800DADD–DAF5, 0x0800DB5F–DB6D und der Sprung bei 0x0800FF5C. Selbsttest ok.
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7e.syx`: Checksumme 0x5656F2, Image-sha256 48e47dcb6089, Datei-sha256 d9ac37bdb465. Patch `patches/plus-stage7e.json` (97 Läufe), Rundlauf byte-gleich; Web-Tab lädt jetzt 7e (Tests angepasst, alle grün).
+- Am Gerät noch nicht getestet.

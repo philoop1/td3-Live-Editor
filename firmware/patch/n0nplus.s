@@ -27,7 +27,7 @@
 @ hook: replaces "ldr.w r8, [pc, #0x364]" at 0x0800A1EC (bl hook)
 hook:
     ldr.w   r8, lit_12fc
-    b.w     0x0800A4C6          @ stage 5c: ext in NH (48 -> 0x080075BC, 4A -> settings byte), else back to not48
+    b.w     0x0800A4B8          @ stage 5c (7e: moved): ext in NH (48 -> 0x080075BC, 4A -> settings byte), else back to not48
     nop
     nop
 not48:
@@ -514,19 +514,23 @@ pcr:
 
 @@ region NH 0x0800A448 158
 @ Called (bl) from 0x08006290 for every accepted channel message. r0 = CIN, r1/r3/r7 live (do not
-@ touch on the pass-through paths), r2 free, ip free (pc1 sets it). Rejected: lr = 0x080062AF.
+@ touch on the pass-through paths), r3 = 0x200012FC, ip free (pc1 sets it).
+@ r2 = MIDI port (0 USB, 1 DIN) and must survive: the realtime gate 0x08004C6C (clock/start/stop)
+@ and the SysEx reply use it. 7e: saved on the stack (stages 5b-7d clobbered it, which made the
+@ TD-3 ignore MIDI clock/start/stop). Rejected: straight to the dispatcher exit 0x080062AE.
 nh:
+    push    {r2}
     mov.w   r2, #0x20000000
     cmp     r0, #0xC
     bne     nh1
-    movw    ip, #0x15F1
-    ldrb.w  ip, [r2, ip]
+    ldrb.w  ip, [r3, #0x2F5]    @ settings byte 0x200015F1
     tst.w   ip, #2
     bne     rej
     b       go
 nh1:
-    sub.w   ip, r0, #8
-    cmp.w   ip, #1
+    cmp     r0, #8
+    blo     go
+    cmp     r0, #9
     bhi     go
     ldr.w   ip, [r2, #0x428]
     cmp.w   ip, #0
@@ -537,28 +541,26 @@ nh1:
 blk:
     cmp     r0, #9
     bne     rej
-    movw    ip, #0x15F1
-    ldrb.w  ip, [r2, ip]
+    ldrb.w  ip, [r3, #0x2F5]
     tst.w   ip, #1
     beq     rej
-    ldrb.w  r1, [sp, #11]
+    ldrb.w  r1, [sp, #15]       @ velocity (packet at sp+12 after the push)
     cbz     r1, rej
-    ldrb.w  r1, [sp, #10]
-    movs    r3, #12
-    .hword  0xFBB1, 0xF0F3  @ udiv r0, r1, r3 (keystone lacks udiv)
-    mls     r1, r0, r3, r1
+    ldrb.w  r1, [sp, #14]       @ note
+    movs    r0, #12
+    .hword  0xFBB1, 0xFCF0      @ udiv ip, r1, r0 (keystone lacks udiv)
+    mls     r1, ip, r0, r1
     str.w   r1, [r2, #0x3cc]
     str.w   r1, [r2, #0x444]
-    add.w   r3, r2, #0x1A00
-    strb.w  r1, [r3, #0x53]
-    strb.w  r1, [r3, #0x98]
+    strb.w  r1, [r3, #0x757]    @ 0x20001A53
+    strb.w  r1, [r3, #0x79C]    @ 0x20001A98
 rej:
-    movw    lr, #0x62AF
-    movt    lr, #0x0800
-    bx      lr
+    pop     {r2}
+    b.w     0x080062AE
 go:
+    pop     {r2}
     b.w     0x0800DD10
-@ ext (0x0800A4C6), from the SysEx hook: r0 = command, r7 = &command byte, r8 = 0x200012FC.
+@ ext, from the SysEx hook (b.w in END): r0 = command, r7 = &command byte, r8 = 0x200012FC.
 @ 4A v: settings byte 0x200015F1 = v (0..0x7F), reply like 44/48 (0x0800A9B0).
 ext:
     cmp     r0, #0x48
@@ -568,12 +570,18 @@ e1:
     cmp     r0, #0x4A
     bne     e2
     ldrb    r1, [r7, #1]
-    movw    r2, #0x15F1
-    movt    r2, #0x2000
-    strb    r1, [r2]
+    strb.w  r1, [r8, #0x2F5]
     b.w     0x0800A9B0
 e2:
     b.w     0x0800FF64
+@ sx (7e): tail of rv0's START-with-external-clock block (moved out of 0x0800DADC to make room).
+sx:
+    movw    r0, #0x0368
+    movt    r0, #0x2000
+    str     r1, [r0]            @ r1 = 1
+    movs    r1, #4
+    strb.w  r1, [r8, #8]
+    b.w     0x0800515E          @ rv0: ldr r0,=0x0800515F; bx r0 (function epilogue)
 
 @ ---- stage 6a: probability page (Triplet, write mode while running) ----
 @ Level byte 0x200015F0: bits 0-2 = v = 8 - k (0 = every step plays), bit 7 = page open.
@@ -789,3 +797,39 @@ pgn:
     add     r1, r4
     strb    r2, [r1, #8]
     b.w     0x0800A3DE
+
+@ ---- stage 7e: START with external MIDI clock but no MIDI Start ----
+@ rv0 arms START (0x20001F08 = 1) and starts at the next "bar" of its clock counter 0x20001F04
+@ (counts 0..95 per clock, reset by MIDI Start). Without a MIDI Start that bar is arbitrary.
+@ Now: flag 0x20001F0A = 1 when a MIDI Start came (zeroed by rv0's init word store at +8).
+@ START pressed: if no MIDI Start came, or the TD-3 is not running, the counter is set to 0 and the
+@ flag cleared -> rv0 starts on the next clock tick (and restarts at step 1 on every further press).
+@ With a MIDI Start and running, rv0's bar sync stays as it was.
+@@ region STK 0x0800DADC 26
+@ r0 = 0x20001F00 (ldr at 0x0800DADA kept). rv0's magic check dropped (magic is set at boot by
+@ 0x0800DBC6). r2 must survive (rv0's other branch saves it).
+    movs    r1, #1
+    strb    r1, [r0, #8]        @ armed
+    ldrb    r1, [r0, #10]       @ MIDI Start seen?
+    cbz     r1, stn
+    .hword  0x4962              @ ldr r1, [pc, #0x188] = 0x20000428 (rv0 pool 0x0800DC70)
+    ldr     r1, [r1]            @ running?
+    cbnz    r1, stk
+stn:
+    movs    r1, #0
+    strb    r1, [r0, #10]
+    str     r1, [r0, #4]        @ clock counter 0 -> start on the next clock
+stk:
+    movs    r1, #1
+    b.w     0x0800A4D2          @ sx in NH
+
+@@ region FAS 0x0800DB5E 16
+@ MIDI Start (from 0x080064B6 via 0x0800DB5C, r0 = 0x20001F00): counter 0 as before (rv0's magic
+@ check dropped), plus flag 0x20001F0A = 1.
+    movs    r1, #1
+    strb    r1, [r0, #10]
+    movs    r1, #0
+    str     r1, [r0, #4]
+    b.w     0x08006788
+    nop
+    nop

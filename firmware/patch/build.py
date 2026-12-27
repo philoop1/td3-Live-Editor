@@ -51,6 +51,8 @@ REGION_SHA = {                       # sha256 prefix of the original bytes of in
     (0x0800A2A6, 2): "83d392866c1e6486",     # 03 sub 0x21: beq 0x0800A2EA                          -> P21
     (0x08006238, 2): "b89f6c155ea697da",     # MIDI handler running gate: cmp r0, #0xB              -> RUN2
     (0x0800A448, 246): "12431812ddd4b94d",   # freed poly chain 7B/7C handlers (5a)                -> NH
+    (0x0800DADC, 26): "c38f601be904adaa",    # rv0 START with external clock: arm + tail (7e)       -> STK
+    (0x0800DB5E, 16): "867b9dc70b7cb9b9",    # rv0 MIDI Start: counter reset (7e)                    -> FAS
     (0x0800420C, 4): "644341c0858328aa",     # chain LEDs: add r1, r6; uxtb r1, r1                    -> LD
     (0x08008034, 4): "16b7158ab5a09d64",     # step playback: ldr r0,[r4,#0x14]; ldr r1,[r4,#0x2c]     -> PB
     (0x0800E636, 4): "9f18475f37b9c0c9",     # write-mode key dispatch: bl 0x08005614 (rv0 mod page)  -> PKH

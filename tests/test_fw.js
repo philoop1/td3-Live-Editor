@@ -10,7 +10,7 @@ const W = require('../web/v2/td3fw.js');
 let failures = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
-const PATCH = JSON.parse(fs.readFileSync(path.join(__dirname, '../firmware/patches/plus-stage7d.json'), 'utf8'));
+const PATCH = JSON.parse(fs.readFileSync(path.join(__dirname, '../firmware/patches/plus-stage7e.json'), 'utf8'));
 const msg = body => Uint8Array.from([...W.PREFIX, ...body, 0xF7]);
 
 // a small synthetic update file: header + frames with 4 image bytes each, filler bits set
@@ -54,8 +54,8 @@ test('applyPatch refuses a wrong base and checks the result', async () => {
   await assert.rejects(W.applyPatch(new Uint8Array(4), { format: 'x', version: 1 }), /unknown patch/);
 });
 test('web copy of the patch = firmware/patches (served with the app)', () => {
-  const a = fs.readFileSync(path.join(__dirname, '../firmware/patches/plus-stage7d.json'), 'utf8');
-  const b = fs.readFileSync(path.join(__dirname, '../web/v2/patches/plus-stage7d.json'), 'utf8');
+  const a = fs.readFileSync(path.join(__dirname, '../firmware/patches/plus-stage7e.json'), 'utf8');
+  const b = fs.readFileSync(path.join(__dirname, '../web/v2/patches/plus-stage7e.json'), 'utf8');
   assert.strictEqual(a.replace(/\r/g, ''), b.replace(/\r/g, ''));
 });
 test('fwMsg never builds 7D, 50, 5C, 58', () => {
@@ -138,14 +138,14 @@ test('flash: no answer / never back in update mode', async () => {
 
 const rv0 = process.argv[2] || 'I:/Downloads/td-3-n0nx0xed_30.3.0.syx';
 if (fs.existsSync(rv0)) {
-  test('rv0 30.3.0 + plus-stage7d = the Python build byte for byte (sha256 e05bcc47e827…)', async () => {
+  test('rv0 30.3.0 + plus-stage7e = the Python build byte for byte (sha256 d9ac37bdb465…)', async () => {
     const data = new Uint8Array(fs.readFileSync(rv0));
     const d = await W.describe(data, 'rv0');
     assert.strictEqual(d.shaImg, PATCH.base.sha256);
     assert.deepStrictEqual(Array.from(W.encode(data, d.img)), Array.from(data));     // re-encode byte-exact
     const syx = await W.buildPlus(data, PATCH);
     const p = await W.describe(syx, 'plus');
-    assert.ok((await W.sha256(syx)).startsWith('e05bcc47e827'), await W.sha256(syx));
+    assert.ok((await W.sha256(syx)).startsWith('d9ac37bdb465'), await W.sha256(syx));
     assert.strictEqual(p.shaImg, PATCH.result.sha256);
     assert.strictEqual(p.img.length, 55296); assert.strictEqual(p.info.sum, PATCH.result.sum);
     console.log('     plus: ' + p.frames.length + ' frames, ' + syx.length + ' bytes');
