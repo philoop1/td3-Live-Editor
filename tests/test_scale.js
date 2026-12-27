@@ -20,7 +20,9 @@ test('well known modes', () => {
   assert.strictEqual(mode('dbl', 'Hungarian minor'), '0 2 3 6 7 8 11');
   assert.strictEqual(mode('dbl', 'Locrian ♭♭3 ♭♭7'), '0 1 2 5 6 8 9');
   assert.strictEqual(mode('pent', 'Major pentatonic'), '0 2 4 7 9');
-  assert.strictEqual(mode('pent', 'Man Gong'), '0 3 5 8 10');
+  assert.strictEqual(mode('pent', 'Blues minor'), '0 3 5 8 10');
+  assert.strictEqual(mode('pent', 'Suspended (Egyptian)'), '0 2 5 7 10');
+  assert.strictEqual(mode('pent', 'Scottish (blues major)'), '0 2 5 7 9');
   assert.strictEqual(mode('ind', 'Hamsadhwani (cry of the swan)'), '0 2 4 7 11');
   assert.strictEqual(mode('ind', 'Malkauns'), '0 3 5 8 10');
   assert.strictEqual(mode('mixp', 'Mixolydian pentatonic'), '0 4 5 7 10');
