@@ -208,8 +208,8 @@
       <div class="row">
         <button id="clearBtn" title="Empties the pattern in the editor (Undo brings it back)">Clear</button>
         <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
-        <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
-        <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷ Redo</button>
+        <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>Undo</button>
+        <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
         <label id="edTrWrap" hidden>Transpose <select id="edTr"></select></label>
         <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
@@ -268,8 +268,8 @@
       <button id="backupSqsBtn" title="All 64 patterns as a SynthTribe .sqs file (read fresh first)">Backup all (.sqs)</button>
       <button id="loadAllBtn" title="Writes every pattern of a .syx or SynthTribe .sqs file back to its own slot">Load all …</button>
       <input id="loadAllFile" type="file" accept=".syx,.sqs" hidden>
-      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">↶ Undo</button>
-      <button id="ovRedoBtn" disabled title="Does the undone change again">↷ Redo</button>
+      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">Undo</button>
+      <button id="ovRedoBtn" disabled title="Does the undone change again">Redo</button>
     </div>
     <span id="ovState" class="muted"></span>
   </div>
@@ -1223,11 +1223,17 @@ function fillPorts() {
     : 'The browser lists no MIDI ports at all. Plug in the TD-3; if it is plugged in, close other MIDI programs and Opera completely, replug it and start again.');
   bindPorts();
 }
+// the MIDI pill shows only when something is wrong; the firmware pill next to it says that all is well
+function midiPill() {
+  $('midiState').hidden = !!(S.input && S.output);
+  $('midiState').textContent = 'TD-3 not connected'; $('midiState').className = 'pill bad';
+}
 function bindPorts() {
   if (S.input) S.input.onmidimessage = null;
   S.input = S.midi.inputs.get($('inSel').value) || null;
   S.output = S.midi.outputs.get($('outSel').value) || null;
   if (S.input) S.input.onmidimessage = onMidi;
+  midiPill();
   // v2: detect the plus firmware right away – only when the ports really changed (Chrome also fires
   // statechange when a port merely opens, which must not restart the detection)
   const ids = (S.input ? S.input.id : '') + '|' + (S.output ? S.output.id : '');
@@ -1263,7 +1269,6 @@ $('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
 if (navigator.requestMIDIAccess) {
   navigator.requestMIDIAccess({ sysex: true }).then(m => {
     S.midi = m; m.onstatechange = fillPorts; fillPorts();
-    $('midiState').textContent = 'MIDI + SysEx ok'; $('midiState').className = 'pill good';
   }, err => {
     $('midiState').textContent = 'no MIDI access'; $('midiState').className = 'pill bad';
     $('midiState').title = String(err);
@@ -1323,9 +1328,10 @@ function startPlay() {
 function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
 function scheduleLoop() {
   // Play starts the TD-3 itself (MIDI Start, with Send clock also the clock) – no notes are sent
-  const p = S.edit, dur = stepMs(p), t0 = player.loopStart;
+  // the clock keeps its 24 ticks per beat; a triplet step is 4 of them instead of 6 (the TD-3 divides)
+  const p = S.edit, dur = stepMs(p), t0 = player.loopStart, ticks = TD3.stepTicks(p);
   if (!player.started) { send([0xFA], t0); player.started = true; }
-  if ($('sendClock').checked) for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
+  if ($('sendClock').checked) for (let k = 0; k < p.length * ticks; k++) send([0xF8], t0 + k * dur / ticks);
   player.loopStart = t0 + p.length * dur;
 }
 function stopPlay() {
@@ -1439,7 +1445,6 @@ $('writeBtn').onclick = () => writeTarget(true);
 $('restoreBtn').onclick = () => {
   const t = S.target;
   if (!t || !t.orig || S.chain || !S.output) return;
-  if (!confirm(`Write ${slotName(t.g, t.p)} back as it was when it was first fetched (your edits since then are undone)?`)) return;
   const d = t.orig.slice();
   S.edit = TD3.decodeDump(d, S.codec).pattern; S.sel.clear(); changed();
   sysWrite(Uint8Array.from(d)); cachePut(d);
@@ -2521,7 +2526,7 @@ const HELP = {
   'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
   'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
   'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
-  '#midiState': ['MIDI', 'Whether the app has MIDI and SysEx access to the TD-3.'],
+  '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],

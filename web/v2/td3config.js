@@ -730,41 +730,6 @@
       (d.length === 2 ? '\n\n# lowest address that differs between dump 1 and dump 2: ' + (a == null ? 'none' : '0x' + a.toString(16).toUpperCase()) : '');
     if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => { $('tcStackState').textContent = 'copied'; }, () => { $('tcStackState').textContent = 'copy failed'; });
   }
-  async function trkLoad() {
-    const t = await readCurTrack();
-    if (t == null) { $('tcTrkState').textContent = 'could not read the current track'; return; }
-    const bytes = await readTrackBytes(t);
-    if (!bytes) { $('tcTrkState').textContent = 'no reply'; return; }
-    st.trk = { t, dev: bytes, edit: bytes.slice() };
-    trkRender(); $('tcTrkState').textContent = `track ${t + 1} read`;
-  }
-  const BAR_OPTS = (() => { let h = ''; for (let ab = 0; ab < 2; ab++) for (let sl = 0; sl < 8; sl++) h += `<option value="${ab * 8 + sl}">${ab ? 'B' : 'A'}${sl + 1}</option>`; return h; })();
-  const TR_OPTS = Array.from({ length: 13 }, (_, i) => `<option value="${i}">${i ? '+' + i : '0'}</option>`).join('');
-  function trkRender() {
-    const k = st.trk, box = $('tcTrkBars');
-    if (!k) { box.innerHTML = ''; $('tcTrkHead').hidden = true; return; }
-    $('tcTrkHead').hidden = false;
-    $('tcTrkNo').textContent = k.t + 1;
-    const len = Math.min(k.edit[0xFA], 0xF9) + 1;
-    $('tcTrkLen').value = len;
-    let h = '';
-    for (let i = 0; i < len; i++) {
-      const b = k.edit[i], ch = b !== k.dev[i];
-      h += `<div class="tcBar${ch ? ' ch' : ''}"><span>${i + 1}</span><select data-i="${i}" data-f="p">${BAR_OPTS}</select><select data-i="${i}" data-f="t">${TR_OPTS}</select></div>`;
-    }
-    box.innerHTML = h;
-    for (const el of box.querySelectorAll('select')) {
-      const i = Number(el.dataset.i), b = k.edit[i];
-      el.value = el.dataset.f === 'p' ? ((b >> 3) & 1) * 8 + (b & 7) : Math.min(b >> 4, 12);
-      el.onchange = () => {
-        const p = Number(box.querySelector(`select[data-i="${i}"][data-f="p"]`).value), tr = Number(box.querySelector(`select[data-i="${i}"][data-f="t"]`).value);
-        k.edit[i] = barByte(p >> 3, p & 7, tr); trkRender();
-      };
-    }
-    const n = trackDiff(k.dev, k.edit).length;
-    $('tcTrkWrite').textContent = n ? `Write ${n} change${n > 1 ? 's' : ''}` : 'Write';
-    $('tcTrkWrite').disabled = !n || !st.feats.trackWrite;
-  }
   // for the Patterns tab: write `edit` over `dev` into track t (only if the TD-3 has t selected)
   async function writeTrack(t, dev, edit) {
     if (!st.feats.trackWrite) return { ok: false, msg: 'needs the plus firmware (track write)' };
@@ -778,23 +743,8 @@
     let bad = 0; for (let i = 0; i <= 0xFA; i++) if (back[i] !== edit[i]) bad++;
     return { ok: !bad, back, n: msgs.length, msg: bad ? `read back: ${bad} byte(s) differ` : msgs.length ? `${msgs.length} change(s) written to track ${t + 1}, read back ok` : `track ${t + 1} already the same` };
   }
-  async function trkWrite() {
-    const k = st.trk; if (!k || !st.feats.trackWrite) return;
-    const t = await readCurTrack();
-    if (t !== k.t) { $('tcTrkState').textContent = `stopped: the TD-3 now has track ${t == null ? '?' : t + 1} selected, not ${k.t + 1} – read again`; return; }
-    const msgs = trackDiff(k.dev, k.edit);
-    for (const m of msgs) await xfer(m, `track ${k.t + 1}: ${m[8] === 0xF && m[9] === 0xA ? 'length' : 'bar ' + ((m[8] << 4 | m[9]) + 1)} = ${hx([m[10] << 4 | m[11]])}`);
-    await new Promise(r => setTimeout(r, 20));
-    const back = await readTrackBytes(k.t);            // read back with 42
-    if (!back) { $('tcTrkState').textContent = 'written, read back failed'; return; }
-    let bad = 0; for (let i = 0; i <= 0xFA; i++) if (back[i] !== k.edit[i]) bad++;
-    k.dev = back; if (!bad) k.edit = back.slice();
-    $('tcTrkState').textContent = bad ? `read back: ${bad} byte(s) differ` : `${msgs.length} change(s) written and read back ok`;
-    trkRender();
-  }
   async function randomize() {
     if (!st.feats.randomize) return false;
-    if (!confirm('Randomize the pattern that is active on the TD-3?\n\nIts notes, accents and slides are replaced at once (length and triplets stay). There is no undo here – save the pattern first if you need it.')) return false;
     await xfer(B.randomize(st.feats.randomize === true), 'randomize (58, plus firmware)');
     return true;
   }
@@ -852,7 +802,7 @@
     box.hidden = !st.feats.ramRead;
     const on = !!st.feats.settings, s = settingsFrom(st.setVal != null ? st.setVal : settingsByte(setWanted() || { noteTr: false, pcOn: true }));
     for (const [id, v] of [['tcSetNote', s.noteTr], ['tcSetPc', s.pcOn]]) { const el = $(id); el.checked = v; el.disabled = !on; el.closest('label').style.cssText += on ? ';border:1px solid transparent' : ';border:1px dashed var(--line);border-radius:6px;padding:2px 6px'; }
-    $('tcSetState').textContent = on ? 'sent again on every connect (the TD-3 forgets it at power off)' : 'locked: needs plus stage 5c (command 4A)';
+    $('tcSetState').textContent = on ? '' : 'locked: needs plus stage 5c (command 4A)';
   }
 
   // ---- key monitor (plus): held keys from RAM about every 150 ms, background, silent ----
@@ -932,9 +882,7 @@
     const v = st.ver;
     const f = st.feats || {};
     const plus = f.ramRead && f.eepromRead ? ' plus' : '';
-    $('tcVer').textContent = v ? `${v.text} – ${v.kind}${plus}` : 'unknown (no reply)';
-    $('tcVer').className = 'pill' + (v ? ' good' : ' bad');
-    const fw = document.getElementById('fwState');            // the same in the header, next to MIDI
+    const fw = document.getElementById('fwState');            // in the header
     if (fw) { fw.hidden = false; fw.textContent = v ? (v.kind === 'unknown' ? v.text : v.kind) + plus : 'TD-3: no reply'; fw.className = 'pill' + (v ? ' good' : ' bad');
       fw.title = v ? `Firmware ${v.text} – ${v.kind}${plus}` : 'The TD-3 did not answer the version request'; }
     // no reply at all: the connection, not the firmware – say what to check
@@ -943,7 +891,7 @@
     $('tcConnHint').textContent = v ? '' : !out
       ? 'Nothing was sent: no MIDI output. This browser has no MIDI access (see the pill at the top) or no Out is chosen under MIDI at the top of this tab. Open the page in Chrome or Edge, allow MIDI + SysEx, pick the TD-3 as In and Out.'
       : `No reply from the TD-3 (Out: ${out ? out.name : 'none'} · In: ${inp ? inp.name : 'none'}). ` +
-      'Check In and Out under MIDI at the top of this tab (both the TD-3), and close everything else that uses the TD-3 (SynthTribe, the rv0 flasher page, Ableton/the plugin, another tab with this app) – on Windows only one program can have it. Then press ↻ Read from TD-3. ' +
+      'Check In and Out under MIDI at the top of this tab (both the TD-3), and close everything else that uses the TD-3 (SynthTribe, the rv0 flasher page, Ableton/the plugin, another tab with this app) – on Windows only one program can have it. Then open this tab again. ' +
       'If the TD-3 is still in update mode after flashing, it does not answer either.';
   }
   function renderGlobals() {
@@ -968,9 +916,6 @@
       'Not probed: the read probe is sent only when 08 00 reports n0nx0xed 30.3.x (stock 1.3.7 never gets unknown commands).';
     for (const el of document.querySelectorAll('.tcRam')) el.disabled = !st.feats.ramRead;
     for (const el of document.querySelectorAll('.tcEep')) el.disabled = !st.feats.eepromRead;
-    $('tcPlus').hidden = !st.feats.trackWrite;
-    $('tcTrkLoad').disabled = !st.feats.trackWrite;
-    if (!st.feats.trackWrite) { st.trk = null; }
     const ui = plusUi(st.feats, st.no48);
     const trW = document.getElementById('edTrWrap');
     if (trW) { trW.hidden = !ui.trShown; $('edTr').disabled = !ui.trEnabled; trW.title = ui.trMsg || 'Plus firmware: transposes the playing pattern at once (48, 0 to +12 semitones), like the transpose key'; }
@@ -978,7 +923,6 @@
     $('tcIwHint').hidden = !ui.iwShown;
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
-    trkRender();
     setRender();
   }
 
@@ -1006,16 +950,13 @@
   #td3cfgView .tcGlob .tcName { min-width: 6.5em; }
   #td3cfgView .tcGlob select { width: 8.5em; }   /* same width everywhere (MIDI In has a long option) */
   #td3cfgView .tcSec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+  #tcConnHint + .tcSec { border-top: 0; margin-top: 0; padding-top: 0; }
   #td3cfgView .danger { border-color: var(--bad); color: var(--bad); }
   #td3cfgView .big { font-size: 18px; padding: 6px 18px; }
   #tcLog { font: 12px/1.45 Consolas, monospace; color: var(--dim); max-height: 260px; overflow: auto; margin-top: 6px; white-space: pre-wrap; background: #151a23; border-radius: 6px; padding: 6px 8px; }
   #tcLog b { color: var(--text); font-weight: 500; } #tcLog i { font-style: normal; }
   #tcLog .ok b { color: var(--good); } #tcLog .bad i { color: var(--bad); } #tcLog .wr i { color: var(--slide); }
   #tcLog .t { opacity: .85; }
-  #tcTrkBars { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 4px; margin-top: 6px; max-height: 320px; overflow: auto; }
-  .tcBar { display: flex; gap: 3px; align-items: center; font-size: 12px; }
-  .tcBar span { width: 26px; text-align: right; color: var(--dim); }
-  .tcBar.ch select { border-color: var(--slide); }
   #tcInspOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; color: var(--text); }
   #tcInspOut .chg { color: #0b0e13; background: var(--slide); border-radius: 2px; }
   #tcPOut { font: 12px/1.4 Consolas, monospace; white-space: pre; overflow: auto; max-height: 260px; color: var(--text); }
@@ -1026,6 +967,11 @@
     { name: 'Trigger · clock', keys: ['mtrig', 'pol', 'rate', 'clock'] },
     { name: 'Playing', keys: ['prio', 'accent'] },
   ];
+  // plus firmware: two switches in the MIDI box (hidden without it)
+  const LIVE_IN = `<span id="tcSetBox" class="row" hidden style="gap:10px 24px">
+        <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> <span>Transpose by note<br>(while running)</span></label>
+        <label title="Program Change 0–63 on the TD-3's channel selects group, A/B and pattern (only while stopped)"><input id="tcSetPc" type="checkbox"> <span>Receive<br>Program Change</span></label>
+        <span id="tcSetState" class="muted"></span></span>`;
   const BTN_KEYS = ['pol', 'prio'];
   function btnRender() {
     for (const k of BTN_KEYS) for (const b of document.querySelectorAll(`.tcBtns[data-k="${k}"] button`))
@@ -1035,10 +981,6 @@
   function html() {
     const opt = (s) => { let h = ''; for (let v = s.lo; v <= s.hi; v++) h += `<option value="${v}">${esc(label(s, v))}</option>`; return h; };
     return `
-    <div class="row"><button id="tcReadAll" title="Version, settings and poly chain state (08 00, 75, 02, 7E)">↻ Read from TD-3</button>
-      <span class="muted">Every message sent and received is in the log at the bottom.</span>
-      <span style="margin-left:12px">Firmware</span> <span id="tcVer" class="pill">–</span>
-    </div>
     <p id="tcConnHint" class="warn" hidden></p>
 
     <div class="tcSec"><h2>Global settings <span id="tcGState" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
@@ -1051,7 +993,7 @@
         // few values: buttons (the hidden menu keeps the value and sends the change)
         ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row tcBtns" data-k="${s.key}" style="gap:0;flex-wrap:nowrap">${s.names.map((n, v) => `<button data-v="${v}">${esc(n)}</button>`).join('')}</span>
              <select id="tcS_${s.key}" hidden>${opt(s)}</select></label>`
-        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}</div></div>`).join('')}
+        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}${gr.name === 'MIDI' ? LIVE_IN : ''}</div></div>`).join('')}
       <div class="tcBox"><h3>Poly chain <span id="tcPolyState" class="pill" style="text-transform:none;letter-spacing:0">–</span></h3>
         <div class="tcGrid tcGlob">
           <label>${twoLines('Voice mode')} <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
@@ -1090,11 +1032,6 @@
         <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
         <div id="tcPatchList"></div>
       </div>
-      <div id="tcSetBox" class="tcBox" hidden style="margin-top:8px"><h3>Live input</h3>
-        <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> Transpose by note (while running)</label>
-        <label title="Program Change 0–63 on the TD-3's channel selects group, A/B and pattern (only while stopped)" style="margin-left:18px"><input id="tcSetPc" type="checkbox"> Receive Program Change</label>
-        <span id="tcSetState" class="muted" style="margin-left:18px"></span>
-      </div>
       <div id="tcPatchTools" hidden style="margin-top:8px">
         <div class="row"><label>Address (hex) <input id="tcPAddr" value="03F4" style="width:70px"></label>
           <label>Bytes <input id="tcPN" type="number" min="1" max="32" value="16" style="width:56px"></label>
@@ -1105,15 +1042,6 @@
         <div id="tcPOut" style="margin-top:6px"></div>
         <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label></div>
         <div id="tcKeyMonOut" style="font: 13px/1.5 Consolas, monospace; white-space: pre; color: var(--text)"></div>
-      </div>
-      <div id="tcPlus" hidden style="margin-top:10px">
-        <div class="row"><button id="tcTrkLoad" title="Reads which track is selected on the TD-3 (RAM) and that track (EEPROM)">Edit current track</button>
-          <span id="tcTrkState" class="muted"></span></div>
-        <div id="tcTrkHead" hidden class="row" style="margin-top:6px">Track <b id="tcTrkNo"></b>
-          <label>Length <input id="tcTrkLen" type="number" min="1" max="250" style="width:64px"></label>
-          <button id="tcTrkWrite">Write</button>
-          <span class="muted">Only changed bars are sent (44, ~25 ms apart), then read back with 42. Writes always go to the track selected on the TD-3.</span></div>
-        <div id="tcTrkBars"></div>
       </div>
       <span id="tcTrState" hidden></span>
       <p id="tcIwHint" hidden class="muted">Write at once (78 plays at once on stage 2): the switch “at once” next to Auto-write in the editor.</p>
@@ -1169,7 +1097,6 @@
     io = opts;
     const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
     const view = $('td3cfgView'); view.innerHTML = html();
-    $('tcReadAll').onclick = readAll;
     for (const s of SETTINGS) $('tcS_' + s.key).onchange = e => setSetting(s, Number(e.target.value));
     for (const box of document.querySelectorAll('.tcBtns')) {
       const s = SETTINGS.find(x => x.key === box.dataset.k);
@@ -1191,14 +1118,17 @@
 
     $('tcStackDump').onclick = stackDump; $('tcStackCopy').onclick = stackCopy; stackShow();
     $('tcInspSnap').onclick = inspSnap; $('tcInspLive').onclick = () => inspLive(!insp.live); $('tcInspCopy').onclick = inspCopy;
- $('tcTrkLoad').onclick = trkLoad; $('tcTrkWrite').onclick = trkWrite;
-    $('tcTrkLen').onchange = e => { if (!st.trk) return; st.trk.edit[0xFA] = clamp(Number(e.target.value) || 1, 1, 250) - 1; trkRender(); };
     $('tcLogClear').onclick = () => { $('tcLog').innerHTML = ''; };
     $('tcLogCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('tcLog').innerText);
     calRender(); renderPatch();
   }
-  // first time the tab is shown: read like SynthTribe does on connect (harmless queries only)
-  function shown() { if (!st.read && io && io.out()) readAll(); }
+  // tab opened: everything when nothing was read yet or nobody answered, otherwise only the settings again
+  // (they may have been changed on the TD-3); not during a song, a calibration or a running read
+  function shown() {
+    if (!io || !io.out() || reading || st.held || st.songBusy || st.cal.on) return;
+    if (!st.read || !st.ver) { readAll(); return; }
+    reading = (async () => { try { await readGlobals(); await readPoly(); } finally { reading = null; } })();
+  }
   // MIDI ports bound or changed (also replugged): forget the old state and detect again – the
   // editor needs the plus detection without anyone opening this tab (fast follow, Take from RAM)
   let portTimer = null;
@@ -1206,6 +1136,7 @@
     clearTimeout(portTimer);
     if (st.held) return;                          // flashing: the ports come and go, detect again afterwards
     st.read = false; st.feats = {}; st.ver = null;
+    const fw = document.getElementById('fwState'); if (fw) fw.hidden = true;   // until the new port has answered
     kmStop();
     if (document.getElementById('tcPatchList')) renderPatch();
     // right after a reload the TD-3's port may still be closing from the old page: no reply yet.

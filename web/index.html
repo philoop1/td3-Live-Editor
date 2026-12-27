@@ -987,7 +987,7 @@ function scheduleLoop() {
   const p = TD3.clonePattern(S.edit), dur = stepMs(p), t0 = player.loopStart, ch = S.channel;
   if ($('sendClock').checked) {
     if (!player.clockStarted) { send([0xFA], t0); player.clockStarted = true; }
-    for (let k = 0; k < p.length * TD3.TICKS_PER_STEP; k++) send([0xF8], t0 + k * dur / TD3.TICKS_PER_STEP);
+    for (let k = 0; k < p.length * TD3.stepTicks(p); k++) send([0xF8], t0 + k * dur / TD3.stepTicks(p));   // 24 per beat, a triplet step = 4
   }
   const ev = TD3.playEvents(p, { velNormal: Number($('velN').value), velAccent: Number($('velA').value) });
   for (const e of ev) {
