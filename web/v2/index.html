@@ -516,6 +516,7 @@ function draw() {
   });
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
 
+  S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
   for (let i = 0; i < L; i++) {
@@ -551,12 +552,13 @@ function draw() {
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
     }
+    if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1), y2: slides ? y(next.note) : yy });
     if (slides) {
       // glide from the end of this note to the start of the next one
       const xb = x(j + 1), y2 = same ? yy : y(next.note);
-      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
     }
     i = j;
   }
@@ -748,6 +750,15 @@ function handleAt(h) {
   }
   return null;
 }
+// the slide line under the pointer: the step that slides, or null. Not on the bars of its two notes.
+function slideAt(h, touch) {
+  for (const l of S.slideLines || []) {
+    if (h.x <= l.x1 && nearBar(h.y, S.edit.steps[l.j].note) || h.x >= l.x2 && Math.abs(h.y - l.y2) < 10) continue;
+    const dx = l.x2 - l.x1, dy = l.y2 - l.y1, t = Math.max(0, Math.min(1, ((h.x - l.x1) * dx + (h.y - l.y1) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(h.x - l.x1 - t * dx, h.y - l.y1 - t * dy) <= (touch ? 14 : 7)) return l.j;
+  }
+  return null;
+}
 // drag the note end to step e: ties up to e, rests after; over the next note = slide into it
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
@@ -869,6 +880,7 @@ $('view').addEventListener('pointerdown', ev => {
   }
   // at its end every drag is the length; elsewhere on the note only a drag that starts sideways
   const at = handleAt(h), on = spanOf(h.i), hd = at || (on && nearBar(h.y, S.edit.steps[on.a].note) ? on : null);
+  drag.slide = slideAt(h, lastPointer !== 'mouse');
   if (hd) drag.handle = { end: !!at, a: hd.a, j0: hd.j, snap: S.edit.steps.map(o => Object.assign({}, o)) };
   drag.timer = setTimeout(longPress, LONG_PRESS_MS);
   draw();
@@ -944,6 +956,7 @@ function endDrag() {
   if (d.kind === 'band') { S.band = null; draw(); return; }
   if (d.kind === 'len') { changed(); return; }
   const s = S.edit.steps[d.i];
+  if (d.slide != null && !d.moved) { S.edit.steps[d.slide].slide = false; S.hoverSlide = null; changed(); return; }   // click on a slide line: slide off
   if (d.kind === 'move') {
     $('view').style.cursor = 'grab';
     if (!d.moved) {
@@ -968,9 +981,10 @@ $('view').addEventListener('pointermove', ev => {
   if (drag || ev.pointerType !== 'mouse' || S.mode !== 'edit' || !S.geo) return;
   const h = hitStep(ev), grab = onMarked(h), hd = grab ? null : handleAt(h), key = hd ? hd.a + ':' + hd.j : null;
   $('view').style.cursor = grab ? 'grab' : hd ? 'ew-resize' : 'pointer';
-  if (key !== S.hoverEnd) { S.hoverEnd = key; draw(); }
+  const sl = grab ? null : slideAt(h);
+  if (key !== S.hoverEnd || sl !== S.hoverSlide) { S.hoverEnd = key; S.hoverSlide = sl; draw(); }
 });
-$('view').addEventListener('pointerleave', () => { if (S.hoverEnd) { S.hoverEnd = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
+$('view').addEventListener('pointerleave', () => { if (S.hoverEnd || S.hoverSlide != null) { S.hoverEnd = null; S.hoverSlide = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
 $('view').addEventListener('pointercancel', cancelDrag);
 // the right button's release does not always reach the graph: end a marking rectangle on
 // any release in the window too
@@ -2905,7 +2919,7 @@ const HELP = {
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
-  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); over the next note: same pitch = one long note, other pitch = slide.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
   '#grid .flags button.a': ['A', 'Accent on this step.'],
   '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
   '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
@@ -2984,7 +2998,7 @@ $('helpBtn').onclick = () => helpSet(!helpOn);
 document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
 document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
 // over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
-const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag it over the next note: slide into it, with the same pitch one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
+const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag it over the next note: slide into it, with the same pitch one long note. Click the orange slide line: slide off. Right button or Shift + drag: mark several notes with a rectangle.'];
 const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
 $('view').addEventListener('mousemove', e => {
   if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
