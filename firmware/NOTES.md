@@ -1017,3 +1017,11 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - `patches/plus-stage7d.json`: 94 Läufe, 1398 Byte (168 angehängt). base sha256 5889e769… (rv0 30.3.0, 55128 B), result 7a06f365bc88…; `apply` ergibt die .syx byte-gleich zum Build (sha256 Datei e05bcc47e827).
 - Spezifikation für den Tab (Format, Flash-Ablauf, UI) im gemeinsamen Notizordner: `firmware-tab-spec.md`. Umsetzung durch die Web-App-Sitzung.
 - Bei jeder neuen Stufe: build.py, dann mkpatch.py make → neue JSON.
+
+### Sync-Seite (BACK + WRITE/NEXT)
+
+- LED-Maske in 0x080084A8, unverändert seit Stock 1.3.7 (gleiche Bytes an gleicher Adresse in Stock, rv0 und plus).
+- Clock Source (0x20001420+0x44) → Bits 0x400000 / 0x100000 / 0x40000 / 0x20000 (Internal / MIDI DIN / MIDI USB / TRIG).
+- Rate (0x20001420+0x45) → Bits 0x8000 / 0x2000 / 0x800 / 0x400 (1 PPS / 2 PPQ / 24 PPQ / 48 PPQ).
+- Beide LEDs blinken (Zähler +0x38, aus ab 25, Periode 50).
+- Nutzer 27.12.2026: Weiße Tasten 4 und 5 leuchten. Das passt zu TRIG + 1 PPS (so auch im SynthTribe-Mitschnitt), also Tasten 1–4 = Quelle, 5–8 = Rate (Zuordnung Bit → Taste daraus geschlossen).
