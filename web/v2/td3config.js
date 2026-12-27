@@ -1028,6 +1028,7 @@
       <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
     </details>
 
+    <p id="tcIwHint" class="tcSec muted" style="margin-bottom:0" hidden>Write at once: every change in the editor goes to the TD-3 and plays at once.</p>
     <details class="tcSec tcFold" id="tcDevBox"><summary title="Firmware features, memory reads and the MIDI log – not needed for playing"><h2>Developer</h2></summary>
       <h2>Patched firmware</h2>
       <div class="tcBox"><h3>Features</h3>
@@ -1042,8 +1043,7 @@
           <label>Track <select id="tcPTrack">${[0, 1, 2, 3, 4, 5, 6].map(t => `<option value="${t}">${t + 1}</option>`).join('')}</select></label>
           <button id="tcPTrk" class="tcEep">Read track</button></div>
         <div id="tcPOut" style="margin-top:6px"></div>
-        <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label>
-          <span id="tcIwHint" class="muted" hidden>Write at once (78, stage 2): every change in the editor goes to the TD-3 and plays at once.</span></div>
+        <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label></div>
         <div id="tcKeyMonOut" style="font: 13px/1.5 Consolas, monospace; white-space: pre; color: var(--text)"></div>
       </div>
       <span id="tcTrState" hidden></span>
