@@ -1043,3 +1043,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Jetzt: Flag 0x20001F0A (MIDI Start gekommen) allein entscheidet. MIDI Stop löscht es: FCH 0x08006460 (`strb.w r5,[r7,#0x48]` → `bl fcx`), fcx im STK-Rest 0x0800DAEC: `strb.w r5,[r7,#0x48]; strb.w r5,[r7,#0xAEA]; bx lr` (r5 = 0, r7 = 0x20001420).
 - Vergleich gegen 7e: nur 0x08006460–63 und 0x0800DADC–DAF5. Selbsttest ok.
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7f.syx`: Checksumme 0x5659A5, Image-sha256 46cb2be5b118, Datei-sha256 71e74e971962. Patch `patches/plus-stage7f.json` (99 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7f, Tests grün. Am Gerät noch nicht getestet.
+
+## 33. Stufe 7g (gebaut 27.12.2026): Triolen-LED gedimmt
+
+- LED-Zustände (Render 0x08005E78 ff.): Maske state+0x38 allein = an, +0x3C allein = Blinken (Phase state+0x11 Bit 1), beide = gedimmt (an, wenn Zähler % 3 == 0). Setzen mit 0x08007BAC(LED, Modus): Bit 0 → 0x38, Bit 1 → 0x3C; Modus 3 = gedimmt, 0 = aus. rv0 nutzt gedimmt für F#/G#/A# auf seiner Mod-Seite (0x08006690).
+- PK beim Schließen der Extras-Seite: statt LED 8 aus jetzt `ldr r1,[r4,#8]` (Wort 0x15F8–0x15FB), ≠ 0 → Modus 3, sonst 0. Platz: `orr #0x80`/`and #0x7F` durch `adds/subs #0x80` ersetzt (Bit 7 ist dort bekannt).
+- Nur beim Schließen gesetzt, nicht laufend. Offen: ob Stock/rv0 LED 8 später selbst neu setzen (Write-Modus verlassen, rv0-Mod-Seite).
+- Vergleich gegen 7f: nur 0x0800A4FC–A53D. Selbsttest ok. `out/…-plus-stage7g.syx`: Checksumme 0x5658F9, Image-sha256 c2b476b419fc, Datei-sha256 e49cb7aed679. Patch `patches/plus-stage7g.json`, Rundlauf byte-gleich, Web-Tab lädt 7g, Tests grün. Am Gerät noch nicht getestet.

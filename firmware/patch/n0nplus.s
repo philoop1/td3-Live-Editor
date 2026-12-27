@@ -627,7 +627,7 @@ pk:
     lsls    r2, r1, #24
     bmi     pko
     cbz     r5, pkn
-    orr     r1, r1, #0x80
+    adds    r1, #0x80           @ bit 7 is 0 here (7g: 2 B shorter than orr)
     strb    r1, [r4]
     b.w     0x0800A3B8
 pko:
@@ -638,11 +638,15 @@ pko:
     b.w     0x0800A3B8
 pkc:
     ldrb    r1, [r4]
-    and     r1, r1, #0x7F
+    subs    r1, #0x80           @ bit 7 is 1 here (page open)
     strb    r1, [r4]
     bl      0x08009706
+    ldr     r1, [r4, #8]        @ 7g: levels 0x15F8-0x15FB; any set -> Triplet LED dimmed
+    cbz     r1, pkd
+    movs    r1, #3              @ LED mode 3 (both masks) = dimmed, see render 0x08005ED4
+pkd:
     movs    r0, #8
-    bl      0x080095E8
+    bl      0x08007BAC          @ r1 = 0 -> off
     movs    r0, #1
     strb.w  r0, [r4, #0x4A3]
     cbz     r5, pkn
