@@ -1,47 +1,64 @@
-// Randomizer for the editor: rolls a new pattern or mutates the one that is there. No DOM.
-// Every property has a switch and a chance; switched off = that property stays as it is.
+// Randomizer and mutator for the editor. No DOM.
+//  roll()   rolls the steps anew; every property has a chance in %.
+//  mutate() changes only a few steps, one small thing each, so that a pattern morphs with every call;
+//           the same numbers are weights there: what changes more often than what.
+// A property that is switched off stays as it is.
 (function (root) {
   const KEYS = ['notes', 'rests', 'ties', 'slides', 'accents'];
-  // mode 'mutate': only `strength` % of the steps are touched, notes move from where they are.
-  // mode 'new': every step is rolled, notes lie around the centre (the root), the others are the root.
-  const DEFAULTS = { mode: 'mutate', strength: 30, range: 7,
-    notes: 80, rests: 20, ties: 10, slides: 20, accents: 25,
-    on: { notes: true, rests: true, ties: true, slides: true, accents: true } };
-  const P = (name, o) => ({ name, o: clean(o) });
+  const DEFAULTS = {
+    new: { change: 10, back: 0, range: 7, notes: 80, rests: 20, ties: 10, slides: 20, accents: 25 },
+    mutate: { change: 10, back: 0, range: 5, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 },
+  };
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
-  function clean(o) {              // stored settings may be old or broken
+  function clean(o, mode) {        // stored settings may be old or broken
     o = o && typeof o === 'object' ? o : {};
-    const r = { mode: o.mode === 'new' ? 'new' : 'mutate', strength: num(o.strength, 1, 100, DEFAULTS.strength), range: num(o.range, 1, 24, DEFAULTS.range), on: {} };
-    for (const k of KEYS) { r[k] = num(o[k], 0, 100, DEFAULTS[k]); r.on[k] = !(o.on && o.on[k] === false); }
+    const m = (mode || o.mode) === 'mutate' ? 'mutate' : 'new', D = DEFAULTS[m];
+    const r = { mode: m, change: num(o.change, 1, 100, D.change), back: num(o.back, 0, 100, D.back), range: num(o.range, 1, 24, D.range), on: {} };
+    for (const k of KEYS) { r[k] = num(o[k], 0, 100, D[k]); r.on[k] = !(o.on && o.on[k] === false); }
     return r;
   }
+  const only = (...ks) => Object.fromEntries(KEYS.map(k => [k, ks.includes(k)]));
+  const P = (name, o) => ({ name, o: clean(o) });
   const PRESETS = [
-    P('Light touch', { mode: 'mutate', strength: 15, range: 5, notes: 80, rests: 15, ties: 5, slides: 20, accents: 25 }),
-    P('New notes, same groove', { mode: 'mutate', strength: 100, range: 7, notes: 80, on: { rests: false, ties: false, slides: false, accents: false } }),
+    P('New notes, same groove', { mode: 'new', range: 7, notes: 80, on: only('notes') }),
     P('Acid', { mode: 'new', range: 12, notes: 60, rests: 15, ties: 5, slides: 35, accents: 35 }),
     P('Sparse', { mode: 'new', range: 7, notes: 50, rests: 55, ties: 10, slides: 10, accents: 25 }),
     P('Long notes', { mode: 'new', range: 7, notes: 70, rests: 15, ties: 50, slides: 30, accents: 15 }),
     P('Wild', { mode: 'new', range: 24, notes: 100, rests: 20, ties: 10, slides: 40, accents: 45 }),
+    P('Slow drift', { mode: 'mutate', change: 6, range: 3, notes: 60, rests: 15, ties: 10, slides: 20, accents: 20 }),
+    P('Melody only', { mode: 'mutate', change: 12, range: 5, notes: 100, on: only('notes') }),
+    P('Groove only', { mode: 'mutate', change: 12, rests: 40, ties: 25, slides: 40, accents: 50, on: only('rests', 'ties', 'slides', 'accents') }),
+    P('Stay close', { mode: 'mutate', change: 12, back: 50, range: 5, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 }),
+    P('Fast', { mode: 'mutate', change: 35, range: 12, notes: 60, rests: 25, ties: 15, slides: 30, accents: 30 }),
   ];
 
-  // p: pattern (not changed) · opts: see DEFAULTS · env: { ks: steps to roll (all when missing), root 0-11,
-  // steps: scale in semitones or null, lo, hi: note limits, rnd: random source }. The caller normalizes.
-  function roll(p, opts, env) {
-    const o = clean(opts), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
-    const rnd = env.rnd || Math.random, hit = pc => rnd() * 100 < pc;
+  // env: { ks: steps that may change (all when missing), root 0-11, steps: scale in semitones or null,
+  // lo, hi: note limits, rnd: random source }
+  function tools(o, env) {
+    const rnd = env.rnd || Math.random;
     const fits = n => !env.steps || env.steps.includes((((n - env.root) % 12) + 12) % 12);
-    const centre = 36 + (env.root || 0);
-    const near = (from) => {        // another note within the range
+    const onScale = n => { for (let d = 0; d < 12; d++) for (const x of [n - d, n + d]) if (x >= env.lo && x <= env.hi && fits(x)) return x; return n; };
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    const near = from => {          // another note of the scale within the range
       const c = [];
       for (let n = Math.max(env.lo, from - o.range); n <= Math.min(env.hi, from + o.range); n++) if (n !== from && fits(n)) c.push(n);
-      return c.length ? c[Math.floor(rnd() * c.length)] : onScale(from);
+      return c.length ? pick(c) : onScale(from);
     };
-    // a note that keeps its place still has to be in the scale
-    const onScale = n => { for (let d = 0; d < 12; d++) for (const x of [n - d, n + d]) if (x >= env.lo && x <= env.hi && fits(x)) return x; return n; };
-    const ks = (env.ks || [...Array(L).keys()]).filter(k => k < L).sort((a, b) => a - b);
-    const touched = new Set(ks.filter(() => o.mode === 'new' || hit(o.strength)));
-    let last = null;                // the note before, for a rest that becomes a note
-    for (let i = L - 1; i >= 0 && last == null; i--) if (st[i].mode === 'note') last = st[i].note;
+    return { rnd, pick, near, onScale, hit: pc => rnd() * 100 < pc };
+  }
+  const steps = (env, L) => (env.ks || [...Array(L).keys()]).filter(k => k >= 0 && k < L).sort((a, b) => a - b);
+  // the note that sounds on step i (a tie holds the one before), null = rest
+  function sounding(st, L, i) { for (let n = 0; n < L; n++, i = (i - 1 + L) % L) { if (st[i].mode === 'note') return st[i].note; if (st[i].mode === 'rest') return null; } return null; }
+  function before(st, L, i) { for (let n = 1; n <= L; n++) { const s = st[(i - n + L) % L]; if (s.mode === 'note') return s.note; } return null; }
+  // a slide needs a following note of another pitch
+  function canSlide(st, L, i) { const n = st[(i + 1) % L]; return L > 1 && st[i].mode !== 'rest' && n.mode === 'note' && n.note !== sounding(st, L, i); }
+
+  // p is not changed; the caller normalizes the result
+  function roll(p, opts, env) {
+    const o = clean(opts, 'new'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
+    const { hit, near, onScale } = tools(o, env), centre = onScale(36 + (env.root || 0));
+    const touched = new Set(steps(env, L));
+    let last = before(st, L, 0);
     for (let i = 0; i < L; i++) {
       const s = st[i];
       if (touched.has(i)) {
@@ -54,25 +71,57 @@
         s.mode = to;
         if (to === 'rest') { s.note = null; s.accent = s.slide = false; }
         else if (to === 'note') {
-          const from = was === 'rest' || s.note == null ? (last == null ? centre : last) : s.note;
-          s.note = !o.on.notes ? from : o.mode === 'new' ? (hit(o.notes) ? near(centre) : centre) : hit(o.notes) ? near(from) : onScale(from);
+          if (o.on.notes) s.note = hit(o.notes) ? near(centre) : centre;
+          else if (was === 'rest' || s.note == null) s.note = last == null ? centre : last;
           if (o.on.accents) s.accent = hit(o.accents);
         }
       }
       if (s.mode === 'note') last = s.note;
     }
-    // slides at the end, when all notes are known: only into a following note of another pitch
-    let held = null;
-    const pitch = st.slice(0, L).map(s => { if (s.mode === 'note') held = s.note; else if (s.mode === 'rest') held = null; return held; });
+    // slides at the end, when all notes are known
     for (let i = 0; i < L; i++) {
-      const s = st[i], j = (i + 1) % L, n = st[j];
-      if (!touched.has(i) && !touched.has(j)) continue;
-      const can = L > 1 && s.mode !== 'rest' && n.mode === 'note' && n.note !== pitch[i];
-      if (!can) s.slide = false;
-      else if (o.on.slides && touched.has(i)) s.slide = hit(o.slides);
+      if (!touched.has(i) && !touched.has((i + 1) % L)) continue;
+      if (!canSlide(st, L, i)) st[i].slide = false;
+      else if (o.on.slides && touched.has(i)) st[i].slide = hit(o.slides);
     }
     return q;
   }
-  root.TD3RANDOM = { KEYS, DEFAULTS, PRESETS, clean, roll };
+
+  // home: the pattern the morphing started from. The number of rests, ties, slides and accents swings
+  // around what it has, so the character stays; `back` % of the changes bring a step back to it.
+  function mutate(p, opts, env, home) {
+    const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
+    const { rnd, hit, pick, near, onScale } = tools(o, env), ks = steps(env, L), used = new Set();
+    const H = home && home.length === L ? home.steps : p.steps;
+    const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
+    const more = is => rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (ks.filter(k => is(st[k])).length - ks.filter(k => is(H[k])).length)));
+    const tieNext = k => st[(k + 1) % L].mode === 'tie';
+    const at = (list, fn) => { if (!list.length) return false; const k = pick(list); used.add(k); fn(st[k], k); return true; };
+    const toNote = (s, k) => { const b = before(st, L, k); s.mode = 'note'; s.note = near(b == null ? onScale(36 + (env.root || 0)) : b); s.accent = s.slide = false; };
+    const DO = {
+      notes: () => at(free(s => s.mode === 'note'), s => { s.note = near(s.note); }),
+      rests: () => more(s => s.mode === 'rest')
+        ? at(free((s, k) => s.mode !== 'rest' && !tieNext(k)), s => { s.mode = 'rest'; s.note = null; s.accent = s.slide = false; })
+        : at(free(s => s.mode === 'rest'), toNote),
+      ties: () => more(s => s.mode === 'tie')
+        ? at(free((s, k) => k > 0 && s.mode === 'note' && st[k - 1].mode !== 'rest'), s => { s.mode = 'tie'; s.accent = s.slide = false; })
+        : at(free(s => s.mode === 'tie'), toNote),
+      slides: () => { const on = more(s => s.slide); return at(free((s, k) => on ? !s.slide && canSlide(st, L, k) : s.slide), s => { s.slide = on; }); },
+      accents: () => { const on = more(s => s.mode === 'note' && s.accent); return at(free(s => s.mode === 'note' && !!s.accent !== on), s => { s.accent = on; }); },
+    };
+    const W = KEYS.filter(k => o.on[k] && o[k] > 0), sum = W.reduce((a, k) => a + o[k], 0);
+    const same = (a, b) => a.mode === b.mode && (a.mode === 'rest' || (a.note === b.note || a.mode === 'tie') && !!a.accent === !!b.accent && !!a.slide === !!b.slide);
+    let todo = Math.max(1, Math.round(ks.length * o.change / 100));
+    for (let tries = 0; todo > 0 && tries < 200; tries++) {
+      if (hit(o.back) && at(free((s, k) => !same(s, H[k])), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
+      if (!sum) break;
+      let x = rnd() * sum, key = W[0];
+      for (const k of W) { key = k; if ((x -= o[k]) < 0) break; }
+      if (DO[key]()) todo--;
+    }
+    for (let i = 0; i < L; i++) if (st[i].slide && (used.has(i) || used.has((i + 1) % L)) && !canSlide(st, L, i)) st[i].slide = false;
+    return q;
+  }
+  root.TD3RANDOM = { KEYS, DEFAULTS, PRESETS, clean, roll, mutate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3RANDOM;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -94,7 +94,7 @@
   .scRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .scRow .scName { min-width: 3.2em; }
   /* one tile per chance: the tile itself is the slider, filled up to its value */
-  #rnRows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #rnRows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .rnRow { --c: var(--note); position: relative; height: 46px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
   .rnRow:hover, .rnRow:focus-within { border-color: var(--c); }
   .rnRow input { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: ew-resize; touch-action: pan-y;
@@ -111,11 +111,14 @@
   .rnRow.off input::-webkit-slider-thumb { visibility: hidden; }
   .rnRow.off input::-moz-range-thumb { visibility: hidden; }
   #rn_accents { --c: var(--accent); } #rn_slides { --c: var(--slide); } #rn_ties { --c: var(--good); } #rn_rests { --c: #a9b6cc; }
-  #rnRoll { height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; background: #1d4450; border-color: var(--note); }
-  @media (max-width: 760px) { #rnRows { grid-template-columns: repeat(2, 1fr); } }
+  #rndBox.mut #rnRows { grid-template-columns: repeat(4, 1fr); }
+  #rndBox:not(.mut) .rnMut { display: none; }
+  #rn_back { --c: var(--accent); }
+  @media (max-width: 760px) { #rnRows, #rndBox.mut #rnRows { grid-template-columns: repeat(2, 1fr); } }
   .rnOwn { display: inline-flex; }
   .rnOwn button:first-child { border-radius: 6px 0 0 6px; }
-  .rnOwn button:last-child { border-radius: 0 6px 6px 0; border-left: 0; padding: 4px 8px; }
+  .rnOwn button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+  #rnPresets .rnOwn button:last-child { padding: 4px 8px; }
   .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
   #scRoots button { min-width: 34px; }
   #scFams { flex: 1 1 0; min-width: 240px; }
@@ -279,7 +282,8 @@
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
       <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
-        <button id="rndBtn" title="Rolls new notes, rests, ties, slides and accents: chances, range and presets">🎲 Randomize ▾</button>
+        <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
+        <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now">🧬</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
         <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale ▾</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
@@ -289,10 +293,8 @@
       <div id="rndBox" hidden>
         <div class="scRow"><span class="scName">Presets</span><span id="rnPresets" class="scBtns"></span>
           <span class="scRow" style="gap:4px"><input id="rnName" type="text" maxlength="24" placeholder="own preset name" style="width:150px"><button id="rnSave" title="Keeps the settings below under this name">Save preset</button></span></div>
-        <div class="scRow"><span class="scName">Mode</span><span class="scBtns"><button id="rnMutate" title="Changes some steps of the pattern that is there">Mutate</button><button id="rnNew" title="Rolls every step from scratch">New</button></span>
-          <span id="rnScaleT"></span></div>
-        <div id="rnRows"><button id="rnRoll">🎲 Roll</button></div>
-        <div class="scRow"><button id="rnOrig" disabled title="The pattern as it was before the first roll">Original</button><span id="rnInfo"></span><button id="rnClose" style="margin-left:auto" title="Closes the randomizer, the pattern stays">▴ Close</button></div>
+        <div id="rnRows"></div>
+        <div class="scRow"><button id="rnOrig" disabled title="The pattern as it was before the first roll">Original</button><span id="rnScaleT"></span><span id="rnInfo"></span><button id="rnClose" style="margin-left:auto" title="Closes the randomizer, the pattern stays">▴ Close</button></div>
       </div>
       <div id="scaleBox" hidden>
         <div class="scRow"><span class="scName">Root</span><span id="scRoots" class="scBtns"></span>
@@ -1022,87 +1024,89 @@ $('scaleBtn').onclick = () => {
   if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
 
-// ---------- randomize: roll the marked steps (or all) by chances (td3random.js) ----------
-// RN.base = the pattern before the first roll, for Original; any other edit makes a new base
-const RN = { o: TD3RANDOM.clean(load('td3.rnd')), own: load('td3.rndPresets'), base: null, last: null, key: null };
+// ---------- randomize / mutate: one box, two buttons, own settings each (td3random.js) ----------
+// RN.base = the pattern before the first roll or mutation (mutate swings around it), for Original; any other edit makes a new base
+const RN = { mode: 'new', set: load('td3.rnd') || {}, own: load('td3.rndPresets'), base: null, last: null, key: null };
+RN.set = { new: TD3RANDOM.clean(RN.set.new, 'new'), mutate: TD3RANDOM.clean(RN.set.mutate, 'mutate') };
 RN.own = (Array.isArray(RN.own) ? RN.own : []).filter(p => p && typeof p.name === 'string').map(p => ({ name: p.name, o: TD3RANDOM.clean(p.o) }));
-const RN_ROWS = [   // key, name, lowest, highest, unit, tooltip
-  ['strength', 'Strength', 1, 100, '%', 'Mutate: how many of the steps are touched by one roll'],
-  ['notes', 'Notes', 0, 100, '%', 'Chance that a note gets another pitch (New: the others are the root)'],
-  ['range', 'Note range', 1, 24, '±', 'How far a note may move, in semitones (New: how far from the root)'],
-  ['rests', 'Rests', 0, 100, '%', 'Chance that a step becomes a rest'],
-  ['ties', 'Ties', 0, 100, '%', 'Chance that a step holds the note before it'],
-  ['slides', 'Slides', 0, 100, '%', 'Chance that a note slides into the next one'],
-  ['accents', 'Accents', 0, 100, '%', 'Chance that a note gets an accent'],
+const RN_ROWS = [   // key, name, lowest, highest, unit, tooltip for randomize, for mutate
+  ['change', 'Change', 1, 100, '%', '', 'How many of the steps change with one press (at least one)'],
+  ['back', 'Back home', 0, 100, '%', '', 'How many of the changes bring a step back to the pattern it started from: 0 = drifts away'],
+  ['range', 'Note range', 1, 24, '±', 'How far from the root a note may lie, in semitones', 'How far a note may move in one go, in semitones'],
+  ['notes', 'Notes', 0, 100, '%', 'Chance that a step gets another pitch than the root', 'Weight: how often a change moves a note'],
+  ['rests', 'Rests', 0, 100, '%', 'Chance that a step becomes a rest', 'Weight: how often a change sets or fills a rest'],
+  ['ties', 'Ties', 0, 100, '%', 'Chance that a step holds the note before it', 'Weight: how often a change adds or removes a tie'],
+  ['slides', 'Slides', 0, 100, '%', 'Chance that a note slides into the next one', 'Weight: how often a change adds or removes a slide'],
+  ['accents', 'Accents', 0, 100, '%', 'Chance that a note gets an accent', 'Weight: how often a change adds or removes an accent'],
 ];
 function rnValid() { return !!RN.base && RN.key === slotKey() && TD3.patternsEqual(RN.last, S.edit); }
 function rnSame(a, b) { return JSON.stringify(TD3RANDOM.clean(a)) === JSON.stringify(TD3RANDOM.clean(b)); }
-function rnUse(o) { RN.o = TD3RANDOM.clean(o); save('td3.rnd', RN.o); rnRender(); }
+function rnUse(o) { RN.set[RN.mode] = TD3RANDOM.clean(o, RN.mode); save('td3.rnd', RN.set); rnRender(); }
 function rnRender() {
   if ($('rndBox').hidden) return;
-  const o = RN.o, mk = (tag, props) => Object.assign(document.createElement(tag), props);
+  const o = RN.set[RN.mode], mut = RN.mode === 'mutate', mine = p => p.o.mode === RN.mode, mk = (tag, props) => Object.assign(document.createElement(tag), props);
   $('rnPresets').replaceChildren(
-    ...TD3RANDOM.PRESETS.map(p => mk('button', { textContent: p.name, className: rnSame(p.o, o) ? 'on' : '', onclick: () => rnUse(p.o) })),
-    ...RN.own.map(p => {
+    ...TD3RANDOM.PRESETS.filter(mine).map(p => mk('button', { textContent: p.name, className: rnSame(p.o, o) ? 'on' : '', onclick: () => rnUse(p.o) })),
+    ...RN.own.filter(mine).map(p => {
       const w = mk('span', { className: 'rnOwn' });
       w.append(mk('button', { textContent: p.name, className: rnSame(p.o, o) ? 'on' : '', title: 'Own preset', onclick: () => { $('rnName').value = p.name; rnUse(p.o); } }),
         mk('button', { textContent: '×', title: 'Deletes the preset ' + p.name, onclick: () => { RN.own = RN.own.filter(x => x !== p); save('td3.rndPresets', RN.own); rnRender(); } }));
       return w;
     }));
-  $('rnMutate').className = o.mode === 'mutate' ? 'on' : ''; $('rnNew').className = o.mode === 'new' ? 'on' : '';
+  $('rndBox').classList.toggle('mut', mut);
   const u = scOn();
   $('rnScaleT').textContent = u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : 'Scale off: all twelve notes';
-  for (const [k, , lo, hi, unit] of RN_ROWS) {
-    const row = $('rn_' + k), off = k === 'strength' ? o.mode === 'new' : !o.on[k === 'range' ? 'notes' : k];
-    row.classList.toggle('off', off);
+  for (const [k, , lo, hi, unit, tip, tipMut] of RN_ROWS) {
+    const row = $('rn_' + k), off = k === 'range' ? !o.on.notes && !mut : k in o.on && !o.on[k];
+    row.classList.toggle('off', off); row.title = mut ? tipMut : tip;
     const sl = row.querySelector('input'), b = row.querySelector('button');
     sl.value = o[k]; sl.disabled = off; if (b) b.setAttribute('aria-pressed', !off);
     row.style.setProperty('--v', (o[k] - lo) / (hi - lo) * 100 + '%');
-    row.querySelector('output').textContent = k === 'strength' && off ? 'all' : off ? 'stays' : unit === '%' ? o[k] + ' %' : '±' + o[k];
+    row.querySelector('output').textContent = off ? 'stays' : unit === '±' ? '±' + o[k] : mut && k in o.on ? o[k] : o[k] + ' %';
   }
   $('rnOrig').disabled = !rnValid();
 }
 for (const [k, name, lo, hi, , tip] of RN_ROWS) {
   const row = document.createElement('div'), sl = document.createElement('input'), sw = TD3RANDOM.KEYS.includes(k);
   const lab = document.createElement(sw ? 'button' : 'span');
-  row.className = 'rnRow'; row.id = 'rn_' + k; row.title = tip; lab.className = 'rnLab'; lab.textContent = name;
-  if (sw) { lab.title = 'On / off. Off: ' + name.toLowerCase() + ' stay as they are'; lab.onclick = () => { const o = TD3RANDOM.clean(RN.o); o.on[k] = !o.on[k]; rnUse(o); }; }
+  row.className = 'rnRow' + (tip ? '' : ' rnMut'); row.id = 'rn_' + k; lab.className = 'rnLab'; lab.textContent = name;
+  if (sw) { lab.title = 'On / off. Off: ' + name.toLowerCase() + ' stay as they are'; lab.onclick = () => { const o = TD3RANDOM.clean(RN.set[RN.mode]); o.on[k] = !o.on[k]; rnUse(o); }; }
   Object.assign(sl, { type: 'range', min: lo, max: hi, step: 1, ariaLabel: name });
-  sl.oninput = () => rnUse(Object.assign({}, RN.o, { [k]: Number(sl.value) }));
-  row.append(sl, lab, document.createElement('output')); $('rnRows').insertBefore(row, $('rnRoll'));
+  sl.oninput = () => rnUse(Object.assign({}, RN.set[RN.mode], { [k]: Number(sl.value) }));
+  row.append(sl, lab, document.createElement('output')); $('rnRows').append(row);
 }
-function rnRoll() {
+function rnRoll(mode) {           // also with the box closed
   if (S.mode !== 'edit') return;
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
   const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scOn();
   const env = { ks: sel.length ? sel : null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX };
-  let q; // a small mutation may hit nothing: roll again, so that a click does something
-  for (let i = 0; i < 40; i++) { q = TD3.normalize(TD3RANDOM.roll(S.edit, RN.o, env)); if (!TD3.patternsEqual(q, S.edit)) break; }
+  const q = TD3.normalize(mode === 'mutate' ? TD3RANDOM.mutate(S.edit, RN.set.mutate, env, RN.base) : TD3RANDOM.roll(S.edit, RN.set.new, env));
   let n = 0; for (let i = 0; i < L; i++) if (TD3.stepSig(q.steps[i]) !== TD3.stepSig(S.edit.steps[i])) n++;
+  const total = [...Array(L).keys()].filter(i => TD3.stepSig(q.steps[i]) !== TD3.stepSig(RN.base.steps[i])).length;
   S.edit = q; changed(); RN.last = TD3.clonePattern(S.edit);
-  $('rnInfo').textContent = n ? `${n} of ${sel.length || L} ${sel.length ? 'marked ' : ''}steps changed` : 'Nothing to change with these settings';
+  $('rnInfo').textContent = n ? `${n} of ${sel.length || L} ${sel.length ? 'marked ' : ''}steps changed` + (mode === 'mutate' ? ` · ${total} differ from the original` : '') : 'Nothing to change with these settings';
   rnRender();
 }
-$('rnRoll').onclick = rnRoll;
+$('rndGo').onclick = () => rnRoll('new');
+$('mutGo').onclick = () => rnRoll('mutate');
 $('rnOrig').onclick = () => { if (!rnValid()) return; S.edit = TD3.clonePattern(RN.base); changed(); RN.base = null; $('rnInfo').textContent = 'Back to the pattern before the rolls'; rnRender(); };
-$('rnMutate').onclick = () => rnUse(Object.assign({}, RN.o, { mode: 'mutate' }));
-$('rnNew').onclick = () => rnUse(Object.assign({}, RN.o, { mode: 'new' }));
-
 $('rnSave').onclick = () => {
   const name = $('rnName').value.trim();
   if (!name) { $('rnInfo').textContent = 'Type a name for the preset first'; $('rnName').focus(); return; }
   if (TD3RANDOM.PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase())) { $('rnInfo').textContent = `“${name}” is a built-in preset, please take another name`; return; }
-  const p = { name, o: TD3RANDOM.clean(RN.o) }, i = RN.own.findIndex(x => x.name === name);
+  const p = { name, o: RN.set[RN.mode] }, i = RN.own.findIndex(x => x.name === name && x.o.mode === RN.mode);
   if (i < 0) RN.own.push(p); else RN.own[i] = p;
   save('td3.rndPresets', RN.own); $('rnInfo').textContent = `Preset “${name}” saved`; rnRender();
 };
 $('rnName').onkeydown = ev => { if (ev.key === 'Enter') $('rnSave').click(); };
-$('rnClose').onclick = () => $('rndBtn').click();
-$('rndBtn').onclick = () => {
-  const open = $('rndBox').hidden;
-  $('rndBox').hidden = !open; $('rndBtn').classList.toggle('on', open); $('rndBtn').textContent = '🎲 Randomize ' + (open ? '▴' : '▾');
-  if (open) { $('rnInfo').textContent = ''; rnRender(); $('rndBox').scrollIntoView({ block: 'nearest' }); }
-};
+function rnOpen(mode) {           // null = close; the other button switches over
+  $('rndBox').hidden = !mode; if (mode) RN.mode = mode;
+  for (const [id, m, txt] of [['rndBtn', 'new', 'Randomize '], ['mutBtn', 'mutate', 'Mutate ']]) { $(id).classList.toggle('on', mode === m); $(id).textContent = txt + (mode === m ? '▴' : '▾'); }
+  if (mode) { $('rnInfo').textContent = ''; rnRender(); $('rndBox').scrollIntoView({ block: 'nearest' }); }
+}
+$('rnClose').onclick = () => rnOpen(null);
+$('rndBtn').onclick = () => rnOpen($('rndBox').hidden || RN.mode !== 'new' ? 'new' : null);
+$('mutBtn').onclick = () => rnOpen($('rndBox').hidden || RN.mode !== 'mutate' ? 'mutate' : null);
 
 // ---------- capture ----------
 const cap = new TD3.Capture({
@@ -2809,11 +2813,12 @@ const HELP = {
   '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],
-  '#rndBtn': ['Randomize', 'Opens the randomizer: Roll changes the marked steps (or all) by the chances below it. Undo or Original brings the pattern back.'],
-  '#rnMutate': ['Mutate', 'Keeps the pattern and changes only some steps (Strength). Every roll goes on from the last one, so the pattern wanders.'],
-  '#rnNew': ['New', 'Rolls every step from scratch. The notes lie around the root in octave 2.'],
-  '#rnPresets': ['Presets', 'Ready-made settings and your own ones. A preset only sets the sliders; Roll then changes the pattern.'],
-  '#rnRows': ['Chances', 'How likely each thing happens on a step. Drag in a tile to set it. A click on the name switches it off: that property then stays as it is.'],
+  '#rndGo': ['🎲 Roll', 'Rolls the marked steps (or all) at once with the settings of Randomize. Undo or Original brings the pattern back.'],
+  '#rndBtn': ['Randomize', 'Opens and closes the settings of the dice. They can stay open while you roll.'],
+  '#mutGo': ['🧬 Mutate', 'Changes only a few steps with every press, so the pattern morphs the more often you press. Rests, slides and accents stay about as many as at the start. Undo goes back one press, Original to the start.'],
+  '#mutBtn': ['Mutate', 'Opens and closes the settings of the mutator. They can stay open while you mutate.'],
+  '#rnPresets': ['Presets', 'Ready-made settings and your own ones. A preset only sets the sliders; 🎲 or 🧬 then changes the pattern.'],
+  '#rnRows': ['Chances', 'Randomize: how likely each thing happens on a step. Mutate: weights, what changes more often than what. Drag in a tile to set it. A click on the name switches it off: that property then stays as it is.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
   '#restoreBtn': ['Restore', 'Writes the slot back as it was when the app first opened it in this session, also after you had other slots open. Undo can bring your edits back. Closing or reloading the app forgets it.'],
