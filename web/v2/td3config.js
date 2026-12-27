@@ -970,7 +970,7 @@
   ];
   // plus firmware: two switches in the Playing box (locked without it)
   const LIVE_IN = `<span id="tcSetBox" class="row" style="grid-column:1/-1;gap:10px 24px">
-        <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> <span>Transpose by note<br>(while running)</span></label>
+        <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> <span>Transpose<br>by note</span></label>
         <label title="Program Change 0–63 on the TD-3's channel selects group, A/B and pattern (only while stopped)"><input id="tcSetPc" type="checkbox"> <span>Receive<br>Program Change</span></label>
         <span id="tcSetState" class="muted"></span></span>`;
   const BTN_KEYS = ['pol', 'prio'];
