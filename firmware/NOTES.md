@@ -1066,3 +1066,11 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - PD (34/34): Clear-Reset wie 7d, r5 = sel (Byte 0x15F0 − 0x80, Bit 7 ist beim Zeichnen gesetzt, Bits 2–6 nie benutzt), Richtung immer, Stufe nur bei sel ≠ 2, dann `b` PD2. PD2 (18/26) nutzt r5 für die schwarze LED (8 B frei).
 - Nebeneffekt: auf der F#-Seite leuchtet bei vorwärts jetzt Taste 1 statt 8 bzw. 4–7.
 - Vergleich gegen 7h: nur 0x0800281C–2B, 0x0800A2C4–A2E5, 0x0800A420–A43x. Selbsttest ok. `out/…-plus-stage7i.syx`: Checksumme 0x5663AE, Image-sha256 a25fe943566c, Datei-sha256 98446c0480b8. Patch `patches/plus-stage7i.json` (103 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7i, Tests grün. Am Gerät noch nicht getestet.
+
+## 36. Bug in rv0s 30.3.0 (untersucht 27.12.2026, nicht gebaut): Echtzeit-Pitch bleibt nach Write → Play an
+
+- Meldung (Nutzer): Wechselt man im Lauf aus dem Echtzeit-Pitch-Modus (Handbuch 6.9) mit dem Modus-Knopf zurück auf Play, bleibt Pitch Mode an und Noten lassen sich weiter schreiben.
+- state 0x20001A44 +0x1D = Echtzeit-Untermodus (0 aus, 2/3 Pitch/Time; gesetzt über 0x08006EFC aus 0x08008F8C ff. und 0x0800587E/96). Gelöscht wird es nur beim Verlassen mit FUNCTION bzw. START/STOP (0x0800594E, 0x08009050; davor ggf. Speichern 0x080080E8 und 0x08009844, danach [state] = 1).
+- Moduswechsel 0x0800E372 ff.: +0x53 = Knopfstellung, +0x10 = 0, +2 = 4 (läuft) bzw. 1, +4 = 1. Nur wenn **nicht** nach +0x53 = 3 (PATTERN PLAY) gewechselt wird, setzt rv0 auch +0x16/+0x1C/+0x0C/+0x22/+0x71 zurück und ruft 0x080098E4. **+0x1D wird nie zurückgesetzt.** Im Play-Pfad (0x0800E61C ff., +0x53 = 3) zeichnet 0x0800E650 bei +0x1D ∈ {2,3} weiter die Echtzeit-LEDs, und die Tasten laufen weiter in die Schreibroutine.
+- Der Bereich 0x0800E300–E700 ist bis auf unseren Hook PKH (0x0800E636) byte-gleich mit rv0s 30.3.0, auch 0x080055C0–5960. Der Fehler steckt also in rv0s Original, nicht in plus.
+- Fix-Idee: beim Moduswechsel +0x1D = 0 setzen, z. B. 0x0800E3CA `cmp.w sb,#3` → `bl fix`, fix: `strb.w r8,[r4,#0x1D]` (r8 = 0), `cmp.w sb,#3`, `bx lr` (10 B, Flags bleiben für das folgende beq.w). Ob zusätzlich wie bei START/STOP gespeichert werden muss, ist offen (Echtzeit-Änderungen werden ohnehin pro Durchlauf gespeichert). Größter freier Block zurzeit 8 B (PD2) → 2 B fehlen, vorher Platz schaffen.
