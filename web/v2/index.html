@@ -2380,17 +2380,34 @@ function dumpsOf(buf) {
   else dumps = splitSyx(buf);
   return dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
 }
-$('loadAllBtn').onclick = () => $('loadAllFile').click();
-$('loadAllFile').onchange = async () => {
-  const f = $('loadAllFile').files[0]; $('loadAllFile').value = '';
-  if (!f) return;
+// why a file has no patterns, in words that help to find the right one
+function noPatterns(name, buf) {
+  const fw = splitSyx(buf).some(d => TD3.SYSEX_HEADER.every((b, i) => d[i] === b) && d[7] === 0x0A && d.length === 32);
+  return `${name}: ` + (fw ? 'this is a firmware file, not a pattern set.' : 'no TD-3 patterns in this file.') +
+    ' A set is a “TD-3_patterns_backup_….syx” (Backup all) or a SynthTribe .sqs.';
+}
+// Pattern files get a file window of their own: it opens in the folder the last pattern file came from
+// (first time: Downloads), not where a firmware file was picked. Browsers without it: the plain file input.
+async function pickPatterns(input, fn) {
+  if (!window.showOpenFilePicker) { input.click(); return; }
+  let f;
+  try {
+    const [h] = await showOpenFilePicker({ id: 'td3-patterns', startIn: 'downloads', types: [{ description: 'TD-3 patterns', accept: { 'application/octet-stream': ['.syx', '.sqs'] } }] });
+    f = await h.getFile();
+  } catch (e) { if (e.name !== 'AbortError') input.click(); return; }
+  fn(f);
+}
+function patternInput(input, fn) { input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) fn(f); }; }
+$('loadAllBtn').onclick = () => pickPatterns($('loadAllFile'), loadAllFrom);
+patternInput($('loadAllFile'), loadAllFrom);
+async function loadAllFrom(f) {
   const buf = new Uint8Array(await f.arrayBuffer());
   let dumps;
   try { dumps = dumpsOf(buf); } catch (e) { alert(e.message); return; }
-  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  if (!dumps.length) { alert(noPatterns(f.name, buf)); return; }
   if (!confirm(`${f.name}: ${dumps.length} pattern(s). Write them to their slots on the TD-3? The patterns there are overwritten (Undo keeps them).`)) return;
   try { await ovWrite(dumps.map(d => ({ g: d[8], p: d[9], d })), 'load'); } catch (e) { $('ovState').textContent = e.message; }
-};
+}
 
 // ---------- librarian: two sets side by side (td3library.js) ----------
 const LIB = TD3LIB.Library((i, old) => Array.from(TD3.encodeDump(TD3.emptyPattern(16), i >> 4, i & 15, S.codec, [old[10], old[11]])));
@@ -2489,7 +2506,7 @@ $('libSets').addEventListener('click', e => {
   const s = +b.closest('.libSet').dataset.s, k = b.dataset.k, set = LIB.sets[s];
   const file = set.name.replace(/\.(syx|sqs)$/i, '').replace(/[^\w\- ]+/g, '-');
   if (k === 'td3') libRead(s);
-  else if (k === 'file') { LB.fileFor = s; $('libFile').click(); }
+  else if (k === 'file') { LB.fileFor = s; pickPatterns($('libFile'), libFrom); }
   else if (k === 'write') libWrite(s);
   else if (k === 'syx') download(file + '.syx', Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])));
   else if (k === 'sqs') download(file + '.sqs', TD3.buildSqs(set.slots, S.sqsFirmware));
@@ -2508,15 +2525,14 @@ $('libSets').addEventListener('change', e => {
   if (!l || LB.busy) return;
   libLoad(+sel.closest('.libSet').dataset.s, sel.value, 'saved', l.map(TD3LIB.un)); libChanged();
 });
-$('libFile').onchange = async () => {
-  const f = $('libFile').files[0]; $('libFile').value = '';
-  if (!f) return;
+patternInput($('libFile'), libFrom);
+async function libFrom(f) {
   try {
-    const dumps = dumpsOf(new Uint8Array(await f.arrayBuffer()));
-    if (!dumps.length) { libSay('no TD-3 patterns in this file'); return; }
+    const buf = new Uint8Array(await f.arrayBuffer()), dumps = dumpsOf(buf);
+    if (!dumps.length) { alert(noPatterns(f.name, buf)); return; }
     libLoad(LB.fileFor, f.name, 'file', dumps); libChanged();
-  } catch (e) { libSay(e.message); }
-};
+  } catch (e) { alert(e.message); }
+}
 // dragging: a pattern, a side, a bank, or everything marked. Finger: hold, then drag.
 function libAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('#libSets [data-i]') : null; }
 function libTarget(x, y) {
@@ -2846,19 +2862,18 @@ async function sgAddSlot(g, p, target) {
   });
   if (SG.follower) sgLog(target && target.replace != null ? `swapped song step ${target.replace + 1} → ${name}` : `added ${name}`, 'wr');
 }
-$('sgFileBtn').onclick = () => $('sgFile').click();
-$('sgFile').onchange = async () => {
-  const f = $('sgFile').files[0]; $('sgFile').value = '';
-  if (!f) return;
+$('sgFileBtn').onclick = () => pickPatterns($('sgFile'), sgFrom);
+patternInput($('sgFile'), sgFrom);
+async function sgFrom(f) {
   const buf = new Uint8Array(await f.arrayBuffer());
   let dumps;
   try { dumps = TD3.isSqs(buf) ? TD3.parseSqs(buf).dumps : splitSyx(buf); } catch (e) { alert(e.message); return; }
   dumps = dumps.filter(d => TD3.isPatternDump(d));
-  if (!dumps.length) { alert('No TD-3 patterns in this file.'); return; }
+  if (!dumps.length) { alert(noPatterns(f.name, buf)); return; }
   SG.src = dumps.map(d => ({ d, name: d[8] < 4 && d[9] < 16 ? slotName(d[8], d[9]).replace(/ /g, '') : 'pattern' }));
   $('sgSrcName').textContent = f.name;
   renderSongSrc();
-};
+}
 $('sgSrc').addEventListener('click', e => {
   const t = e.target.closest('.tile'); if (!t) return;
   const s = SG.src[+t.dataset.i];
