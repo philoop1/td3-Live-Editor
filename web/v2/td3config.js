@@ -921,6 +921,7 @@
     const trW = document.getElementById('edTrWrap');
     if (trW) { trW.hidden = !ui.trShown; $('edTr').disabled = !ui.trEnabled; trW.title = ui.trMsg || 'Plus firmware: transposes the playing pattern at once (48, 0 to +12 semitones), like the transpose key'; }
     if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
+    $('tcIwHint').hidden = !ui.iwShown;
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     setRender();
@@ -1041,7 +1042,8 @@
           <label>Track <select id="tcPTrack">${[0, 1, 2, 3, 4, 5, 6].map(t => `<option value="${t}">${t + 1}</option>`).join('')}</select></label>
           <button id="tcPTrk" class="tcEep">Read track</button></div>
         <div id="tcPOut" style="margin-top:6px"></div>
-        <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label></div>
+        <div class="row" style="margin-top:8px"><label title="Reads 0x1A78 and 0x1CAC (4 bytes each) about every 150 ms while on: the keys held on the TD-3 right now. A short press stays visible for 2 s."><input id="tcKeyMon" type="checkbox"> Key monitor</label>
+          <span id="tcIwHint" class="muted" hidden>Write at once (78, stage 2): every change in the editor goes to the TD-3 and plays at once.</span></div>
         <div id="tcKeyMonOut" style="font: 13px/1.5 Consolas, monospace; white-space: pre; color: var(--text)"></div>
       </div>
       <span id="tcTrState" hidden></span>
