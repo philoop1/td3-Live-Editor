@@ -4,14 +4,14 @@
   const KEYS = ['notes', 'rests', 'ties', 'slides', 'accents'];
   // mode 'mutate': only `strength` % of the steps are touched, notes move from where they are.
   // mode 'new': every step is rolled, notes lie around the centre (the root), the others are the root.
-  const DEFAULTS = { mode: 'mutate', strength: 30, range: 7, scale: true,
+  const DEFAULTS = { mode: 'mutate', strength: 30, range: 7,
     notes: 80, rests: 20, ties: 10, slides: 20, accents: 25,
     on: { notes: true, rests: true, ties: true, slides: true, accents: true } };
   const P = (name, o) => ({ name, o: clean(o) });
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   function clean(o) {              // stored settings may be old or broken
     o = o && typeof o === 'object' ? o : {};
-    const r = { mode: o.mode === 'new' ? 'new' : 'mutate', strength: num(o.strength, 1, 100, DEFAULTS.strength), range: num(o.range, 1, 24, DEFAULTS.range), scale: o.scale !== false, on: {} };
+    const r = { mode: o.mode === 'new' ? 'new' : 'mutate', strength: num(o.strength, 1, 100, DEFAULTS.strength), range: num(o.range, 1, 24, DEFAULTS.range), on: {} };
     for (const k of KEYS) { r[k] = num(o[k], 0, 100, DEFAULTS[k]); r.on[k] = !(o.on && o.on[k] === false); }
     return r;
   }
@@ -34,8 +34,10 @@
     const near = (from) => {        // another note within the range
       const c = [];
       for (let n = Math.max(env.lo, from - o.range); n <= Math.min(env.hi, from + o.range); n++) if (n !== from && fits(n)) c.push(n);
-      return c.length ? c[Math.floor(rnd() * c.length)] : from;
+      return c.length ? c[Math.floor(rnd() * c.length)] : onScale(from);
     };
+    // a note that keeps its place still has to be in the scale
+    const onScale = n => { for (let d = 0; d < 12; d++) for (const x of [n - d, n + d]) if (x >= env.lo && x <= env.hi && fits(x)) return x; return n; };
     const ks = (env.ks || [...Array(L).keys()]).filter(k => k < L).sort((a, b) => a - b);
     const touched = new Set(ks.filter(() => o.mode === 'new' || hit(o.strength)));
     let last = null;                // the note before, for a rest that becomes a note
@@ -53,7 +55,7 @@
         if (to === 'rest') { s.note = null; s.accent = s.slide = false; }
         else if (to === 'note') {
           const from = was === 'rest' || s.note == null ? (last == null ? centre : last) : s.note;
-          s.note = !o.on.notes ? from : o.mode === 'new' ? (hit(o.notes) ? near(centre) : centre) : hit(o.notes) ? near(from) : from;
+          s.note = !o.on.notes ? from : o.mode === 'new' ? (hit(o.notes) ? near(centre) : centre) : hit(o.notes) ? near(from) : onScale(from);
           if (o.on.accents) s.accent = hit(o.accents);
         }
       }

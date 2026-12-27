@@ -93,23 +93,37 @@
   #scaleBox, #rndBox { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
   .scRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .scRow .scName { min-width: 3.2em; }
-  #rnRows { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px 26px; }
-  .rnRow { display: grid; grid-template-columns: 9.5em 1fr 3.4em; gap: 10px; align-items: center; min-height: 28px; }
-  .rnRow input[type=range] { width: 100%; min-width: 0; accent-color: var(--note); }
-  .rnRow output { text-align: right; }
-  .rnRow.off input[type=range] { opacity: .45; }
+  /* one tile per chance: the tile itself is the slider, filled up to its value */
+  #rnRows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .rnRow { --c: var(--note); position: relative; height: 46px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+  .rnRow:hover, .rnRow:focus-within { border-color: var(--c); }
+  .rnRow input { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: ew-resize; touch-action: pan-y;
+    background: linear-gradient(to right, color-mix(in srgb, var(--c) 38%, var(--bg)) var(--v), transparent var(--v)); }
+  .rnRow input:focus { outline: none; }
+  .rnRow input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 46px; background: var(--c); border-radius: 2px; }
+  .rnRow input::-moz-range-thumb { width: 3px; height: 46px; border: 0; background: var(--c); border-radius: 2px; }
+  .rnRow .rnLab { position: absolute; left: 6px; top: 8px; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 6px; font-weight: 600; pointer-events: none; }
+  .rnRow button.rnLab { pointer-events: auto; background: none; border: 0; color: var(--text); }
+  .rnRow button.rnLab::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--c); background: var(--c); }
+  .rnRow.off button.rnLab::before { background: none; }
+  .rnRow output { position: absolute; right: 12px; top: 12px; font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .rnRow.off input { background: none; cursor: default; }
+  .rnRow.off input::-webkit-slider-thumb { visibility: hidden; }
+  .rnRow.off input::-moz-range-thumb { visibility: hidden; }
+  #rn_accents { --c: var(--accent); } #rn_slides { --c: var(--slide); } #rn_ties { --c: var(--good); } #rn_rests { --c: #a9b6cc; }
+  #rnRoll { height: 46px; border-radius: 8px; font-size: 16px; font-weight: 600; background: #1d4450; border-color: var(--note); }
+  @media (max-width: 760px) { #rnRows { grid-template-columns: repeat(2, 1fr); } }
   .rnOwn { display: inline-flex; }
   .rnOwn button:first-child { border-radius: 6px 0 0 6px; }
   .rnOwn button:last-child { border-radius: 0 6px 6px 0; border-left: 0; padding: 4px 8px; }
   .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
   #scRoots button { min-width: 34px; }
+  #scFams { flex: 1 1 0; min-width: 240px; }
   #scNotes button { min-width: 34px; text-align: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--dim); }
   #scNotes button.in { background: var(--note); border-color: var(--note); color: #0b0e13; font-weight: 600; }
   #scNotes button.root { border-color: var(--slide); }
   #scNotes button.root.in { background: var(--slide); }
-  .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 12px 10px; }
-  .scWin h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--note); }
-  .scWin h3:not(:first-child) { margin-top: 10px; }
+  .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 10px; }
   .scWin button:not(.on) { background: var(--panel); }
   #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
   #rotateHint { display: none; }
@@ -276,16 +290,16 @@
         <div class="scRow"><span class="scName">Presets</span><span id="rnPresets" class="scBtns"></span>
           <span class="scRow" style="gap:4px"><input id="rnName" type="text" maxlength="24" placeholder="own preset name" style="width:150px"><button id="rnSave" title="Keeps the settings below under this name">Save preset</button></span></div>
         <div class="scRow"><span class="scName">Mode</span><span class="scBtns"><button id="rnMutate" title="Changes some steps of the pattern that is there">Mutate</button><button id="rnNew" title="Rolls every step from scratch">New</button></span>
-          <label id="rnScaleL"><input id="rnScale" type="checkbox"> <span id="rnScaleT"></span></label></div>
-        <div id="rnRows" class="scWin"></div>
-        <div class="scRow"><button id="rnRoll" class="primary">🎲 Roll</button><button id="rnOrig" disabled title="The pattern as it was before the first roll">Original</button><span id="rnInfo"></span><button id="rnClose" style="margin-left:auto" title="Closes the randomizer, the pattern stays">▴ Close</button></div>
+          <span id="rnScaleT"></span></div>
+        <div id="rnRows"><button id="rnRoll">🎲 Roll</button></div>
+        <div class="scRow"><button id="rnOrig" disabled title="The pattern as it was before the first roll">Original</button><span id="rnInfo"></span><button id="rnClose" style="margin-left:auto" title="Closes the randomizer, the pattern stays">▴ Close</button></div>
       </div>
       <div id="scaleBox" hidden>
         <div class="scRow"><span class="scName">Root</span><span id="scRoots" class="scBtns"></span>
           <span class="scRow"><span class="scName">Notes</span><span id="scNotes" class="scBtns"></span></span></div>
         <div class="scRow"><span class="scName">Scale</span><span id="scFams" class="scBtns"></span></div>
         <div id="scModes" class="scWin" hidden></div>
-        <div class="scRow"><button id="scOrig" disabled title="The notes as they were before the scale">Original</button><span id="scInfo"></span><button id="scClose" style="margin-left:auto" title="Closes the scale menu, the notes stay">▴ Close</button></div>
+        <div class="scRow"><span id="scInfo"></span><button id="scClose" style="margin-left:auto" title="Closes the scale menu, the notes stay">▴ Close</button></div>
       </div>
     </div>
 
@@ -642,7 +656,7 @@ function undoRedo(dir) {
   save('td3.edit', S.edit); S.editDirty = true;
   syncLen();
   updateUndo(); draw(); scheduleAutoWrite();
-  if (!$('scaleBox').hidden) { SC.mode = SC.cust = null; scRender(); }
+  if (!$('scaleBox').hidden) scRender();
   rnRender();
 }
 $('undoBtn').onclick = () => undoRedo(-1);
@@ -930,10 +944,17 @@ $('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
 // ---------- scale: root + mother scale + mode pull the notes onto a scale ----------
 // SC.base = the notes before the scale: trying another mode or root starts from them again, so
 // nothing gets lost on the way. Any other edit (or other marked notes) makes a new base.
-const SC = Object.assign({ root: 0, fam: null }, load('td3.scale'), { mode: null, cust: null, base: null, last: null });   // mode: {f, g, d}; cust: own steps, made by clicking the notes
+// The scale stays on until Off, also with the menu closed: the randomizer keeps to it.
+const SC = { root: 0, fam: null, mode: null, cust: null, base: null, last: null };   // mode: {f, g, d}; cust: own steps, made by clicking the notes
+{
+  const o = load('td3.scale') || {}, f = TD3SCALE.FAMILIES.findIndex(x => x.key === o.key), g = f >= 0 && TD3SCALE.FAMILIES[f].groups[o.g];
+  if (o.root >= 0 && o.root < 12) SC.root = o.root;
+  if (g && TD3SCALE.choices(g)[o.d]) { SC.fam = f; SC.mode = { f, g: o.g, d: o.d }; }
+  if (Array.isArray(o.cust) && o.cust.length && o.cust.every(x => x >= 0 && x < 12)) SC.cust = o.cust;
+}
 const SC_NOTES = [...Array(12).keys()].map(i => TD3.noteName(24 + i).replace(/\d+$/, ''));
 const SC_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-function scSave() { save('td3.scale', { root: SC.root, fam: SC.fam, used: SC.used }); }
+function scSave() { const m = SC.mode; save('td3.scale', { root: SC.root, cust: SC.cust, key: m ? TD3SCALE.FAMILIES[m.f].key : null, g: m ? m.g : 0, d: m ? m.d : 0 }); }
 function scTargets() {
   const L = S.edit.length, notes = k => k < L && S.edit.steps[k].mode === 'note';
   const ks = [...S.sel].filter(notes).sort((a, b) => a - b);
@@ -950,26 +971,29 @@ function scPut(noteOf) {
   changed();
   SC.last = TD3.clonePattern(S.edit);
 }
-// the steps shown: own ones, else the chosen mode, else the first scale of the tab, else all twelve
-function scShown() {
-  const fam = TD3SCALE.FAMILIES[SC.fam];
-  return SC.cust || (SC.mode ? scSteps(SC.mode) : fam && TD3SCALE.choices(fam.groups[0])[0].steps) || SC_NOTES.map((_, i) => i);
-}
+// the scale that is on: { root, steps, name }, null = off
+function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
 function scToggle(i) {          // a click on note i: in or out of the scale, heard at once
-  const x = (i - SC.root + 12) % 12, st = scShown();
+  const x = (i - SC.root + 12) % 12, on = scOn(), st = on ? on.steps : SC_NOTES.map((_, k) => k);
   const next = st.includes(x) ? st.filter(y => y !== x) : [...st, x].sort((a, b) => a - b);
   if (!next.length) return;     // at least one note stays
   SC.cust = next; scApply();
 }
-function scApply() { if ((SC.cust || SC.mode) && S.mode === 'edit') { const st = scShown(); SC.used = { root: SC.root, steps: st, name: SC.cust ? 'own scale' : scChoice(SC.mode).name }; scSave(); rnRender(); scPut(n => TD3SCALE.snap(n, SC.root, st, NOTE_MIN, NOTE_MAX)); } scRender(); }
+function scApply() {
+  const on = scOn(); scSave();
+  if (on && S.mode === 'edit') scPut(n => TD3SCALE.snap(n, on.root, on.steps, NOTE_MIN, NOTE_MAX));
+  scRender(); rnRender();
+}
 function scRender() {
   const btn = (txt, on, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.className = on ? 'on' : ''; if (title) b.title = title; b.onclick = fn; return b; };
   const names = st => st.map(x => SC_NOTES[(SC.root + x) % 12]).join(' ');
-  $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { if (!scValid()) SC.mode = SC.cust = null; SC.root = i; scSave(); scApply(); })));
-  $('scFams').replaceChildren(...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, SC.fam === i, 'Shows its modes', () => { if (SC.fam !== i) SC.mode = null; SC.cust = null; SC.fam = i; scSave(); scRender(); })));
-  const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
+  $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { SC.root = i; scApply(); })));
+  const on = scOn();
+  $('scFams').replaceChildren(btn('Off', !on, 'No scale: the notes go back to what they were, all twelve notes are allowed', scOff),
+    ...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, !!on && SC.fam === i, '', () => { SC.fam = i; SC.mode = { f: i, g: 0, d: 0 }; SC.cust = null; scApply(); })));
+  const win = $('scModes'), fam = on && TD3SCALE.FAMILIES[SC.fam];
   // which notes belong to the scale; a click takes a note out or in
-  const st = scShown();
+  const st = on ? on.steps : SC_NOTES.map((_, i) => i);
   $('scNotes').replaceChildren(...SC_NOTES.map((n, i) => {
     const on = TD3SCALE.inScale(i, SC.root, st);
     const el = btn(n, false, on ? `${n} belongs to the scale – click takes it out` : `${n} is not in the scale – click adds it`, () => scToggle(i));
@@ -978,24 +1002,23 @@ function scRender() {
   }));
   win.hidden = !fam; win.replaceChildren();
   if (fam) fam.groups.forEach((g, gi) => {
-    const h = document.createElement('h3'); h.textContent = fam.name + (g.scales ? ' scales' : ' modes');
     const box = document.createElement('div'); box.className = 'scBtns';
     TD3SCALE.choices(g).forEach(({ name }, d) => {
       const m = { f: SC.fam, g: gi, d }, on = !SC.cust && !!SC.mode && SC.mode.f === m.f && SC.mode.g === gi && SC.mode.d === d;
       box.append(btn((g.scales ? '' : SC_ROMAN[d] + ' · ') + name, on, names(scSteps(m)), () => { SC.mode = m; SC.cust = null; scApply(); }));
     });
-    win.append(h, box);
+    win.append(box);
   });
-  const m = SC.mode;
-  $('scOrig').disabled = !(m || SC.cust) || !SC.base;
-  $('scInfo').textContent = SC.cust ? `${SC_NOTES[SC.root]} own scale: ${names(SC.cust)}` : m ? `${SC_NOTES[SC.root]} ${scChoice(m).name}: ${names(scSteps(m))}` : 'Choose a mode or click the notes: the marked notes (or all) move to the nearest note of the scale.';
+  $('scInfo').textContent = on ? `${SC_NOTES[on.root]} ${on.name}: ${names(on.steps)}` : 'Choose a scale or click the notes: the marked notes (or all) move to the nearest note of the scale.';
 }
 $('scClose').onclick = () => $('scaleBtn').click();
-$('scOrig').onclick = () => { if (scValid()) scPut(n => n); SC.mode = SC.cust = SC.used = null; scSave(); scRender(); rnRender(); };
+function scOff() {                // back to the original notes, unless something else was edited since
+  if (scValid()) scPut(n => n);
+  SC.fam = SC.mode = SC.cust = SC.base = null; scSave(); scRender(); rnRender();
+}
 $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
   $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleBtn').textContent = open ? 'Scale ▴' : 'Scale ▾';
-  SC.mode = SC.cust = null; SC.base = null;
   if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
 
@@ -1027,35 +1050,31 @@ function rnRender() {
       return w;
     }));
   $('rnMutate').className = o.mode === 'mutate' ? 'on' : ''; $('rnNew').className = o.mode === 'new' ? 'on' : '';
-  const u = SC.used;
-  $('rnScale').checked = !!u && o.scale; $('rnScale').disabled = !u;
-  $('rnScaleT').textContent = u ? `Stay in ${SC_NOTES[u.root]} ${u.name}` : 'All twelve notes (choose a scale in the Scale menu)';
-  for (const [k, , , , unit] of RN_ROWS) {
+  const u = scOn();
+  $('rnScaleT').textContent = u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : 'Scale off: all twelve notes';
+  for (const [k, , lo, hi, unit] of RN_ROWS) {
     const row = $('rn_' + k), off = k === 'strength' ? o.mode === 'new' : !o.on[k === 'range' ? 'notes' : k];
     row.classList.toggle('off', off);
-    const [sl, cb] = [row.querySelector('[type=range]'), row.querySelector('[type=checkbox]')];
-    sl.value = o[k]; sl.disabled = off; if (cb) cb.checked = !off;
+    const sl = row.querySelector('input'), b = row.querySelector('button');
+    sl.value = o[k]; sl.disabled = off; if (b) b.setAttribute('aria-pressed', !off);
+    row.style.setProperty('--v', (o[k] - lo) / (hi - lo) * 100 + '%');
     row.querySelector('output').textContent = k === 'strength' && off ? 'all' : off ? 'stays' : unit === '%' ? o[k] + ' %' : '±' + o[k];
   }
   $('rnOrig').disabled = !rnValid();
 }
 for (const [k, name, lo, hi, , tip] of RN_ROWS) {
-  const row = document.createElement('div'), lab = document.createElement('label'), sl = document.createElement('input');
-  row.className = 'rnRow'; row.id = 'rn_' + k; row.title = tip;
-  if (TD3RANDOM.KEYS.includes(k)) {
-    const cb = document.createElement('input'); cb.type = 'checkbox'; lab.title = 'Off: ' + name.toLowerCase() + ' stay as they are';
-    cb.onchange = () => { const o = TD3RANDOM.clean(RN.o); o.on[k] = cb.checked; rnUse(o); };
-    lab.append(cb, ' ');
-  }
-  lab.append(name);
+  const row = document.createElement('div'), sl = document.createElement('input'), sw = TD3RANDOM.KEYS.includes(k);
+  const lab = document.createElement(sw ? 'button' : 'span');
+  row.className = 'rnRow'; row.id = 'rn_' + k; row.title = tip; lab.className = 'rnLab'; lab.textContent = name;
+  if (sw) { lab.title = 'On / off. Off: ' + name.toLowerCase() + ' stay as they are'; lab.onclick = () => { const o = TD3RANDOM.clean(RN.o); o.on[k] = !o.on[k]; rnUse(o); }; }
   Object.assign(sl, { type: 'range', min: lo, max: hi, step: 1, ariaLabel: name });
   sl.oninput = () => rnUse(Object.assign({}, RN.o, { [k]: Number(sl.value) }));
-  row.append(lab, sl, document.createElement('output')); $('rnRows').append(row);
+  row.append(sl, lab, document.createElement('output')); $('rnRows').insertBefore(row, $('rnRoll'));
 }
 function rnRoll() {
   if (S.mode !== 'edit') return;
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
-  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = RN.o.scale && SC.used;
+  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scOn();
   const env = { ks: sel.length ? sel : null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX };
   let q; // a small mutation may hit nothing: roll again, so that a click does something
   for (let i = 0; i < 40; i++) { q = TD3.normalize(TD3RANDOM.roll(S.edit, RN.o, env)); if (!TD3.patternsEqual(q, S.edit)) break; }
@@ -1068,7 +1087,7 @@ $('rnRoll').onclick = rnRoll;
 $('rnOrig').onclick = () => { if (!rnValid()) return; S.edit = TD3.clonePattern(RN.base); changed(); RN.base = null; $('rnInfo').textContent = 'Back to the pattern before the rolls'; rnRender(); };
 $('rnMutate').onclick = () => rnUse(Object.assign({}, RN.o, { mode: 'mutate' }));
 $('rnNew').onclick = () => rnUse(Object.assign({}, RN.o, { mode: 'new' }));
-$('rnScale').onchange = () => rnUse(Object.assign({}, RN.o, { scale: $('rnScale').checked }));
+
 $('rnSave').onclick = () => {
   const name = $('rnName').value.trim();
   if (!name) { $('rnInfo').textContent = 'Type a name for the preset first'; $('rnName').focus(); return; }
@@ -2794,7 +2813,7 @@ const HELP = {
   '#rnMutate': ['Mutate', 'Keeps the pattern and changes only some steps (Strength). Every roll goes on from the last one, so the pattern wanders.'],
   '#rnNew': ['New', 'Rolls every step from scratch. The notes lie around the root in octave 2.'],
   '#rnPresets': ['Presets', 'Ready-made settings and your own ones. A preset only sets the sliders; Roll then changes the pattern.'],
-  '#rnRows': ['Chances', 'How likely each thing happens on a step. Without the tick that property stays as it is.'],
+  '#rnRows': ['Chances', 'How likely each thing happens on a step. Drag in a tile to set it. A click on the name switches it off: that property then stays as it is.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
   '#restoreBtn': ['Restore', 'Writes the slot back as it was when the app first opened it in this session, also after you had other slots open. Undo can bring your edits back. Closing or reloading the app forgets it.'],
@@ -2819,8 +2838,8 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
-  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Original or Undo brings them back. Click Scale again to close the menu.'],
-  '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
+  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click Scale again to close the menu.'],
+  '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],

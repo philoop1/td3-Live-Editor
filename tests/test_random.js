@@ -25,6 +25,9 @@ test('new: inside range, limits and scale', () => {
     if (s.mode === 'note') { assert.ok(s.note >= 24 && s.note <= 60); assert.ok([0, 3, 5, 7, 10].includes((s.note - 9 + 120) % 12)); }
   }));
 });
+test('mutate at full strength: every note ends in the scale, moved or not', () => {
+  many({ mode: 'mutate', strength: 100, notes: 30 }, { root: 2, steps: [0, 3, 5, 7, 10] }, q => q.steps.forEach(s => { if (s.mode === 'note') assert.ok([0, 3, 5, 7, 10].includes((s.note - 2 + 120) % 12)); }));
+});
 test('only the given steps are rolled', () => {
   many({ mode: 'new' }, { ks: [8, 9] }, q => { const b = base(); for (let i = 0; i < 16; i++) if (i < 7 || i > 10) assert.strictEqual(TD3.stepSig(q.steps[i]), TD3.stepSig(b.steps[i]), 'step ' + i); });
 });
