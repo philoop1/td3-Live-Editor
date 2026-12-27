@@ -161,10 +161,16 @@ TRIG rate). The TD-3 only listens to the source you chose, everything else is ig
 
 With two TD-3s, each has its own setting.
 
-**Web app Play button:** it sends MIDI Start over USB, and with **Send clock** also the clock. The
-TD-3 only follows it on source **USB** (key 3). On MIDI DIN (for example left over from Ableton on the
-cable), it ignores the app and does not start. Without Send clock only Start is sent: on USB the TD-3
-then waits for a clock that never comes, so tick Send clock or use Int.
+**Web app Play button:** it sends MIDI Start (and with **Send clock** the clock, at the BPM next to
+it) to the port chosen as **Out** in Config. Which sync source the TD-3 needs depends on that port:
+
+| Out in the web app | TD-3 sync source |
+|---|---|
+| **TD-3** (the USB cable) | **USB** (white key 3) |
+| a MIDI interface whose MIDI OUT goes to the TD-3's MIDI IN | **MIDI DIN** (white key 2) |
+
+On any other source (also Int) the TD-3 ignores the app and does not start. Tick **Send clock**: with
+only Start, the TD-3 waits for a clock that never comes.
 
 ### 2.8 Start with external MIDI clock (no MIDI Start)
 

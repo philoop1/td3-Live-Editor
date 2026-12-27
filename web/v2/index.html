@@ -242,7 +242,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 (MIDI Start) – with Send clock also the clock at the BPM (TD-3 on external / MIDI clock); again: Stop">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
-      <label title="Send MIDI clock at the BPM with Start. The TD-3 follows only on sync source USB (sync page: BACK + WRITE/NEXT, white key 3); on MIDI DIN it ignores the app"><input id="sendClock" type="checkbox"> Send clock</label>
+      <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
@@ -2595,7 +2595,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop over USB); with Send clock the app also sends the clock at the BPM. The TD-3 must be on sync source USB (BACK + WRITE/NEXT, white key 3) – on MIDI DIN it ignores the app.'],
+  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop over USB); with Send clock the app also sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
