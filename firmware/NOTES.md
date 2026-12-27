@@ -1035,3 +1035,4 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Vergleich gegen 7d: nur 0x0800A448–A4E5, 0x0800DADD–DAF5, 0x0800DB5F–DB6D und der Sprung bei 0x0800FF5C. Selbsttest ok.
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7e.syx`: Checksumme 0x5656F2, Image-sha256 48e47dcb6089, Datei-sha256 d9ac37bdb465. Patch `patches/plus-stage7e.json` (97 Läufe), Rundlauf byte-gleich; Web-Tab lädt jetzt 7e (Tests angepasst, alle grün).
 - Am Gerät noch nicht getestet.
+- 27.12.2026 am Gerät bestätigt (Nutzer): Stufe 7e läuft. MIDI-Sync geht wieder, Start ohne MIDI Start auf Step 1 funktioniert.
