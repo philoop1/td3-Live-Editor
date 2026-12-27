@@ -1019,6 +1019,7 @@ function scOff() {                // back to the original notes, unless somethin
 }
 $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
+  if (open) rnOpen(null);        // one box at a time: Scale, Randomize or Mutate
   $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleBtn').textContent = open ? 'Scale ▴' : 'Scale ▾';
   if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
@@ -1099,6 +1100,7 @@ $('rnSave').onclick = () => {
 };
 $('rnName').onkeydown = ev => { if (ev.key === 'Enter') $('rnSave').click(); };
 function rnOpen(mode) {           // null = close; the other button switches over
+  if (mode && !$('scaleBox').hidden) $('scaleBtn').click();
   $('rndBox').hidden = !mode; if (mode) RN.mode = mode;
   for (const [id, m, txt] of [['rndBtn', 'new', 'Randomize '], ['mutBtn', 'mutate', 'Mutate ']]) { $(id).classList.toggle('on', mode === m); $(id).textContent = txt + (mode === m ? '▴' : '▾'); }
   if (mode) { $('rnInfo').textContent = ''; rnRender(); $('rndBox').scrollIntoView({ block: 'nearest' }); }
