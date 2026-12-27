@@ -95,6 +95,9 @@
   .scRow .scName { min-width: 3.2em; }
   .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
   #scRoots button { min-width: 34px; }
+  #scNotes span { min-width: 34px; text-align: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--dim); }
+  #scNotes span.in { background: var(--note); border-color: var(--note); color: #0b0e13; font-weight: 600; }
+  #scNotes span.root { background: var(--slide); border-color: var(--slide); }
   .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 12px 10px; }
   .scWin h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--note); }
   .scWin h3:not(:first-child) { margin-top: 10px; }
@@ -261,7 +264,8 @@
         <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
       </span>
       <div id="scaleBox" hidden>
-        <div class="scRow"><span class="scName">Root</span><span id="scRoots" class="scBtns"></span></div>
+        <div class="scRow"><span class="scName">Root</span><span id="scRoots" class="scBtns"></span>
+          <span class="scRow"><span class="scName">Notes</span><span id="scNotes" class="scBtns"></span></span></div>
         <div class="scRow"><span class="scName">Scale</span><span id="scFams" class="scBtns"></span></div>
         <div id="scModes" class="scWin" hidden></div>
         <div class="scRow"><button id="scOrig" disabled title="The notes as they were before the scale">Original</button><span id="scInfo"></span></div>
@@ -931,8 +935,16 @@ function scRender() {
   const btn = (txt, on, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.className = on ? 'on' : ''; if (title) b.title = title; b.onclick = fn; return b; };
   const notes = m => scSteps(m).map(x => SC_NOTES[(SC.root + x) % 12]).join(' ');
   $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { if (!scValid()) SC.mode = null; SC.root = i; scSave(); scApply(); })));
-  $('scFams').replaceChildren(...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, SC.fam === i, 'Shows its modes', () => { SC.fam = i; scSave(); scRender(); })));
+  $('scFams').replaceChildren(...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, SC.fam === i, 'Shows its modes', () => { if (SC.fam !== i) SC.mode = null; SC.fam = i; scSave(); scRender(); })));
   const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
+  // which notes belong to the scale: the chosen mode, before that the mother scale itself
+  const st = SC.mode ? scSteps(SC.mode) : fam ? fam.groups[0].steps : [];
+  $('scNotes').replaceChildren(...SC_NOTES.map((n, i) => {
+    const el = document.createElement('span'), on = TD3SCALE.inScale(i, SC.root, st);
+    el.textContent = n; el.className = (on ? 'in' : '') + (on && i === SC.root ? ' root' : '');
+    el.title = on ? `${n}: ${SC_ROMAN[st.indexOf((i - SC.root + 12) % 12)]} of the scale` : `${n}: not in the scale`;
+    return el;
+  }));
   win.hidden = !fam; win.replaceChildren();
   if (fam) fam.groups.forEach((g, gi) => {
     const h = document.createElement('h3'); h.textContent = fam.name + (g.name ? ' – ' + g.name : '') + ' modes';
@@ -2687,6 +2699,7 @@ const HELP = {
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
   '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Original or Undo brings them back.'],
+  '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. Before you choose a mode it shows the mother scale.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
