@@ -194,7 +194,7 @@
   <span class="row tabs" style="gap:4px">
     <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
-    <button id="tabConfig" title="MIDI ports and channels, timing, and the TD-3's own settings, poly chain, CV calibration and firmware (replaces SynthTribe)">⚙ Config</button>
+    <button id="tabConfig" title="MIDI ports and channels, and the TD-3's own settings, poly chain, CV calibration and firmware (replaces SynthTribe)">⚙ Config</button>
     <button id="tabFw" title="Flash the TD-3: rv0's n0nx0xed, with or without the plus patch, or Behringer's firmware">⬆ Firmware</button>
   </span>
   <span id="midiState" class="pill">MIDI …</span>
@@ -304,21 +304,12 @@
   <div id="tkBars"></div>
 </div>
 <div id="configView" class="panel" hidden>
-  <h2>MIDI · Timing</h2>
+  <h2>MIDI</h2>
   <div class="row" id="cfgMidi">
     <label>In <select id="inSel"></select></label>
     <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
     <label>Out <select id="outSel"></select></label>
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
-    <span id="cfgTiming" class="row" style="margin-left:12px">
-    <label title="How the app knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), or the app sends the clock itself">Timing <select id="sgMode">
-      <option value="clock">TD-3 clock</option>
-      <option value="notes">Trigger (notes)</option>
-      <option value="master">App clock</option>
-      <option value="ram" disabled title="The app reads the playing step from the TD-3 memory (plus firmware); works with any sync source">TD-3 RAM (plus)</option>
-    </select></label>
-    <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
-    </span>
   </div>
   <p id="midiHint" class="warn" hidden></p>
 </div>
@@ -332,9 +323,18 @@
       <select id="sgSide"><option value="0">A</option><option value="1">B</option></select>
       <select id="sgSlot"></select>
       <label><input id="sgLoop" type="checkbox"> Loop song</label>
+      <span id="cfgTiming" class="row">
+      <label title="How the song player knows where the TD-3 is: from its MIDI clock, from its notes alone (trigger setup), the app sends the clock itself, or (plus) from the TD-3 memory">Timing <select id="sgMode">
+        <option value="clock">TD-3 clock</option>
+        <option value="notes">Trigger (notes)</option>
+        <option value="master">App clock</option>
+        <option value="ram" disabled title="The app reads the playing step from the TD-3 memory (plus firmware); works with any sync source">TD-3 RAM (plus)</option>
+      </select></label>
+      <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
+      </span>
       <button id="sgArm" title="Saves the slot, writes song step 1 into it and starts following the TD-3">● Arm</button>
       <button id="sgStop" disabled title="Stops overwriting (the TD-3 keeps playing what is in the slot)">■ Stop</button>
-      <button id="sgRestore" disabled title="Writes back what the slot held before Arm">↶ Restore slot</button>
+      <button id="sgRestore" disabled title="Writes back what the slot held before Arm">Restore slot</button>
     </div>
     <span id="sgState" class="pill">not armed</span>
   </div>
@@ -2370,7 +2370,7 @@ async function sgArm() {
   if ($('sgMode').value === 'ram' && !(S.plus && S.plus.ramSong)) { await sgAsk('The RAM timing needs the patched firmware (plus) – it was not detected. Pick another timing.', null); return; }
   if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
-  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (↶ Restore slot).`;
+  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (Restore slot).`;
   if (!S.codec.calibrated) q += '\n\n⚠ The pattern format is not confirmed yet (no slot fetched and matched): the app may not recognise what the TD-3 plays.';
   if (!await sgAsk(q, '● Arm')) return;
   sgStop(true);
@@ -2558,7 +2558,7 @@ const HELP = {
   'label:has(> #vstTiming)': ['Timing', 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app. Clock from the TD-3: it runs on its own, the app follows its MIDI clock.'],
   'label:has(> #vstCC)': ['Length CC', 'A CC on this track switches the running slot: value 64 or more = 12 steps, less = 16.'],
   '#vstLearn': ['Learn', 'The next CC that arrives on this track becomes the length CC.'],
-  '#tabConfig': ['Config', 'First MIDI ports and channels and timing, then the TD-3\'s own settings, poly chain, CV calibration and firmware version, read and set by SysEx (replaces SynthTribe). Every message is shown in the log.'],
+  '#tabConfig': ['Config', 'First MIDI ports and channels, then the TD-3\'s own settings, poly chain, CV calibration and firmware version, read and set by SysEx (replaces SynthTribe). Every message is shown in the log.'],
   '#fsBtn': ['Full screen', 'The editor fills the screen.'],
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
@@ -2606,7 +2606,7 @@ const HELP = {
   'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
   '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
   '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
-  'label:has(> #sgMode)': ['Timing', 'For the song player: how it knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
+  'label:has(> #sgMode)': ['Timing', 'How the song player knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
   '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
