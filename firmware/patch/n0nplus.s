@@ -597,9 +597,7 @@ sx:
 @ ph (7b): probability level byte 0x200015F8 (v = 8 - k, 0 = every step plays), random from rng.
 ph:
     push    {lr}
-    movw    r3, #0x15F8
-    movt    r3, #0x2000
-    ldrb    r2, [r3]
+    ldrb.w  r2, [r5, #0x8A4]    @ 7h: r5 = 0x20000D54 -> 0x200015F8 (6 B shorter)
     cbz     r2, php
     bl      0x08003C1E
     cmp.w   r2, r0, lsr #13
@@ -615,6 +613,15 @@ php:
     ldr     r0, [r4, #0x14]
     ldr     r1, [r4, #0x2c]
     pop     {pc}
+@ fbx (7h): MIDI Continue, from 0x080064CA (bl). r6 = 1, fp = 0x20000428, r7 = 0x20001420.
+@ Continue counts like Start for the Start key: flag 0x20001F0A = 1 (rv0's bar sync stays on).
+fbx:
+    str.w   r6, [fp]            @ as before: running = 1
+    strb.w  r6, [r7, #0xAEA]    @ 0x20001F0A = 1
+    bx      lr
+
+@@ region FBH 0x080064CA 4
+    bl      0x0800A316          @ fbx in PR
 @@ region PK 0x0800A4E6 88
 pk:
     push    {r4, r5, r6, lr}

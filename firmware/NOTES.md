@@ -1051,3 +1051,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - Nur beim Schließen gesetzt, nicht laufend. Offen: ob Stock/rv0 LED 8 später selbst neu setzen (Write-Modus verlassen, rv0-Mod-Seite).
 - Vergleich gegen 7f: nur 0x0800A4FC–A53D. Selbsttest ok. `out/…-plus-stage7g.syx`: Checksumme 0x5658F9, Image-sha256 c2b476b419fc, Datei-sha256 e49cb7aed679. Patch `patches/plus-stage7g.json`, Rundlauf byte-gleich, Web-Tab lädt 7g, Tests grün. Am Gerät noch nicht getestet.
 - 27.12.2026: rv0s Loop springt nicht zurück. Die Position läuft normal weiter, und rv0s Step-Engine (0x08004424 → 0x08004BAC, Ziel 0x08005B00) kopiert die Daten des Loop-Steps an die aktuelle Position des Abspielpuffers 0x20000D54. Unsere Extras wirken danach beim Abspielen. Nutzer wollte erst „Extras im Loop-Fenster“ und meldete dann: falscher Alarm, die Parameter werden mit Loop angewendet. Keine Änderung.
+
+## 34. Stufe 7h (gebaut 27.12.2026): Continue zählt wie Start
+
+- MIDI Continue (0x080064BC ff.: Modus 0 → state+0x48 = 2, läuft = 1) setzt jetzt auch das Flag 0x20001F0A: FBH 0x080064CA (`str.w r6,[fp]` → `bl fbx`), fbx am Ende von PR (0x0800A316): `str.w r6,[fp]; strb.w r6,[r7,#0xAEA]; bx lr` (r6 = 1).
+- Platz: ph liest die Probability-Stufe jetzt über r5 = 0x20000D54 (`ldrb.w r2,[r5,#0x8A4]`) statt movw/movt (6 B gespart). PR 54/58.
+- Bei Quelle TRIG verwirft das Gate 0x08004C6C alle Realtime-Nachrichten; Start/Stop dann über den Sync-Eingang (0x08003B20, nur Quelle 3). SPP (CIN 3) wird nicht ausgewertet.
+- Vergleich gegen 7g: nur 0x080064CA–CD und 0x0800A2EC–A31F. Selbsttest ok. `out/…-plus-stage7h.syx`: Checksumme 0x565AB3, Image-sha256 e32181c277e8, Datei-sha256 5a981e5484ff. Patch `patches/plus-stage7h.json` (100 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7h, Tests grün. Am Gerät noch nicht getestet.

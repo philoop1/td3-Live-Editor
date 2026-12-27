@@ -150,8 +150,15 @@ played. While stopped, notes behave as before.
 Set the sync source to MIDI DIN or USB (BACK + WRITE/NEXT, white key 2 or 3). If the clock runs but no
 MIDI Start came (or a MIDI Stop came after it), **Start** starts the pattern on the very next clock tick
 at step 1. Pressing Start again while it plays restarts at step 1, as often as you like. rv0's "wait for
-the next bar" (live delay) is skipped in this case. After a MIDI Start, Start keeps rv0's bar sync,
-whether the TD-3 is running or stopped.
+the next bar" (live delay) is skipped in this case. After a MIDI Start (or MIDI Continue), Start keeps
+rv0's bar sync, whether the TD-3 is running or stopped. MIDI Stop ends that again.
+
+MIDI Start always begins at step 1. MIDI Continue resumes where the TD-3 stopped (Song Position
+Pointer is not evaluated), so start the DAW from the song start if you want step 1.
+
+With the sync source TRIG (white key 4), all MIDI realtime messages (clock, Start, Continue, Stop) are
+ignored; clock and start/stop come from the SYNC IN jack, and the Start key works as in the stock
+firmware.
 
 Note: stages 5b–7d ignored MIDI clock, Start and Stop completely (a register bug); fixed in 7e.
 
@@ -195,7 +202,7 @@ You need: the plus `.syx` file, the TD-3 on USB, Python 3 on Windows. Close the 
 Ableton and any other program that uses the TD-3's MIDI port first.
 
 ```powershell
-python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7g.syx
+python firmware\flash.py firmware\out\td-3-n0nx0xed_30.3.0-plus-stage7h.syx
 ```
 
 The script:
