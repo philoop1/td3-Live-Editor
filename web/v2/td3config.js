@@ -1002,6 +1002,10 @@
           <label class="tcMono" title="Mono only"><span class="tcName">Priority</span> <select id="tcPolyPrio"><option value="0">Low</option><option value="1">High</option><option value="2" selected>Last</option></select></label>
           <span class="row" style="gap:6px"><button id="tcPolyOn">Enable</button> <button id="tcPolyOff">Disable</button></span>
         </div>
+      </div>
+      <div class="tcBox" style="flex-basis:100%"><h3>Patched firmware features</h3>
+        <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
+        <div id="tcPatchList"></div>
       </div></div>
     </div>
 
@@ -1027,13 +1031,9 @@
       <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
     </details>
 
-    <details class="tcSec tcFold" id="tcDevBox"><summary title="Firmware features, memory reads and the MIDI log – not needed for playing"><h2>Developer</h2></summary>
-      <h2>Patched firmware</h2>
-      <div class="tcBox"><h3>Features</h3>
-        <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
-        <div id="tcPatchList"></div>
-      </div>
+    <details class="tcSec tcFold" id="tcDevBox"><summary title="Memory reads and the MIDI log – not needed for playing"><h2>Developer</h2></summary>
       <div id="tcPatchTools" hidden style="margin-top:8px">
+        <h2>Memory reads</h2>
         <div class="row"><label>Address (hex) <input id="tcPAddr" value="03F4" style="width:70px"></label>
           <label>Bytes <input id="tcPN" type="number" min="1" max="32" value="16" style="width:56px"></label>
           <button id="tcPRam" class="tcRam">Read RAM</button> <button id="tcPEep" class="tcEep">Read EEPROM</button>
