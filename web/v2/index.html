@@ -215,7 +215,6 @@
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
         <label id="edTrWrap" hidden>Transpose <select id="edTr"></select></label>
-        <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
         <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
         <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step). On = length 12, off = the length from before"><input id="tripSw" type="checkbox"> tripl</label>
@@ -242,6 +241,8 @@
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
       <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
+        <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
+        <button id="scaleBtn" disabled title="Not built yet: will pull the notes to a scale">Scale</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
         <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
@@ -2597,6 +2598,7 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
+  '#scaleBtn': ['Scale', 'Not built yet: will pull the notes of the pattern to a scale.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
