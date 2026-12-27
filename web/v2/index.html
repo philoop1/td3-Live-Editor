@@ -39,13 +39,12 @@
   .legend i { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
   #grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 0; margin-top: 6px; margin-left: calc(100% * 34 / 960); overflow-x: auto; }
   #grid .cell { margin: 0 1.5px; }
-  .cell select { min-width: 0; }
   .cell { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; font-size: 11px; }
   .cell.off { opacity: .6; }
   .cell.cur { border-color: #fff6; }
   .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
-  .cell button, .cell select { padding: 1px 0; font-size: 12px; border-radius: 3px; width: 100%; }
-  .cell .nm { display: none; text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); white-space: nowrap; }
+  .cell button { padding: 1px 0; font-size: 12px; border-radius: 3px; width: 100%; }
+  .cell .nm { text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); white-space: nowrap; }
   .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
   .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
   .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
@@ -153,10 +152,8 @@
   #editMain:fullscreen #fsExit { display: inline-block; }
   #editMain:fullscreen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 11px; }
   #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
-  #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 12px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:-webkit-full-screen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 11px; }
   #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
-  #editMain:-webkit-full-screen .cell select { min-height: 20px; height: 20px; font-size: 12px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
   #editMain:fullscreen > .row:first-child { overflow-x: auto; }
   #editMain:fullscreen > .row:first-child label { white-space: nowrap; }
@@ -205,9 +202,6 @@
     button, select, input { min-height: 34px; }
     input[type=checkbox] { min-height: 0; width: 18px; height: 18px; vertical-align: middle; }   /* in line with its label */
     .cell button { min-height: 30px; font-size: 13px; }
-    /* fingers: only the note name (the menus are too small to hit; notes are set in the graph) */
-    .cell select { display: none; }
-    .cell .nm { display: block; }
   }
   /* phone: less padding, tighter cells */
   @media (max-width: 820px) {
@@ -217,7 +211,6 @@
     .panel { padding: 8px; }
     #grid .cell { margin: 0 1px; }
     .cell { padding: 1px; }
-    .cell select { font-size: 11px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   }
   /* phone sideways: the graph gets a fixed share of the screen height, so the cells stay in view */
   @media (max-height: 500px) {
@@ -244,8 +237,8 @@
   <span class="row tabs" style="gap:4px">
     <button id="tabEditor" class="on" title="Pattern editor">✎ Editor</button>
     <button id="tabOver" title="Overview of all 64 patterns">▦ Patterns</button>
-    <button id="tabLib" title="Two full sets side by side: move patterns and banks between them">⇄ Librarian</button>
     <button id="tabConfig" title="MIDI ports and channels, and the TD-3's own settings, poly chain, CV calibration and firmware (replaces SynthTribe)">⚙ Config</button>
+    <button id="tabLib" title="Two full sets side by side: move patterns and banks between them">⇄ Librarian</button>
     <button id="tabFw" title="Flash the TD-3: rv0's n0nx0xed, with or without the plus patch, or Behringer's firmware">⬆ Firmware</button>
   </span>
   <span id="midiState" class="pill">MIDI …</span>
@@ -388,6 +381,10 @@
     <label>Out <select id="outSel"></select></label>
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
   </div>
+  <div class="row" style="margin-top:8px">
+    <label title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to the TD-3">Sync in <select id="syncSel"></select></label>
+    <span id="syncState" class="muted"></span>
+  </div>
   <p id="midiHint" class="warn" hidden></p>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
@@ -442,6 +439,7 @@
 <script src="td3random.js"></script>
 <script src="td3versions.js"></script>
 <script src="td3library.js"></script>
+<script src="td3sync.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -623,20 +621,15 @@ function drawGrid(p, pos) {
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
-    const sel = document.createElement('select');
-    for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
-    sel.value = s.note == null ? 36 : s.note;
-    sel.disabled = !editable || s.mode !== 'note';
-    sel.onchange = () => { S.edit.steps[i].note = Number(sel.value); changed(); };
     const fl = document.createElement('div'); fl.className = 'flags';
     const a = document.createElement('button'); a.textContent = 'A'; a.className = 'a' + (s.accent ? ' on' : '');
     a.disabled = !editable || s.mode !== 'note'; a.onclick = () => { const t = S.edit.steps[i]; t.accent = !t.accent; changed(); };
     const sl = document.createElement('button'); sl.textContent = 'S'; sl.className = 's' + (s.slide ? ' on' : '');
     sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
     fl.append(a, sl); c.appendChild(fl);
-    const nm = document.createElement('div'); nm.className = 'nm';      // shown instead of the menu on touch screens
+    const nm = document.createElement('div'); nm.className = 'nm';
     nm.textContent = s.mode === 'note' ? TD3.noteName(s.note) : s.mode === 'tie' ? 'tie' : '–';
-    c.append(sel, nm);
+    c.append(nm);
     if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
   }
 }
@@ -1562,6 +1555,7 @@ function fillPorts() {
     else { const td = [...ports.values()].find(p => /td-?3/i.test(p.name)); if (td) sel.value = td.id; }
   };
   pick($('inSel'), keepIn, S.midi.inputs); pick($('outSel'), keepOut, S.midi.outputs);
+  syncPorts();
   const td = [...S.midi.outputs.values()].some(p => /td-?3/i.test(p.name));
   midiHint(td ? '' : S.midi.outputs.size ? 'No TD-3 among the MIDI ports. Is it plugged in? Another program (SynthTribe, the flasher, a second tab with this page) may hold it: close that, unplug and plug in the TD-3.'
     : 'The browser lists no MIDI ports at all. Plug in the TD-3; if it is plugged in, close other MIDI programs and Opera completely, replug it and start again.');
@@ -1577,12 +1571,62 @@ function bindPorts() {
   S.input = S.midi.inputs.get($('inSel').value) || null;
   S.output = S.midi.outputs.get($('outSel').value) || null;
   if (S.input) S.input.onmidimessage = onMidi;
+  syncBind();
   midiPill();
   // v2: detect the plus firmware right away – only when the ports really changed (Chrome also fires
   // statechange when a port merely opens, which must not restart the detection)
   const ids = (S.input ? S.input.id : '') + '|' + (S.output ? S.output.id : '');
   if (ids !== S.boundIds) { S.boundIds = ids; if (window.TD3CFG && TD3CFG.portsChanged) TD3CFG.portsChanged(); }
 }
+// Sync in: MIDI clock, start and stop of another program (Ableton through loopMIDI) go on to the TD-3.
+// Only this page can use the TD-3's port while it is open, so the other program cannot send there itself.
+// Everything leaves a fixed 10 ms later: that evens out small hiccups of the page.
+const SYNC_DELAY = 10;
+S.sync = null;                                   // { port, in, tempo }
+function syncPorts() {
+  const sel = $('syncSel'), want = load('td3.syncIn');
+  sel.innerHTML = '<option value="">off</option>';
+  for (const p of S.midi.inputs.values()) {
+    if (p.id === $('inSel').value) continue;     // the TD-3's own clock back to it would be a loop
+    const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o);
+  }
+  const l = want ? [...S.midi.inputs.values()].filter(p => p.id !== $('inSel').value) : [];
+  const hit = l.find(p => p.id === want.id) || l.find(p => p.name === want.name);
+  if (hit) sel.value = hit.id;
+  else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
+}
+function syncBind() {
+  const port = S.midi.inputs.get($('syncSel').value) || null;
+  if (S.sync && port && S.sync.port.id === port.id && port.onmidimessage === onSync) return;   // a port change elsewhere: keep running
+  syncOff();
+  if (port) { S.sync = { port, in: TD3SYNC.SyncIn(), tempo: TD3SYNC.Tempo() }; port.onmidimessage = onSync; }
+  syncShow();
+}
+function syncOff() {
+  if (!S.sync) return;
+  if (S.sync.port !== S.input) S.sync.port.onmidimessage = null;
+  if (S.sync.in.run) send([0xFC]);               // the clock is gone: do not leave the TD-3 waiting
+  S.sync = null;
+}
+function onSync(e) {
+  const y = S.sync, d = e.data;
+  if (!y || d[0] < 0xF1) return;
+  if (d[0] === 0xF8) y.tempo.tick(e.timeStamp);
+  const out = y.in.feed(d);
+  if (d[0] === 0xFA || d[0] === 0xFB || d[0] === 0xFC) { if (player) stopPlay(); syncShow(); }   // the other program takes over
+  if (player || SG.clock || TD3FW.busy()) return;   // the app sends its own clock, or the firmware is being flashed
+  for (const m of out) send(m, e.timeStamp + SYNC_DELAY);
+}
+function syncShow() {
+  const y = S.sync, b = y && y.tempo.bpm(performance.now());
+  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM` : ' · no clock');
+}
+setInterval(() => { if (S.sync && !$('configView').hidden) syncShow(); }, 500);
+$('syncSel').onchange = () => {
+  const p = S.midi.inputs.get($('syncSel').value);
+  save('td3.syncIn', p ? { id: p.id, name: p.name } : null);
+  syncPorts(); syncBind();
+};
 // raw log of everything except clock (clock is counted), for the diagnosis file
 const rawLog = []; let clockCount = 0;
 function onMidi(e) {
@@ -1608,7 +1652,7 @@ for (let c = 0; c < 16; c++) for (const id of ['inChSel', 'chSel']) { const o = 
 $('inChSel').value = S.inCh; $('chSel').value = S.channel;
 $('inChSel').onchange = () => { S.inCh = Number($('inChSel').value); save('td3.inCh', S.inCh); };
 $('chSel').onchange = () => { S.channel = Number($('chSel').value); save('td3.outCh', S.channel); };
-$('inSel').onchange = bindPorts; $('outSel').onchange = bindPorts;
+$('inSel').onchange = () => { syncPorts(); bindPorts(); }; $('outSel').onchange = bindPorts;
 
 if (navigator.requestMIDIAccess) {
   navigator.requestMIDIAccess({ sysex: true }).then(m => {
@@ -1625,7 +1669,7 @@ if (navigator.requestMIDIAccess) {
 function midiShutdown() {
   if (S.unloading) return;
   S.unloading = true;
-  try { if (player) stopPlay(); } catch (e) {}
+  try { if (player) stopPlay(); syncOff(); } catch (e) {}
   try {
     if (S.midi) {
       S.midi.onstatechange = null;
@@ -1654,6 +1698,7 @@ function send(data, t) { if (S.output) S.output.send(data, t); }
 $('playBtn').onclick = () => player ? stopPlay() : startPlay();
 function startPlay() {
   if (!S.output) { alert('No MIDI output selected.'); return; }
+  if (S.sync && S.sync.in.run) { alert('The TD-3 is running from “Sync in” (' + S.sync.port.name + '). Stop it there first.'); return; }
   const look = 0.25;   // seconds scheduled ahead
   player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [] };
   $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
@@ -3153,6 +3198,7 @@ const HELP = {
   '#helpBtn': ['Help', 'On: point at anything to see what it does. Click again to switch it off.'],
   'label:has(> #inSel)': ['In', 'The MIDI input the TD-3 is connected to.'],
   'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
+  'label:has(> #syncSel)': ['Sync in', 'Start, stop and tempo from another program, for example Ableton: make a port in loopMIDI, switch Sync on for it under Output Ports in Live, choose it here. The TD-3 must take its clock from USB.'],
   'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
   'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],

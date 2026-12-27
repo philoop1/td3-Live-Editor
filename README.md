@@ -56,6 +56,13 @@ every time.
   phone held sideways; the step row then shows only note names (accent, tie and
   slide by the gestures above). **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
+## Start and stop from Ableton (v2)
+
+Make a port in loopMIDI. In Live (Settings → Link, Tempo & MIDI) switch **Sync** on for it under *Output
+Ports*. In the app: Config → MIDI → **Sync in** = that port, and *Clock source* = MIDI USB. Live's start,
+stop and tempo now go through the app to the TD-3. Started in the middle of a bar, the TD-3 comes in at
+the next one. The app sends everything on 10 ms later, evenly; *MIDI Clock Sync Delay* in Live corrects it.
+
 ## Librarian (v2)
 
 Two full sets of 64 patterns side by side, each from the TD-3, a .syx / .sqs file or a set saved in the
