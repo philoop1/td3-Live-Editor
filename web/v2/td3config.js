@@ -921,7 +921,6 @@
     const trW = document.getElementById('edTrWrap');
     if (trW) { trW.hidden = !ui.trShown; $('edTr').disabled = !ui.trEnabled; trW.title = ui.trMsg || 'Plus firmware: transposes the playing pattern at once (48, 0 to +12 semitones), like the transpose key'; }
     if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
-    $('tcIwHint').hidden = !ui.iwShown;
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     setRender();
@@ -930,12 +929,12 @@
   const CSS = `
   #td3cfgView h2 { margin-top: 4px; }
   #td3cfgView [hidden] { display: none !important; }   /* .row (display:flex) must not override hidden */
-  #tcCalBox > summary { cursor: pointer; list-style: none; }
-  #tcCalBox > summary::-webkit-details-marker { display: none; }
-  #tcCalBox > summary h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
-  #tcCalBox > summary h2::before { content: '▶'; font-size: 11px; transition: transform .15s; }
-  #tcCalBox[open] > summary h2::before { transform: rotate(90deg); }
-  #tcCalBox[open] > summary { margin-bottom: 8px; }
+  #td3cfgView .tcFold > summary { cursor: pointer; list-style: none; }
+  #td3cfgView .tcFold > summary::-webkit-details-marker { display: none; }
+  #td3cfgView .tcFold > summary h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+  #td3cfgView .tcFold > summary h2::before { content: '▶'; font-size: 11px; transition: transform .15s; }
+  #td3cfgView .tcFold[open] > summary h2::before { transform: rotate(90deg); }
+  #td3cfgView .tcFold[open] > summary { margin-bottom: 8px; }
   #td3cfgView .tcGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; }
   #td3cfgView .tcGrid label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   /* compact like a plugin panel: control right next to its name, columns only as wide as needed */
@@ -1006,7 +1005,7 @@
       </div></div>
     </div>
 
-    <details class="tcSec" id="tcCalBox"><summary><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2></summary>
+    <details class="tcSec tcFold" id="tcCalBox"><summary><h2>CV calibration <span id="tcCalState" class="pill">off</span></h2></summary>
       <div class="row"><button id="tcCalStart">▶ Start</button> <button id="tcCalExit" class="tcCalOn">■ Exit</button>
         <span class="muted">Measure the CV OUT with a meter. Start loads the stored table; Save writes all 5 points.</span></div>
       <div class="row" style="margin-top:8px" id="tcCalPts"><span>Point</span>${[0, 1, 2, 3, 4].map(p => `<button data-p="${p}">${p + 1} V</button>`).join('')}
@@ -1028,7 +1027,8 @@
       <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
     </details>
 
-    <div class="tcSec"><h2>Patched firmware</h2>
+    <details class="tcSec tcFold" id="tcDevBox"><summary title="Firmware features, memory reads and the MIDI log – not needed for playing"><h2>Developer</h2></summary>
+      <h2>Patched firmware</h2>
       <div class="tcBox"><h3>Features</h3>
         <p class="muted" id="tcPatchNote" style="margin:0 0 6px"></p>
         <div id="tcPatchList"></div>
@@ -1045,7 +1045,6 @@
         <div id="tcKeyMonOut" style="font: 13px/1.5 Consolas, monospace; white-space: pre; color: var(--text)"></div>
       </div>
       <span id="tcTrState" hidden></span>
-      <p id="tcIwHint" hidden class="muted">Write at once (78 plays at once on stage 2): the switch “at once” next to Auto-write in the editor.</p>
       <div id="tcInsp" hidden style="margin-top:12px">
         <h2>RAM inspector</h2>
         <div class="row"><button id="tcInspSnap" title="Reads the areas once (40, max. 32 bytes per request)">Snapshot</button>
@@ -1061,11 +1060,9 @@
         <p class="muted">Dump 1 directly after switching on, then use everything for a few minutes (play, chains, live edit, track, randomize, read config), then dump 2.</p>
         <div id="tcStackDiff" class="muted"></div>
       </div>
-    </div>
-
-    <div class="tcSec"><h2>MIDI log <button id="tcLogCopy">Copy</button> <button id="tcLogClear">Clear</button></h2>
-      <div id="tcLog"></div>
-    </div>`;
+      <div class="tcSec"><h2>MIDI log <button id="tcLogCopy">Copy</button> <button id="tcLogClear">Clear</button></h2>
+      <div id="tcLog"></div></div>
+    </details>`;
   }
   // multiple trigger: switch + Slide / Legato. Off is value 0, so the mode is remembered here
   // (the TD-3 does not keep it while off); default Slide.
@@ -1113,6 +1110,7 @@
     $('tcCalUp').onclick = () => calMove(CAL_UP); $('tcCalDown').onclick = () => calMove(CAL_DOWN);
     $('tcCalSave').onclick = calSave; $('tcCalDef').onclick = calDefault;
     $('tcKeyMon').onchange = kmToggle;
+    $('tcDevBox').ontoggle = () => { if (!$('tcDevBox').open) { kmStop(); if (insp.live) inspLive(false); } };   // closed: no background reads
     $('tcSetNote').onchange = setToggle; $('tcSetPc').onchange = setToggle;
     $('tcPRam').onclick = () => patchRead('ram'); $('tcPEep').onclick = () => patchRead('eep');
     $('tcPLive').onclick = patchLive; $('tcPTrk').onclick = patchTrack;
