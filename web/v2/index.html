@@ -44,7 +44,6 @@
   .cell.off { opacity: .6; }
   .cell.cur { border-color: #fff6; }
   .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
-  .cell .n { text-align: center; color: var(--text); font-weight: 600; margin-bottom: 3px; }
   .cell button, .cell select { padding: 1px 0; font-size: 12px; border-radius: 3px; width: 100%; }
   .cell .nm { display: none; text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); white-space: nowrap; }
   .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
@@ -141,13 +140,9 @@
   #editMain:fullscreen #fsExit { display: inline-block; }
   #editMain:fullscreen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 11px; }
   #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
-  #editMain:fullscreen .cell .n { font-size: 11px; line-height: 13px; margin: 0; font-weight: 500; color: var(--dim); }
-  #editMain:fullscreen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
   #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 12px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:-webkit-full-screen .cell .flags button { min-height: 18px; height: 18px; padding: 0; font-size: 11px; }
   #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
-  #editMain:-webkit-full-screen .cell .n { font-size: 11px; line-height: 13px; margin: 0; font-weight: 500; color: var(--dim); }
-  #editMain:-webkit-full-screen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
   #editMain:-webkit-full-screen .cell select { min-height: 20px; height: 20px; font-size: 12px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
   #editMain:fullscreen > .row:first-child { overflow-x: auto; }
@@ -600,8 +595,6 @@ function drawGrid(p, pos) {
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
-    const off = offs.filter(o => o <= i).pop() || 0;          // a chain: numbers start again in each pattern
-    c.innerHTML = `<div class="n">${i - off + 1}</div>`;
     const sel = document.createElement('select');
     for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
     sel.value = s.note == null ? 36 : s.note;
