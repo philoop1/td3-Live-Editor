@@ -147,9 +147,28 @@ played. While stopped, notes behave as before.
 
 ---
 
-### 2.7 Start with external MIDI clock (no MIDI Start)
+### 2.7 Sync source: which clock the TD-3 follows
 
-Set the sync source to MIDI DIN or USB (BACK + WRITE/NEXT, white key 2 or 3). If the clock runs but no
+Open the sync page with **BACK + WRITE/NEXT**. White keys 1–4 choose the source (keys 5–8 choose the
+TRIG rate). The TD-3 only listens to the source you chose, everything else is ignored:
+
+| White key | Source | Use it for |
+|---|---|---|
+| 1 | **Int** | the TD-3's own tempo; MIDI clock, Start and Stop are ignored |
+| 2 | **MIDI DIN** | a DAW or drum machine on the **MIDI IN cable**; clock and Start over USB are ignored |
+| 3 | **USB** | a DAW or app on the **USB cable** (this web app, Ableton over USB, iPad); clock and Start over DIN are ignored |
+| 4 | **TRIG** | the SYNC IN jack; all MIDI realtime messages are ignored |
+
+With two TD-3s, each has its own setting.
+
+**Web app Play button:** it sends MIDI Start over USB, and with **Send clock** also the clock. The
+TD-3 only follows it on source **USB** (key 3). On MIDI DIN (for example left over from Ableton on the
+cable), it ignores the app and does not start. Without Send clock only Start is sent: on USB the TD-3
+then waits for a clock that never comes, so tick Send clock or use Int.
+
+### 2.8 Start with external MIDI clock (no MIDI Start)
+
+Set the sync source to MIDI DIN or USB (section 2.7). If the clock runs but no
 MIDI Start came (or a MIDI Stop came after it), **Start** starts the pattern on the very next clock tick
 at step 1. Pressing Start again while it plays restarts at step 1, as often as you like. rv0's "wait for
 the next bar" (live delay) is skipped in this case. After a MIDI Start (or MIDI Continue), Start keeps

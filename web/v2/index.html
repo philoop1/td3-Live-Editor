@@ -242,7 +242,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 (MIDI Start) – with Send clock also the clock at the BPM (TD-3 on external / MIDI clock); again: Stop">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
-      <label title="Send MIDI clock at the BPM with Start (the TD-3 must be set to external / MIDI clock)"><input id="sendClock" type="checkbox"> Send clock</label>
+      <label title="Send MIDI clock at the BPM with Start. The TD-3 follows only on sync source USB (sync page: BACK + WRITE/NEXT, white key 3); on MIDI DIN it ignores the app"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
@@ -315,7 +315,7 @@
       <option value="clock">TD-3 clock</option>
       <option value="notes">Trigger (notes)</option>
       <option value="master">App clock</option>
-      <option value="ram" disabled>TD-3 RAM (plus)</option>
+      <option value="ram" disabled title="The app reads the playing step from the TD-3 memory (plus firmware); works with any sync source">TD-3 RAM (plus)</option>
     </select></label>
     <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
     </span>
@@ -2595,7 +2595,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop); with Send clock the app also sends the clock at the BPM.'],
+  '#playBtn': ['Play', 'Starts and stops the TD-3 (MIDI Start / Stop over USB); with Send clock the app also sends the clock at the BPM. The TD-3 must be on sync source USB (BACK + WRITE/NEXT, white key 3) – on MIDI DIN it ignores the app.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
@@ -2606,7 +2606,7 @@ const HELP = {
   'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
   '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
   '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
-  'label:has(> #sgMode)': ['Timing', 'How the app knows where the TD-3 is: its MIDI clock, its notes alone (trigger), or the app sends the clock.'],
+  'label:has(> #sgMode)': ['Timing', 'Only for the song player: how the app knows where the TD-3 is. TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
   '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
