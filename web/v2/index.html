@@ -2351,18 +2351,43 @@ function ovMenu(x, y, a, b) {
   };
 }
 // all 64 in one file, and back
+// Saving patterns: the system's save window (name and folder; it opens where the last pattern file was).
+// Browsers without it: ask for the name, the file goes to the downloads.
+// make() gives the bytes; it runs after the window, which only opens right after a click. Returns the file name, null = cancelled.
+async function savePatterns(name, kind, make) {
+  let h = null;
+  if (window.showSaveFilePicker) {
+    try {
+      h = await showSaveFilePicker({ id: 'td3-patterns', startIn: 'downloads', suggestedName: `${name}.${kind}`, types: [{ description: 'TD-3 patterns', accept: { 'application/octet-stream': ['.' + kind] } }] });
+    } catch (e) { if (e.name === 'AbortError') return null; }
+  }
+  if (h) {
+    try {
+      const w = await h.createWritable(), data = await make().catch(async e => { await w.abort(); throw e; });
+      await w.write(data); await w.close();
+    } catch (e) {
+      try { if (!(await h.getFile()).size) await h.remove(); } catch (e2) { /* the empty file stays */ }
+      throw e;
+    }
+    return h.name;
+  }
+  const ask = prompt('Name of the file, for example “Machine 1”', name);
+  if (ask == null) return null;
+  const file = (ask.trim().replace(/\.(syx|sqs)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-') || 'TD-3') + '.' + kind;
+  download(file, await make());
+  return file;
+}
 async function backupAll(kind) {
   const t = new Date(), z = n => String(n).padStart(2, '0');
-  const ask = prompt('Name of the backup, for example “Machine 1”', `TD-3 ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}-${z(t.getMinutes())}`);
-  if (ask == null) return;
-  const name = ask.trim().replace(/\.(syx|sqs)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-') || 'TD-3';
   try {
-    if (S.ovFresh.size < 64) await readAll();
-    const dumps = [];
-    for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(ovDump(g, p));
-    download(`${name}.${kind}`, kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat()));
-    $('ovState').textContent = `all 64 patterns saved as ${name}.${kind}`;
-  } catch (e) { $('ovState').textContent = e.message; }
+    const file = await savePatterns(`TD-3 ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}-${z(t.getMinutes())}`, kind, async () => {
+      if (S.ovFresh.size < 64) await readAll();
+      const dumps = [];
+      for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(ovDump(g, p));
+      return kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat());
+    });
+    if (file) $('ovState').textContent = `all 64 patterns saved as ${file}`;
+  } catch (e) { $('ovState').textContent = 'backup not saved: ' + e.message; }
 }
 $('backupAllBtn').onclick = () => backupAll('syx');
 $('backupSqsBtn').onclick = () => backupAll('sqs');
@@ -2511,8 +2536,10 @@ $('libSets').addEventListener('click', e => {
   if (k === 'td3') libRead(s);
   else if (k === 'file') { LB.fileFor = s; pickPatterns($('libFile'), libFrom); }
   else if (k === 'write') libWrite(s);
-  else if (k === 'syx') download(file + '.syx', Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])));
-  else if (k === 'sqs') download(file + '.sqs', TD3.buildSqs(set.slots, S.sqsFirmware));
+  else if (k === 'syx' || k === 'sqs') {
+    savePatterns(file, k, async () => k === 'sqs' ? TD3.buildSqs(set.slots, S.sqsFirmware) : Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])))
+      .then(f => { if (f) libSay(`saved as ${f}`); }, err => libSay('not saved: ' + err.message));
+  }
   else if (k === 'save') {
     const name = (prompt('Name of the set, for example “Machine 1”', set.src === 'saved' ? set.name : '') || '').trim();
     if (!name) return;
@@ -3277,8 +3304,8 @@ const HELP = {
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
-  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with a name you give it (read fresh first).'],
-  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with a name you give it.'],
+  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],
+  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with the name and folder you choose.'],
   '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
   '#ovUndoBtn': ['Undo', 'Writes back what the last copy, swap, move or load overwrote (several steps).'],
   '#ovRedoBtn': ['Redo', 'Does the undone change again.'],
