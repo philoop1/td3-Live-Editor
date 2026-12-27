@@ -66,8 +66,8 @@ B 1–8) with the song below; **✎ Editor** goes back.
   (Move leaves the source empty). Each asks first.
 - **Backup all (.syx)** or **(.sqs)** = all 64 in one file (.sqs opens in SynthTribe); **Load all …** writes every pattern of a .syx or SynthTribe .sqs file
   back to its own slot.
-- **↶ Undo last change** writes back what the last copy / swap / move / load overwrote. With the
-  backup switch on, those patterns are also saved as a .syx file first.
+- **↶ Undo last change** writes back what the last copy / swap / move / load overwrote. The
+  old patterns also stay as versions in the browser (**Restore** in the editor, up to 30 per pattern).
 
 ## Song (below the overview)
 
@@ -81,7 +81,7 @@ live rewrite — confirmed on hardware.)
    mark shows where they go – or add them from a .syx / .sqs file (**Patterns from file …**,
    nothing is written). Drag a song tile to move it; ✕ removes it.
 2. Pick the slot and the **Timing** mode (see below), press **● Arm**: the slot's content is
-   saved (and downloaded with the backup switch), song step 1 is written into it.
+   saved, song step 1 is written into it.
 3. On the TD-3, play that one slot looping and start it. The app tracks where the TD-3 is and
    overwrites the slot each loop with the next step. The playing song step is green, with a play
    head, a progress bar and its step number.
