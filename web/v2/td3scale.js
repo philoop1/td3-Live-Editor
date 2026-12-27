@@ -13,6 +13,9 @@
       modes: ['Double harmonic', 'Lydian ♯2 ♯6', 'Ultraphrygian', 'Hungarian minor', 'Oriental', 'Ionian ♯2 ♯5', 'Locrian ♭♭3 ♭♭7'] }] },
     { key: 'pent', name: 'Pentatonic', groups: [{ steps: [0, 3, 5, 7, 10],
       modes: ['Minor pentatonic', 'Major pentatonic', 'Egyptian', 'Man Gong', 'Ritusen'] }] },
+    // its modes are named after the church mode that falls on the same degree (C mixolydian: E locrian, F ionian …)
+    { key: 'mixp', name: 'Mixolydian pentatonic', groups: [{ steps: [0, 4, 5, 7, 10],
+      modes: ['Mixolydian pentatonic', 'Locrian pentatonic', 'Ionian pentatonic', 'Dorian pentatonic', 'Lydian pentatonic'] }] },
     // no modes here: the kignit are single scales
     { key: 'eth', name: 'Ethiopian', groups: [{ scales: [
       ['Tizita major', [0, 2, 4, 7, 9]], ['Tizita minor', [0, 2, 3, 7, 8]],

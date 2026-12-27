@@ -23,6 +23,11 @@ test('well known modes', () => {
   assert.strictEqual(mode('pent', 'Man Gong'), '0 3 5 8 10');
   assert.strictEqual(mode('ind', 'Hamsadhwani (cry of the swan)'), '0 2 4 7 11');
   assert.strictEqual(mode('ind', 'Malkauns'), '0 3 5 8 10');
+  assert.strictEqual(mode('mixp', 'Mixolydian pentatonic'), '0 4 5 7 10');
+  for (const n of ['Mixolydian', 'Locrian', 'Ionian', 'Dorian', 'Lydian']) {   // each one lies inside its church mode
+    const full = mode('dia', n === 'Ionian' ? 'Ionian (major)' : n).split(' ');
+    assert.ok(mode('mixp', n + ' pentatonic').split(' ').every(x => full.includes(x)), n);
+  }
   assert.strictEqual(mode('eth', 'Anchihoye'), '0 1 5 6 9');
 });
 test('no scale is offered twice in one tab', () => {
