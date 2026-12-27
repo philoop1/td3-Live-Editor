@@ -18,6 +18,13 @@
       ['Tizita major', [0, 2, 4, 7, 9]], ['Tizita minor', [0, 2, 3, 7, 8]],
       ['Bati major', [0, 4, 5, 7, 11]], ['Bati minor', [0, 3, 5, 7, 10]],
       ['Ambassel', [0, 1, 5, 7, 8]], ['Anchihoye', [0, 1, 5, 6, 9]]] }] },
+    // ragas with five notes up and down (audava), notes as in their Wikipedia articles
+    { key: 'ind', name: 'Indian', groups: [{ scales: [
+      ['Hamsadhwani (cry of the swan)', [0, 2, 4, 7, 11]], ['Bhupali', [0, 2, 4, 7, 9]], ['Durga', [0, 2, 5, 7, 9]],
+      ['Megh', [0, 2, 5, 7, 10]], ['Shivaranjani', [0, 2, 3, 7, 9]], ['Abhogi', [0, 2, 3, 5, 9]],
+      ['Dhani', [0, 3, 5, 7, 10]], ['Malkauns', [0, 3, 5, 8, 10]], ['Chandrakauns', [0, 3, 5, 8, 11]],
+      ['Bairagi', [0, 1, 5, 7, 10]], ['Gunakri', [0, 1, 5, 7, 8]], ['Bhupalam', [0, 1, 3, 7, 8]],
+      ['Gambhiranata', [0, 4, 5, 7, 11]], ['Hindol', [0, 4, 6, 9, 11]]] }] },
   ];
   // the mode on a degree (0-based), counted from its own first note
   function modeSteps(steps, degree) { return steps.map((_, k) => (steps[(degree + k) % steps.length] - steps[degree] + 12) % 12); }
