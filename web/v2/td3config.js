@@ -921,7 +921,6 @@
     const trW = document.getElementById('edTrWrap');
     if (trW) { trW.hidden = !ui.trShown; $('edTr').disabled = !ui.trEnabled; trW.title = ui.trMsg || 'Plus firmware: transposes the playing pattern at once (48, 0 to +12 semitones), like the transpose key'; }
     if (ui.trMsg) $('tcTrState').textContent = ui.trMsg + ($('tcTrState').dataset.extra || '');
-    $('tcIwHint').hidden = !ui.iwShown;
     if (io && io.setPlus) io.setPlus({ instantWrite: ui.iwShown, ramSong: !!st.feats.ramRead });   // the editor shows its "at once" switch
     $('tcInsp').hidden = !st.feats.ramInspect; if (!st.feats.ramInspect && insp.live) inspLive(false);
     setRender();
@@ -1028,7 +1027,6 @@
       <p class="muted">Save = 0D 40 00 00 00 00 00 (all 5 points to the EEPROM). Factory default = 0D 20 00 00 00 00 00: loads the factory table into the working memory only; it is stored only if you press Save afterwards.</p>
     </details>
 
-    <p id="tcIwHint" class="tcSec muted" style="margin-bottom:0" hidden>Write at once: every change in the editor goes to the TD-3 and plays at once.</p>
     <details class="tcSec tcFold" id="tcDevBox"><summary title="Firmware features, memory reads and the MIDI log – not needed for playing"><h2>Developer</h2></summary>
       <h2>Patched firmware</h2>
       <div class="tcBox"><h3>Features</h3>
