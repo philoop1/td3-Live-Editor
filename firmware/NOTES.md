@@ -1036,3 +1036,10 @@ Billigste Variante: pc1 (0x0800DD10) liest zuerst ein freies RAM-Byte, das die W
 - `out/td-3-n0nx0xed_30.3.0-plus-stage7e.syx`: Checksumme 0x5656F2, Image-sha256 48e47dcb6089, Datei-sha256 d9ac37bdb465. Patch `patches/plus-stage7e.json` (97 Läufe), Rundlauf byte-gleich; Web-Tab lädt jetzt 7e (Tests angepasst, alle grün).
 - Am Gerät noch nicht getestet.
 - 27.12.2026 am Gerät bestätigt (Nutzer): Stufe 7e läuft. MIDI-Sync geht wieder, Start ohne MIDI Start auf Step 1 funktioniert.
+
+## 32. Stufe 7f (gebaut 27.12.2026)
+
+- Nutzer zu 7e: rv0s Live-Delay-Start fehlte (Ableton läuft, TD-3 gestoppt, Start → sollte zum nächsten Takt einsteigen, startete aber sofort, weil 7e zusätzlich „läuft“ verlangte).
+- Jetzt: Flag 0x20001F0A (MIDI Start gekommen) allein entscheidet. MIDI Stop löscht es: FCH 0x08006460 (`strb.w r5,[r7,#0x48]` → `bl fcx`), fcx im STK-Rest 0x0800DAEC: `strb.w r5,[r7,#0x48]; strb.w r5,[r7,#0xAEA]; bx lr` (r5 = 0, r7 = 0x20001420).
+- Vergleich gegen 7e: nur 0x08006460–63 und 0x0800DADC–DAF5. Selbsttest ok.
+- `out/td-3-n0nx0xed_30.3.0-plus-stage7f.syx`: Checksumme 0x5659A5, Image-sha256 46cb2be5b118, Datei-sha256 71e74e971962. Patch `patches/plus-stage7f.json` (99 Läufe), Rundlauf byte-gleich, Web-Tab lädt 7f, Tests grün. Am Gerät noch nicht getestet.

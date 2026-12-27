@@ -802,26 +802,30 @@ pgn:
 @ rv0 arms START (0x20001F08 = 1) and starts at the next "bar" of its clock counter 0x20001F04
 @ (counts 0..95 per clock, reset by MIDI Start). Without a MIDI Start that bar is arbitrary.
 @ Now: flag 0x20001F0A = 1 when a MIDI Start came (zeroed by rv0's init word store at +8).
-@ START pressed: if no MIDI Start came, or the TD-3 is not running, the counter is set to 0 and the
-@ flag cleared -> rv0 starts on the next clock tick (and restarts at step 1 on every further press).
-@ With a MIDI Start and running, rv0's bar sync stays as it was.
+@ START pressed: if no MIDI Start came (7f: or a MIDI Stop came after it), the counter is set to 0
+@ -> rv0 starts on the next clock tick (and restarts at step 1 on every further press).
+@ After a MIDI Start, rv0's bar sync stays as it was (7e also required "running"; 7f does not).
 @@ region STK 0x0800DADC 26
 @ r0 = 0x20001F00 (ldr at 0x0800DADA kept). rv0's magic check dropped (magic is set at boot by
 @ 0x0800DBC6). r2 must survive (rv0's other branch saves it).
+@ 7f: no running check any more. MIDI Start seen (flag, cleared by MIDI Stop) -> rv0's bar sync;
+@ otherwise counter 0 -> start on the next clock tick.
     movs    r1, #1
     strb    r1, [r0, #8]        @ armed
-    ldrb    r1, [r0, #10]       @ MIDI Start seen?
-    cbz     r1, stn
-    .hword  0x4962              @ ldr r1, [pc, #0x188] = 0x20000428 (rv0 pool 0x0800DC70)
-    ldr     r1, [r1]            @ running?
+    ldrb    r1, [r0, #10]       @ MIDI Start seen (and no MIDI Stop since)?
     cbnz    r1, stk
-stn:
-    movs    r1, #0
-    strb    r1, [r0, #10]
     str     r1, [r0, #4]        @ clock counter 0 -> start on the next clock
 stk:
     movs    r1, #1
     b.w     0x0800A4D2          @ sx in NH
+@ fcx (7f): MIDI Stop, from 0x08006460 (bl). r5 = 0, r7 = 0x20001420.
+fcx:
+    strb.w  r5, [r7, #0x48]     @ as before: start state 0
+    strb.w  r5, [r7, #0xAEA]    @ 0x20001F0A: MIDI Start flag off
+    bx      lr
+
+@@ region FCH 0x08006460 4
+    bl      0x0800DAEC          @ fcx in STK
 
 @@ region FAS 0x0800DB5E 16
 @ MIDI Start (from 0x080064B6 via 0x0800DB5C, r0 = 0x20001F00): counter 0 as before (rv0's magic
