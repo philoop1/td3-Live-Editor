@@ -257,7 +257,7 @@
       <label title="Send MIDI clock at the BPM with Start. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)"><input id="sendClock" type="checkbox"> Send clock</label>
       <span class="row" style="margin-left:auto; gap:4px">
         <button id="rndBtn" hidden title="Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay); the editor then shows it">🎲 Randomize</button>
-        <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale</button>
+        <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale ▾</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
         <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
@@ -268,7 +268,7 @@
           <span class="scRow"><span class="scName">Notes</span><span id="scNotes" class="scBtns"></span></span></div>
         <div class="scRow"><span class="scName">Scale</span><span id="scFams" class="scBtns"></span></div>
         <div id="scModes" class="scWin" hidden></div>
-        <div class="scRow"><button id="scOrig" disabled title="The notes as they were before the scale">Original</button><span id="scInfo"></span></div>
+        <div class="scRow"><button id="scOrig" disabled title="The notes as they were before the scale">Original</button><span id="scInfo"></span><button id="scClose" style="margin-left:auto" title="Closes the scale menu, the notes stay">▴ Close</button></div>
       </div>
     </div>
 
@@ -920,7 +920,8 @@ function scTargets() {
   const ks = [...S.sel].filter(notes).sort((a, b) => a - b);
   return ks.length ? ks : [...Array(L).keys()].filter(notes);
 }
-function scSteps(m) { const g = TD3SCALE.FAMILIES[m.f].groups[m.g]; return TD3SCALE.modeSteps(g.steps, m.d); }
+function scChoice(m) { return TD3SCALE.choices(TD3SCALE.FAMILIES[m.f].groups[m.g])[m.d]; }
+function scSteps(m) { return scChoice(m).steps; }
 function scKey() { return slotKey() + '|' + [...S.sel].sort((a, b) => a - b).join(); }
 function scValid() { return !!SC.base && SC.key === scKey() && TD3.patternsEqual(SC.last, S.edit); }   // nothing else edited since
 function scPut(noteOf) {
@@ -938,7 +939,7 @@ function scRender() {
   $('scFams').replaceChildren(...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, SC.fam === i, 'Shows its modes', () => { if (SC.fam !== i) SC.mode = null; SC.fam = i; scSave(); scRender(); })));
   const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
   // which notes belong to the scale: the chosen mode, before that the mother scale itself
-  const st = SC.mode ? scSteps(SC.mode) : fam ? fam.groups[0].steps : [];
+  const st = SC.mode ? scSteps(SC.mode) : fam && fam.groups[0].steps || [];
   $('scNotes').replaceChildren(...SC_NOTES.map((n, i) => {
     const el = document.createElement('span'), on = TD3SCALE.inScale(i, SC.root, st);
     el.textContent = n; el.className = (on ? 'in' : '') + (on && i === SC.root ? ' root' : '');
@@ -947,22 +948,23 @@ function scRender() {
   }));
   win.hidden = !fam; win.replaceChildren();
   if (fam) fam.groups.forEach((g, gi) => {
-    const h = document.createElement('h3'); h.textContent = fam.name + (g.name ? ' – ' + g.name : '') + ' modes';
+    const h = document.createElement('h3'); h.textContent = fam.name + (g.scales ? ' scales' : ' modes');
     const box = document.createElement('div'); box.className = 'scBtns';
-    g.modes.forEach((name, d) => {
+    TD3SCALE.choices(g).forEach(({ name }, d) => {
       const m = { f: SC.fam, g: gi, d }, on = !!SC.mode && SC.mode.f === m.f && SC.mode.g === gi && SC.mode.d === d;
-      box.append(btn(SC_ROMAN[d] + ' · ' + name, on, notes(m), () => { SC.mode = m; scApply(); }));
+      box.append(btn((g.scales ? '' : SC_ROMAN[d] + ' · ') + name, on, notes(m), () => { SC.mode = m; scApply(); }));
     });
     win.append(h, box);
   });
   const m = SC.mode;
   $('scOrig').disabled = !m || !SC.base;
-  $('scInfo').textContent = m ? `${SC_NOTES[SC.root]} ${TD3SCALE.FAMILIES[m.f].groups[m.g].modes[m.d]}: ${notes(m)}` : 'Choose a mode: the marked notes (or all) move to the nearest note of the scale.';
+  $('scInfo').textContent = m ? `${SC_NOTES[SC.root]} ${scChoice(m).name}: ${notes(m)}` : 'Choose a mode: the marked notes (or all) move to the nearest note of the scale.';
 }
+$('scClose').onclick = () => $('scaleBtn').click();
 $('scOrig').onclick = () => { if (scValid()) scPut(n => n); SC.mode = null; scRender(); };
 $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
-  $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open);
+  $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleBtn').textContent = open ? 'Scale ▴' : 'Scale ▾';
   SC.mode = null; SC.base = null;
   if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
@@ -2698,7 +2700,7 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
-  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Original or Undo brings them back.'],
+  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Original or Undo brings them back. Click Scale again to close the menu.'],
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. Before you choose a mode it shows the mother scale.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],

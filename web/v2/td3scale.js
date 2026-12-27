@@ -11,18 +11,23 @@
       modes: ['Melodic minor', 'Dorian ♭2', 'Lydian augmented', 'Lydian dominant', 'Mixolydian ♭6', 'Locrian ♮2', 'Altered'] }] },
     { key: 'dbl', name: 'Double harmonic', groups: [{ steps: [0, 1, 4, 5, 7, 8, 11],
       modes: ['Double harmonic', 'Lydian ♯2 ♯6', 'Ultraphrygian', 'Hungarian minor', 'Oriental', 'Ionian ♯2 ♯5', 'Locrian ♭♭3 ♭♭7'] }] },
-    { key: 'pent', name: 'Pentatonic', groups: [
-      { name: 'Major / minor', steps: [0, 2, 4, 7, 9], modes: ['Major pentatonic', 'Egyptian', 'Man Gong', 'Ritusen', 'Minor pentatonic'] },
-      { name: 'Hirajoshi', steps: [0, 2, 3, 7, 8], modes: ['Hirajoshi', 'Iwato', 'Mode 3', 'In (Sakura)', 'Chinese'] }] },
+    // no modes here (they only repeat the same notes): single scales, each one different. Minor
+    // pentatonic is the same as Bati minor, Tizita major the same as major pentatonic.
+    { key: 'pent', name: 'Pentatonic', groups: [{ scales: [
+      ['Minor pentatonic (Bati minor)', [0, 3, 5, 7, 10]],
+      ['Tizita major', [0, 2, 4, 7, 9]], ['Tizita minor', [0, 2, 3, 7, 8]],
+      ['Bati major', [0, 4, 5, 7, 11]], ['Ambassel', [0, 1, 5, 7, 8]], ['Anchihoye', [0, 1, 5, 6, 9]]] }] },
   ];
   // the mode on a degree (0-based), counted from its own first note
   function modeSteps(steps, degree) { return steps.map((_, k) => (steps[(degree + k) % steps.length] - steps[degree] + 12) % 12); }
+  // what one group offers: [{name, steps}], the modes of its mother scale or its single scales
+  function choices(g) { return g.scales ? g.scales.map(([name, steps]) => ({ name, steps })) : g.modes.map((name, d) => ({ name, steps: modeSteps(g.steps, d) })); }
   function inScale(note, tonic, steps) { return steps.includes((((note - tonic) % 12) + 12) % 12); }
   // the nearest note of the scale inside lo..hi; as near above as below: the lower one
   function snap(note, tonic, steps, lo, hi) {
     for (let d = 0; d < 12; d++) for (const n of [note - d, note + d]) if (n >= lo && n <= hi && inScale(n, tonic, steps)) return n;
     return note;
   }
-  root.TD3SCALE = { FAMILIES, modeSteps, inScale, snap };
+  root.TD3SCALE = { FAMILIES, modeSteps, choices, inScale, snap };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SCALE;
 })(typeof window !== 'undefined' ? window : globalThis);
