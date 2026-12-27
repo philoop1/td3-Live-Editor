@@ -809,7 +809,7 @@ $('view').addEventListener('contextmenu', ev => {
   ev.preventDefault();
   if (drag && (drag.kind === 'band' || drag.kind === 'rpending')) endDrag();
 });
-const LONG_PRESS_MS = 500;
+const LONG_PRESS_MS = 1000;
 // hold a note (finger or mouse, without moving) = accent on/off; also on its held steps
 function longPress() {
   if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending' && drag.kind !== 'move') || drag.moved) return;
