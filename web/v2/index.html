@@ -757,7 +757,7 @@ function applyLen(d, h) {
   const e = Math.max(a, Math.min(L - 1, h.i));
   const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
-  if (k < L && reach >= k + 0.1) {   // dragged over the next note: same pitch = one long note, else slide into it
+  if (k < L && reach >= k) {   // dragged to the start of the next note: same pitch = one long note, else slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
     if (snap[k].note === snap[a].note) {
       st[k].mode = 'tie'; st[k].accent = false;   // its own slide (at its end) stays
