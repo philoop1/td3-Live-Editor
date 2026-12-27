@@ -748,7 +748,7 @@ function handleAt(h) {
   }
   return null;
 }
-// drag the note end to step e: ties up to e, rests after; reaching the next note = slide into it
+// drag the note end to step e: ties up to e, rests after; held up to the next note = slide into it
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
   S.lenA = a;
@@ -768,7 +768,10 @@ function applyLen(d, h) {
     }
   } else {
     for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
-    d.lenTo = { e, slide: false };
+    // held right up to a note of another pitch: slide into it
+    const slide = k < L && e > a && e >= k - 1 && snap[k].note !== snap[a].note;
+    if (slide) st[k - 1].slide = true;
+    d.lenTo = { e: Math.min(e, k - 1), slide };
   }
   TD3.normalize(S.edit); draw();
 }
@@ -777,8 +780,8 @@ function markedAt(h) {
   const sp = spanOf(h.i);
   return sp && S.sel.has(sp.a) && nearBar(h.y, S.edit.steps[sp.a].note) ? sp : null;
 }
-// its end is still a handle when it is the only marked note, but a narrow one: the rest moves it
-function onMarked(h) { const sp = markedAt(h); return sp && (S.sel.size > 1 || !handleAt(h) || h.x < S.geo.padL + (sp.j + 0.8) * S.geo.w) ? sp : null; }
+// its end is still a handle when it is the only marked note
+function onMarked(h) { const sp = markedAt(h); return sp && (S.sel.size > 1 || !handleAt(h)) ? sp : null; }
 // drag marked notes: all together, up / down = pitch, sideways = other steps. They keep their length;
 // what they land on is replaced. Always worked out from the pattern as it was (snap).
 function applyMove(d, h) {
@@ -809,7 +812,7 @@ $('view').addEventListener('contextmenu', ev => {
 const LONG_PRESS_MS = 500;
 // hold a note (finger or mouse, without moving) = accent on/off; also on its held steps
 function longPress() {
-  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending') || drag.moved) return;
+  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending' && drag.kind !== 'move') || drag.moved) return;
   const sp = spanOf(drag.i);
   if (!sp || !nearBar(drag.y0, S.edit.steps[sp.a].note)) return;   // not on a note: the press goes on as usual
   const d = drag; drag = null; S.band = null;
@@ -851,9 +854,10 @@ $('view').addEventListener('pointerdown', ev => {
   ev.preventDefault();
   $('view').setPointerCapture(ev.pointerId);
   const mk = onMarked(h);
-  if (mk) {                      // on a marked note: move all of them; holding does nothing here
+  if (mk) {                      // on a marked note: move all of them; holding = accent on/off only when it is the only one
     const spans = [...S.sel].map(spanOf).filter(Boolean).map(x => ({ a: x.a, j: x.j, n: S.edit.steps[x.a].note }));
     drag = { kind: 'move', i: mk.a, x0: h.x, y0: h.y, dn: 0, di: 0, moved: false, spans, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+    if (spans.length === 1) drag.timer = setTimeout(longPress, LONG_PRESS_MS);
     return;
   }
   const orig = Object.assign({}, s);
@@ -900,7 +904,7 @@ $('view').addEventListener('pointermove', ev => {
   if (drag.kind === 'len') { applyLen(drag, h); return; }
   if (drag.kind === 'move') {
     if (!drag.moved && dy < g.semi * 0.6 && dx < g.w * 0.3) return;
-    drag.moved = true; $('view').style.cursor = 'grabbing';
+    drag.moved = true; clearTimeout(drag.timer); $('view').style.cursor = 'grabbing';
     applyMove(drag, h); return;
   }
   if (drag.kind === 'pending') {
@@ -2980,8 +2984,8 @@ $('helpBtn').onclick = () => helpSet(!helpOn);
 document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
 document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
 // over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
-const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), onto the next note: slide or one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
-const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced). Click: delete it; with several marked, only this one stays marked. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
+const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), up to a note of another pitch: slide into it, onto one of the same pitch: one long note. Right button or Shift + drag: mark several notes with a rectangle.'];
+const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
 $('view').addEventListener('mousemove', e => {
   if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
   const h = hitStep(e), g = S.geo;
