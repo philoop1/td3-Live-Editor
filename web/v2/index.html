@@ -2352,13 +2352,16 @@ function ovMenu(x, y, a, b) {
 }
 // all 64 in one file, and back
 async function backupAll(kind) {
+  const t = new Date(), z = n => String(n).padStart(2, '0');
+  const ask = prompt('Name of the backup, for example “Machine 1”', `TD-3 ${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())} ${z(t.getHours())}-${z(t.getMinutes())}`);
+  if (ask == null) return;
+  const name = ask.trim().replace(/\.(syx|sqs)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-') || 'TD-3';
   try {
     if (S.ovFresh.size < 64) await readAll();
     const dumps = [];
     for (let g = 0; g < 4; g++) for (let p = 0; p < 16; p++) dumps.push(ovDump(g, p));
-    const t = new Date(), ds = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}`;
-    download(`td3-all-patterns-${ds}.${kind}`, kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat()));
-    $('ovState').textContent = `backup of all 64 patterns saved (.${kind})`;
+    download(`${name}.${kind}`, kind === 'sqs' ? TD3.buildSqs(dumps, S.sqsFirmware) : Uint8Array.from(dumps.flat()));
+    $('ovState').textContent = `all 64 patterns saved as ${name}.${kind}`;
   } catch (e) { $('ovState').textContent = e.message; }
 }
 $('backupAllBtn').onclick = () => backupAll('syx');
@@ -2384,7 +2387,7 @@ function dumpsOf(buf) {
 function noPatterns(name, buf) {
   const fw = splitSyx(buf).some(d => TD3.SYSEX_HEADER.every((b, i) => d[i] === b) && d[7] === 0x0A && d.length === 32);
   return `${name}: ` + (fw ? 'this is a firmware file, not a pattern set.' : 'no TD-3 patterns in this file.') +
-    ' A set is a “TD-3_patterns_backup_….syx” (Backup all) or a SynthTribe .sqs.';
+    ' A set is a .syx from “Backup all” or a SynthTribe .sqs.';
 }
 // Pattern files get a file window of their own: it opens in the folder the last pattern file came from
 // (first time: Downloads), not where a firmware file was picked. Browsers without it: the plain file input.
@@ -3274,8 +3277,8 @@ const HELP = {
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
-  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file (read fresh first).'],
-  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file.'],
+  '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with a name you give it (read fresh first).'],
+  '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with a name you give it.'],
   '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
   '#ovUndoBtn': ['Undo', 'Writes back what the last copy, swap, move or load overwrote (several steps).'],
   '#ovRedoBtn': ['Redo', 'Does the undone change again.'],
