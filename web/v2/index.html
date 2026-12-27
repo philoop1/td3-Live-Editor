@@ -897,11 +897,12 @@ $('view').addEventListener('pointermove', ev => {
     drag.kind = 'band';
     S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
   }
-  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved && dx >= g.w * 0.2 && dx > dy) {
+  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved && (dx >= g.w * 0.2 || dy >= g.semi * 0.6)) {
+    // grabbed at its end: only the length, also when the pointer goes up or down to the next note
     clearTimeout(drag.timer);
     drag.kind = 'len'; S.sel.clear(); $('view').style.cursor = 'ew-resize';
   }
-  if (drag.kind === 'len') { applyLen(drag, h); return; }
+  if (drag.kind === 'len') { if (drag.sideways || dx >= g.w * 0.2) { drag.sideways = true; applyLen(drag, h); } return; }
   if (drag.kind === 'move') {
     if (!drag.moved && dy < g.semi * 0.6 && dx < g.w * 0.3) return;
     drag.moved = true; clearTimeout(drag.timer); $('view').style.cursor = 'grabbing';
