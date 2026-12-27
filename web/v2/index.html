@@ -2606,7 +2606,7 @@ const HELP = {
   'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
   '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
   '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
-  'label:has(> #sgMode)': ['Timing', 'Only for the song player: how the app knows where the TD-3 is. TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
+  'label:has(> #sgMode)': ['Timing', 'For the song player: how it knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
   '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
