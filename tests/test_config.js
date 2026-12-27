@@ -305,11 +305,11 @@ test('editor: setPlus does not touch the song part before it exists (init runs f
   assert.ok(line && !/[^(]sgPlusMode\(\)/.test(line) && /setTimeout\(sgPlusMode, 0\)/.test(line), line);
 });
 
-test('editor: plus shows one Live switch, backup in the editor bar, one Config tab', () => {
+test('editor: plus is always live (no switch), backup in Config, one Config tab', () => {
   const html = require('fs').readFileSync(require('path').join(__dirname, '../web/v2/index.html'), 'utf8');
-  assert.ok(/id="liveSw"/.test(html) && /id="liveWrap" hidden/.test(html), 'Live switch, hidden without plus');
-  const bar = html.slice(html.indexOf('<div id="editorView">'), html.indexOf('<div id="overView"'));
-  assert.ok(/id="backupSw"/.test(bar), 'backup switch in the editor bar');
+  assert.ok(!/liveSw|liveWrap/.test(html), 'no Live switch');
+  const cfg = html.slice(html.indexOf('<div id="configView"'), html.indexOf('<div id="td3cfgView"'));
+  assert.ok(/id="backupSw"/.test(cfg), 'backup switch in Config');
   assert.strictEqual((html.match(/id="backupSw"/g) || []).length, 1);
   assert.ok(!/id="tabTd3"/.test(html) && /⚙ Config/.test(html), 'App + TD-3 Config are one tab');
   assert.ok(html.indexOf('<div id="configView"') < html.indexOf('<div id="td3cfgView"'), 'MIDI first');

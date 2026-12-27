@@ -211,7 +211,7 @@
     <div class="row" style="justify-content: space-between">
       <div class="row">
         <button id="clearBtn" title="Empties the pattern in the editor (Undo brings it back)">Clear</button>
-        <button id="restoreBtn" disabled title="Writes the slot back as it was when it was first fetched / taken in this session (before your edits)">Restore</button>
+        <button id="restoreBtn" disabled title="Writes the slot back as it was before your first edit in this session – also after you had other slots open">Restore</button>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
         <label id="edTrWrap" hidden>Transpose <select id="edTr"></select></label>
@@ -223,8 +223,6 @@
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
         <label title="Every change is written to the fetched slot shortly afterwards"><input id="autoWrite" type="checkbox" disabled> Auto-write</label>
         <label id="instantWrap" hidden title="Plus firmware: every change goes out at once (no 300 ms wait, at most one write per 60 ms); stage 2 plays it at once, also while running"><input id="instantSw" type="checkbox"> at once</label>
-        <label id="liveWrap" hidden title="Patched firmware (plus): the editor follows the pattern the TD-3 plays and every change is written to it at once. Off: nothing is written, nothing followed – to try things safely"><input id="liveSw" type="checkbox"> Live</label>
-        <label title="Before the first write to a slot (per session), its old content is downloaded as a .syx file"><input id="backupSw" type="checkbox"> Backup</label>
       </div>
       <div class="row">
         <span id="info"></span>
@@ -312,6 +310,9 @@
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
   </div>
   <p id="midiHint" class="warn" hidden></p>
+  <div class="row" style="margin-top:12px">
+    <label title="Before the app overwrites a pattern, track or song slot, its old content is saved as a file (editor: once per pattern and session)"><input id="backupSw" type="checkbox"> Backup before overwriting</label>
+  </div>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
 <div id="fwView" class="panel" hidden></div>
@@ -1069,7 +1070,7 @@ async function takeFromRam(quiet, known) {
     setTarget(d);
     const dec = TD3.decodeDump(d, S.codec).pattern;
     setEdit(dec, 'sysex'); setRef(dec);
-    if (S.awPref || liveOn()) $('autoWrite').checked = true;
+    if (S.awPref || liveAvail()) $('autoWrite').checked = true;
     updateTarget();
     $('info').textContent = `running slot ${slotName(rs.g, rs.p)} (read from the TD-3)`;
     $('sysState').textContent = `took ${slotName(rs.g, rs.p)} from the TD-3's RAM`;
@@ -1122,9 +1123,14 @@ async function ramFollow() {
       let want = c && c.first !== c.last ? TD3CFG.chainIdx(g, c) : [i];
       if (want.length > 1 && S.chainTooLong === want.join()) want = [i];   // longer than the editor holds
       const shown = S.chain && S.chain.ram ? S.chain.slots.map(x => x.g * 16 + x.p).join() : S.target && !S.chain ? String(S.target.g * 16 + S.target.p) : '';
-      if (want.join() !== shown) {
+      // opened from the Patterns tab: stays until the TD-3 goes to another pattern
+      if (S.pin && (S.pin.shown !== shown || (S.pin.play != null && S.pin.play !== want.join()))) S.pin = null;
+      if (S.pin && S.pin.play == null) S.pin.play = want.join();
+      // writing is off after the slot was changed elsewhere (Patterns tab, song): take it fresh
+      const stale = liveAvail() && !!S.target && !awOn();
+      if (!S.pin && (want.join() !== shown || stale)) {
         const rs = TD3CFG.loadedToSlot(i);
-        if (S.editDirty && S.target && !awOn()) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Load playing`;
+        if (!liveAvail() && S.editDirty && S.target && !awOn()) $('info').textContent = `the TD-3 now plays ${slotName(rs.g, rs.p)} – press ↓ Take`;
         else {
           if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; await writeTarget(false); }   // flush the last edit
           if (want.length > 1 && !await takeChainFromRam(want)) { S.chainTooLong = want.join(); await takeFromRam(true, rs); }
@@ -1162,7 +1168,7 @@ async function takeChainFromRam(cyc) {
     const big = TD3.joinChain(pieces);
     S.lastDump = dumps[0]; S.fetchedOk = true;
     setEdit(big, 'sysex'); setRef(big);
-    if (S.awPref || liveOn()) $('autoWrite').checked = true;
+    if (S.awPref || liveAvail()) $('autoWrite').checked = true;
     updateTarget();
     $('info').textContent = `linked ${chainName()} (read from the TD-3)`;
     $('sysState').textContent = `took the linked patterns ${chainName()} from the TD-3's RAM`;
@@ -1388,14 +1394,20 @@ async function fetchSlot(g, p) {
   return r.raw;
 }
 function sysWrite(d) { TD3CFG.request(d, 'editor: pattern write (78)', [0x01], 400); }   // in order, not awaited
+// Restore: every slot as the app first saw it in this session, before its own writes. Kept per
+// MIDI Out, so one TD-3's patterns never go to another.
+S.origs = new Map();
+function origKey(g, p) { return (S.output ? S.output.id : '') + '|' + hex([g, p]); }
+function origPut(d) { const k = origKey(d[8], d[9]); if (!S.origs.has(k)) S.origs.set(k, Array.from(d)); }
+function origGet(g, p) { return S.origs.get(origKey(g, p)) || null; }
 // the device's own numbering, as found in its reply
 function setTarget(d) {
   const prev = S.target;
   const same = prev && !S.chain && prev.g === d[8] && prev.p === d[9];
   S.chain = null;                               // one slot from now on
   if (!same) $('autoWrite').checked = false;   // never keep writing into a different slot
-  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false,
-    orig: same && prev.orig ? prev.orig : Array.from(d) };   // orig: the slot as first fetched (Restore)
+  S.target = { g: d[8], p: d[9], extra: [d[10], d[11]], backup: Array.from(d), backedUp: same ? prev.backedUp : false };
+  origPut(d);
   updateTarget();
 }
 function updateTarget() {
@@ -1403,7 +1415,7 @@ function updateTarget() {
   $('autoWrite').disabled = !ok;
   if (!ok) $('autoWrite').checked = !t && S.awPref;   // no slot yet: shows the remembered choice (nothing is written)
   $('writeBtn').disabled = !t;
-  $('restoreBtn').disabled = !t || !!S.chain || !t.orig;
+  $('restoreBtn').disabled = !t || !!S.chain || !origGet(t.g, t.p);
   $('targetInfo').textContent = !t ? 'no slot fetched' :
     (S.chain ? `target: linked ${chainName()}` : `target: reply slot ${hex([t.g, t.p])} (${slotName(t.g, t.p)})`) +
     (S.codec.calibrated ? '' : ' · calibrate first, then write immediately');
@@ -1444,6 +1456,7 @@ async function writeTarget(ask) {
       download(`td3-backup-${bk.replace(' ', '-')}.syx`, new Uint8Array(x.sl.backup));
       if (window.TD3CFG) TD3CFG.log('…', null, 'backup of ' + slotName(x.sl.g, x.sl.p) + ' saved (.syx download)');
     }
+    if (x.sl.backup) origPut(x.sl.backup);   // linked patterns: Restore works when one is opened alone
     x.sl.backedUp = true; S.backedUp.add(bk);
     const out = TD3.encodeDump(x.pat, x.sl.g, x.sl.p, S.codec, x.sl.extra, x.sl.backup);
     sysWrite(out);
@@ -1467,8 +1480,9 @@ $('writeBtn').onclick = () => writeTarget(true);
 // Restore: the slot as it was when first fetched / taken in this session, back into the editor and the TD-3
 $('restoreBtn').onclick = () => {
   const t = S.target;
-  if (!t || !t.orig || S.chain || !S.output) return;
-  const d = t.orig.slice();
+  const o = t && origGet(t.g, t.p);
+  if (!o || S.chain || !S.output) return;
+  const d = o.slice();
   S.edit = TD3.decodeDump(d, S.codec).pattern; S.sel.clear(); changed();
   sysWrite(Uint8Array.from(d)); cachePut(d);
   t.backup = d.slice(); S.aligned = true;
@@ -1491,6 +1505,7 @@ async function setLength(len, trip) {
   let d;
   try { d = Array.from(await fetchSlot(t.g, t.p)); }
   catch (e) { $('sysState').textContent = tag + e.message; return; }
+  origPut(d);
   const was = ((d[110] & 15) << 4) | (d[111] & 15);
   const tripWas = ((d[108] & 15) << 4) | (d[109] & 15);
   d[110] = len >> 4; d[111] = len & 15;
@@ -1707,31 +1722,18 @@ $('tabConfig').onclick = () => showView('config');
 $('tabFw').onclick = () => showView('fw');
 // "at once" next to Auto-write: shown only while the TD-3 Config tab has detected the plus firmware
 S.plus = { instantWrite: false };
-// v2 plus (stage 2 + RAM reads): ONE switch "Live" instead of Auto / Auto-write / at once / Take:
-// on = follow the playing pattern and write every change into it at once; off = write nothing,
-// follow nothing (↓ Load playing fetches it once). Without plus the old switches stay.
+// v2 plus (stage 2 + RAM reads): always live – the editor follows the playing pattern and writes
+// every change into it at once. Without plus: Auto / Auto-write / at once / Take.
 function liveAvail() { return !!(S.plus.instantWrite && S.plus.ramSong); }
-function liveOn() { return liveAvail() && $('liveSw').checked; }
-function awOn() { return liveAvail() ? liveOn() && $('autoWrite').checked : $('autoWrite').checked; }   // autoWrite stays the per-slot safety gate
-function followOn() { return liveAvail() ? liveOn() : $('autoLoad').checked; }
-function instantOn() { return liveAvail() ? liveOn() : S.instantWrite; }
+function awOn() { return $('autoWrite').checked; }   // stays the per-slot safety gate, also with plus
+function followOn() { return liveAvail() || $('autoLoad').checked; }
+function instantOn() { return liveAvail() || S.instantWrite; }
 function syncLive() {
   const live = liveAvail();
   $('autoWrite').closest('label').hidden = live;
   $('autoLoad').closest('label').hidden = live;
-  $('liveWrap').hidden = !live;
-  $('takeBtn').hidden = live && $('liveSw').checked;
-  $('takeBtn').textContent = live ? '↓ Load playing' : '↓ Take';
-  $('takeBtn').title = live ? 'Fetches the pattern the TD-3 plays once (nothing is written while Live is off)' : 'Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %';
+  $('takeBtn').hidden = live;
 }
-$('liveSw').checked = load('td3.live') !== false;
-$('liveSw').onchange = async () => {
-  save('td3.live', $('liveSw').checked); syncLive();
-  if (!$('liveSw').checked) { clearTimeout(autoTimer); autoTimer = null; $('sysState').textContent = 'Live off – nothing is written'; return; }
-  const rs = await TD3CFG.runningSlot();   // on: write into the playing slot – keep the edit if it is already that one
-  if (rs && S.target && !S.chain && S.target.g === rs.g && S.target.p === rs.p) { $('autoWrite').checked = true; updateTarget(); $('sysState').textContent = 'Live – changes go to ' + slotName(rs.g, rs.p); }
-  else await takeFromRam(true, rs);
-};
 function syncInstant() {
   $('instantWrap').hidden = !S.plus.instantWrite || liveAvail();
   $('instantSw').checked = load('td3.instantWrite') === true;
@@ -1819,6 +1821,7 @@ async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'u
   if (!S.output) throw new Error('select MIDI Out');
   const old = [];
   for (const x of list) { $('ovState').textContent = `reading ${slotName(x.g, x.p)} …`; old.push({ g: x.g, p: x.p, d: await ovGet(x.g, x.p) }); }
+  old.forEach(o => origPut(o.d));
   if ($('backupSw').checked) download(`td3-backup-before-${what}-${Date.now()}.syx`, Uint8Array.from(old.flatMap(o => o.d)));
   for (const x of list) {
     const d = Array.from(x.d); d[8] = x.g; d[9] = x.p;
@@ -1830,7 +1833,7 @@ async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'u
   else { ovUndo.push(old); if (ovUndo.length > 20) ovUndo.shift(); if (!mode) ovRedo.length = 0; }
   ovUndoUi();
   // the editor's slot was overwritten: no more writing from the old editor copy
-  if (list.some(x => ovIsCur(x.g, x.p))) { $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
+  if (list.some(x => ovIsCur(x.g, x.p))) { S.pin = null; $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
   renderOverview();
   $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
 }
@@ -1861,6 +1864,7 @@ async function ovOpen(g, p) {
     S.lastDump = Array.from(d); S.lastDumpSlot = { g, p }; S.fetchedOk = true;
     setTarget(d);
     setEdit(TD3.decodeDump(d, S.codec).pattern, 'sysex');
+    if (liveAvail() && S.codec.calibrated) { $('autoWrite').checked = true; S.pin = { shown: String(d[8] * 16 + d[9]), play: null }; }
     $('sysState').textContent = `opened ${slotName(g, p)} from the overview`;
     $('ovState').textContent = '';
     showView('editor');
@@ -2380,6 +2384,7 @@ async function sgArm() {
       sgState('saving ' + name + ' …');
       const d = Array.from(await fetchSlot(slot.g, slot.p));
       SG.backup = { key, list: [{ g: slot.g, p: slot.p, d }] };
+      origPut(d);
       if ($('backupSw').checked) download(`td3-song-slot-${Date.now()}.syx`, Uint8Array.from(d));
     }
   } catch (e) { sgState(e.message, 'bad'); return; }
@@ -2512,6 +2517,7 @@ $('sgRestore').onclick = async () => {
   if (!confirm(`Write back what ${b.key} held before the song?`)) return;
   sgStop(true);
   for (const o of b.list) { const d = Array.from(o.d); sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
+  if (b.list.some(o => ovIsCur(o.g, o.p))) { S.pin = null; $('autoWrite').checked = false; }   // the editor holds a song step
   SG.backup = null; SG.slotK = null; $('sgRestore').disabled = true;
   sgState('slot restored'); sgLog(`${b.key} restored`, 'wr'); renderSongList();
 };
@@ -2569,8 +2575,8 @@ const HELP = {
   '#rndBtn': ['Randomize', 'Plus firmware: the TD-3 rolls new notes, accents and slides for the pattern it plays (length and triplets stay). The editor then fetches it. No undo on the TD-3.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
-  '#restoreBtn': ['Restore', 'Writes the slot back as it was when it was first fetched or taken in this session – your edits since then are undone (Undo can bring them back).'],
-  'label:has(> #backupSw)': ['Backup', 'Before the first write to a slot, its old content is saved as a .syx file (Backups).'],
+  '#restoreBtn': ['Restore', 'Writes the slot back as it was when the app first opened it in this session, also after you had other slots open. Undo can bring your edits back. Closing or reloading the app forgets it.'],
+  'label:has(> #backupSw)': ['Backup before overwriting', 'The old content is saved as a file before the app overwrites a pattern, track or song slot; in the editor once per pattern and session.'],
   'label:has(> #tripSw)': ['tripl', 'Triplet flag of this pattern: the TD-3 plays its steps as triplets (6 per beat). Switching it on sets the length to 12 (two beats), switching it off brings the old length back. Triplets only on MIDI clock or internal; with trigger every pulse is one step.'],
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
