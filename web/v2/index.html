@@ -1535,16 +1535,19 @@ $('playBtn').onclick = () => player ? stopPlay() : startPlay();
 function startPlay() {
   if (!S.output) { alert('No MIDI output selected.'); return; }
   const look = 0.25;   // seconds scheduled ahead
-  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false };
+  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [] };
   $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
   const tick = () => {
     const now = performance.now();
     while (player && player.loopStart - now < look * 1000) scheduleLoop();
     if (player) {
-      const p = S.edit, dur = stepMs(p);
-      const pos = Math.floor((now - (player.loopStart - p.length * dur)) / dur);
+      // the next loop is scheduled while the last steps of this one still play: look up the loop
+      // that sounds now, with the length and tempo it was sent with
+      const L = player.loops;
+      while (L.length > 1 && now >= L[1].t0) L.shift();
+      const pos = Math.floor((now - L[0].t0) / L[0].dur);
       // the play head only when the app sends the clock (otherwise the TD-3's own tempo is not known)
-      if ($('sendClock').checked && pos !== S.playPos && pos >= 0 && pos < p.length) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+      if ($('sendClock').checked && pos !== S.playPos && pos >= 0 && pos < L[0].len) { S.playPos = pos; if (S.mode === 'edit') draw(); }
     }
   };
   player.timer = setInterval(tick, 20); tick();
@@ -1556,6 +1559,7 @@ function scheduleLoop() {
   const p = S.edit, dur = stepMs(p), t0 = player.loopStart, ticks = TD3.stepTicks(p);
   if (!player.started) { send([0xFA], t0); player.started = true; }
   if ($('sendClock').checked) for (let k = 0; k < p.length * ticks; k++) send([0xF8], t0 + k * dur / ticks);
+  player.loops.push({ t0, dur, len: p.length });
   player.loopStart = t0 + p.length * dur;
 }
 function stopPlay() {
