@@ -538,7 +538,11 @@ function draw() {
     // (the glide fills the rest), with a clear gap when it does not, at the edge for a tie
     const x0 = x(i);
     const slideRest = end.slide && next.mode === 'rest' && j + 1 < L;   // TD-3 holds the note through the rest
-    const x1 = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    const xEnd = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    // while its end is dragged the note follows the pointer; a faint bar shows where it will end
+    const pull = S.lenA === i && S.lenX != null && !slides && !slideRest;
+    const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
+    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, opacity: .4, 'stroke-linecap': 'round' }, svg);
     if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
     el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
@@ -546,7 +550,7 @@ function draw() {
       const bx = x1 + 2.5, bh = 5;
       el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
     }
-    if (j > i) {
+    if (j > i && x1 > x(i + 1)) {
       // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
       el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
     }
@@ -572,22 +576,27 @@ function draw() {
 }
 
 // ---------- step editor ----------
-let gridBuiltFor = null;
+let gridBuiltFor = null, gridCells = null;
 function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
   const cols = S.chain ? p.length : Math.max(16, p.length);
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
-  const sig = S.mode + p.length + '/' + offs.join('.') + p.steps.map(TD3.stepSig).join();
+  const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
+  const sigs = Array.from({ length: cols }, (_, i) => p.steps[i] ? TD3.stepSig(p.steps[i]) : '');
+  const sig = frame + sigs.join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
   }
-  gridBuiltFor = sig;
-  g.innerHTML = '';
+  // same layout: only the cells whose step changed are built again (all of them would make dragging slow)
+  const old = gridCells && gridCells.frame === frame && g.children.length === cols ? gridCells.sigs : null;
+  gridBuiltFor = sig; gridCells = { frame, sigs };
+  if (!old) g.innerHTML = '';
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
   for (let i = 0; i < cols; i++) {
+    if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
@@ -607,7 +616,7 @@ function drawGrid(p, pos) {
     const nm = document.createElement('div'); nm.className = 'nm';      // shown instead of the menu on touch screens
     nm.textContent = s.mode === 'note' ? TD3.noteName(s.note) : s.mode === 'tie' ? 'tie' : '–';
     c.append(sel, nm);
-    g.appendChild(c);
+    if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
   }
 }
 
@@ -762,11 +771,13 @@ function slideAt(h, touch) {
 // drag the note end to step e: ties up to e, rests after; over the next note = slide into it
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
-  S.lenA = a;
+  S.lenA = a; S.lenX = h.x;
   for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
   let k = a + 1; while (k < L && snap[k].mode !== 'note') k++;   // the next note (L: none)
-  const e = Math.max(a, Math.min(L - 1, h.i));
-  const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
+  // grabbed just behind the end: the first little bit does not count as the next step yet
+  const near = Math.abs(h.x - d.x0) < S.geo.w * 0.2, i = near ? Math.min(h.i, d.handle.j0) : h.i;
+  const e = Math.max(a, Math.min(L - 1, i));
+  const reach = near && i < h.i ? i : (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
   if (k < L && reach >= k) {   // dragged to the start of the next note: same pitch = one long note, else slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
@@ -836,7 +847,7 @@ function cancelDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null; S.band = null;
-  S.lenA = null;
+  S.lenA = S.lenX = null;
   if (d.kind === 'move') { d.snap.forEach((o, m) => { S.edit.steps[m] = Object.assign({}, o); }); S.sel = new Set(d.spans.map(m => m.a)); }
   else if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
   else if (d.orig) Object.assign(S.edit.steps[d.i], d.orig);
@@ -901,6 +912,7 @@ $('view').addEventListener('pointermove', ev => {
   if (!drag || !ev.isPrimary) return;
   const h = hitStep(ev), g = S.geo;
   const dx = Math.abs(h.x - drag.x0), dy = Math.abs(h.y - drag.y0);
+  const start = lastPointer === 'mouse' ? 3 : g.w * 0.2;      // a mouse end follows at once, a finger needs a little more
   if (drag.kind === 'rpending') {
     if (ev.pointerType === 'mouse' && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     if (dx < g.w * 0.25 && dy < g.semi * 0.8) return;
@@ -908,12 +920,12 @@ $('view').addEventListener('pointermove', ev => {
     S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
   }
   if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved &&
-      (drag.handle.end ? dx >= g.w * 0.2 || dy >= g.semi * 0.6 : dx >= g.w * 0.2 && dx > dy)) {
+      (drag.handle.end ? dx >= start || dy >= g.semi * 0.6 : dx >= g.w * 0.2 && dx > dy)) {
     // grabbed at its end: only the length, also when the pointer goes up or down to the next note
     clearTimeout(drag.timer);
     drag.kind = 'len'; S.sel.clear(); $('view').style.cursor = 'ew-resize';
   }
-  if (drag.kind === 'len') { if (drag.sideways || dx >= g.w * 0.2) { drag.sideways = true; applyLen(drag, h); } return; }
+  if (drag.kind === 'len') { if (drag.sideways || dx >= start) { drag.sideways = true; applyLen(drag, h); } return; }
   if (drag.kind === 'move') {
     if (!drag.moved && dy < g.semi * 0.6 && dx < g.w * 0.3) return;
     drag.moved = true; clearTimeout(drag.timer); $('view').style.cursor = 'grabbing';
@@ -951,7 +963,7 @@ function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
-  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = null; }
+  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = S.lenX = null; }
   if (d.kind === 'rpending') return;                              // plain right click: nothing
   if (d.kind === 'band') { S.band = null; draw(); return; }
   if (d.kind === 'len') { changed(); return; }
@@ -2876,7 +2888,7 @@ function fsPlayRow() {
   if (fs && $('playRow').parentElement !== $('editMain')) $('editMain').appendChild($('playRow'));
   else if (!fs && $('playRow').parentElement !== $('editPanel')) $('editPanel').prepend($('playRow'));
 }
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsPlayRow(); gridBuiltFor = ''; draw(); });
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsPlayRow(); gridBuiltFor = ''; gridCells = null; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
 
