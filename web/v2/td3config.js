@@ -799,10 +799,9 @@
   }
   function setRender() {
     const box = document.getElementById('tcSetBox'); if (!box) return;
-    box.hidden = !st.feats.ramRead;
     const on = !!st.feats.settings, s = settingsFrom(st.setVal != null ? st.setVal : settingsByte(setWanted() || { noteTr: false, pcOn: true }));
     for (const [id, v] of [['tcSetNote', s.noteTr], ['tcSetPc', s.pcOn]]) { const el = $(id); el.checked = v; el.disabled = !on; el.closest('label').style.cssText += on ? ';border:1px solid transparent' : ';border:1px dashed var(--line);border-radius:6px;padding:2px 6px'; }
-    $('tcSetState').textContent = on ? '' : 'locked: needs plus stage 5c (command 4A)';
+    $('tcSetState').textContent = on ? '' : st.feats.ramRead ? 'locked: needs a newer plus firmware (stage 5c)' : st.ver ? 'locked: needs the plus firmware' : 'locked: no TD-3 detected yet';
   }
 
   // ---- key monitor (plus): held keys from RAM about every 150 ms, background, silent ----
@@ -967,8 +966,8 @@
     { name: 'Trigger · clock', keys: ['mtrig', 'pol', 'rate', 'clock'] },
     { name: 'Playing', keys: ['prio', 'accent'] },
   ];
-  // plus firmware: two switches in the MIDI box (hidden without it)
-  const LIVE_IN = `<span id="tcSetBox" class="row" hidden style="gap:10px 24px">
+  // plus firmware: two switches in the Playing box (locked without it)
+  const LIVE_IN = `<span id="tcSetBox" class="row" style="grid-column:1/-1;gap:10px 24px">
         <label title="While the sequencer runs, a note on the TD-3's MIDI channel sets transpose = note mod 12 (C = 0 … B = +11); the note itself is not played"><input id="tcSetNote" type="checkbox"> <span>Transpose by note<br>(while running)</span></label>
         <label title="Program Change 0–63 on the TD-3's channel selects group, A/B and pattern (only while stopped)"><input id="tcSetPc" type="checkbox"> <span>Receive<br>Program Change</span></label>
         <span id="tcSetState" class="muted"></span></span>`;
@@ -993,7 +992,7 @@
         // few values: buttons (the hidden menu keeps the value and sends the change)
         ? `<label class="tcBtnL">${twoLines(s.name)} <span class="row tcBtns" data-k="${s.key}" style="gap:0;flex-wrap:nowrap">${s.names.map((n, v) => `<button data-v="${v}">${esc(n)}</button>`).join('')}</span>
              <select id="tcS_${s.key}" hidden>${opt(s)}</select></label>`
-        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}${gr.name === 'MIDI' ? LIVE_IN : ''}</div></div>`).join('')}
+        : `<label>${twoLines(s.name)} <select id="tcS_${s.key}" class="tcSet">${opt(s)}</select></label>`).join('')}${gr.name === 'Playing' ? LIVE_IN : ''}</div></div>`).join('')}
       <div class="tcBox"><h3>Poly chain <span id="tcPolyState" class="pill" style="text-transform:none;letter-spacing:0">–</span></h3>
         <div class="tcGrid tcGlob">
           <label>${twoLines('Voice mode')} <select id="tcPolyMode"><option value="1">Poly</option><option value="3">Mono</option><option value="4">Unison</option></select></label>
