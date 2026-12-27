@@ -28,6 +28,10 @@ test('well known modes', () => {
     const full = mode('dia', n === 'Ionian' ? 'Ionian (major)' : n).split(' ');
     assert.ok(mode('mixp', n + ' pentatonic').split(' ').every(x => full.includes(x)), n);
   }
+  assert.strictEqual(mode('bali', 'Bali (Bati major)'), '0 4 5 7 11');
+  assert.strictEqual(mode('bali', 'Pelog (Phrygian)'), '0 1 3 7 8');
+  for (const [b, d] of [['Pelog (Phrygian)', 'Phrygian'], ['Bali Lydian', 'Lydian'], ['Bali Mixolydian', 'Mixolydian'], ['Bali Locrian', 'Locrian']])
+    assert.ok(mode('bali', b).split(' ').every(x => mode('dia', d).split(' ').includes(x)), b);
   assert.strictEqual(mode('eth', 'Anchihoye'), '0 1 5 6 9');
 });
 test('no scale is offered twice in one tab', () => {
