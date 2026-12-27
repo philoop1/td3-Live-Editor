@@ -293,7 +293,7 @@ void TD3Editor::showPortStatus()
         o->setProperty("state", on ? "connected" : "disconnected");
         o->setProperty("text", proc.port.getStatusText());
         web->emitEventIfBrowserIsVisible("port", juce::var(o));
-        if (const int one = proc.getStepOnOne(); one != sentStepOnOne)   // the shift in 16ths: that number is marked
+        if (const int one = proc.getStepOnOne(); one != sentStepOnOne)   // the shift in 16ths: that step is marked
         {
             sentStepOnOne = one;
             auto* s = new juce::DynamicObject();

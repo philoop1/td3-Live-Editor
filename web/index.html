@@ -35,7 +35,6 @@
   .cell.off { opacity: .35; }
   .cell.cur { border-color: #fff6; }
   .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
-  .cell .n { text-align: center; color: #c3ccda; font-weight: 600; margin-bottom: 3px; }
   .cell button, .cell select { padding: 1px 0; font-size: 11px; border-radius: 3px; width: 100%; }
   .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
   .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
@@ -73,13 +72,9 @@
   #editMain:fullscreen #fsExit { display: inline-block; }
   #editMain:fullscreen .cell .flags { display: none; }
   #editMain:fullscreen .cell { padding: 1px; gap: 1px; }
-  #editMain:fullscreen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
-  #editMain:fullscreen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
   #editMain:fullscreen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:-webkit-full-screen .cell .flags { display: none; }
   #editMain:-webkit-full-screen .cell { padding: 1px; gap: 1px; }
-  #editMain:-webkit-full-screen .cell .n { font-size: 9px; line-height: 11px; margin: 0; font-weight: 500; color: var(--dim); }
-  #editMain:-webkit-full-screen #grid .cell:nth-child(4n+1) .n { color: #e6ecf5; font-weight: 700; }
   #editMain:-webkit-full-screen .cell select { min-height: 20px; height: 20px; font-size: 10px; padding: 0; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; }
   #editMain:fullscreen > .row:first-child, #editMain:fullscreen > .row:first-child .row { flex-wrap: nowrap; gap: 6px; }
   #editMain:fullscreen > .row:first-child { overflow-x: auto; }
@@ -378,16 +373,16 @@ function draw() {
   for (let n = Math.ceil(lo); n <= hi; n++) {
     const pc = ((n % 12) + 12) % 12;
     const black = [1, 3, 6, 8, 10].includes(pc);
-    el('rect', { x: padL, y: y(n) - semi / 2, width: W - padL - padR, height: semi, fill: black ? '#11151c' : '#1d2430' }, svg);
+    el('rect', { x: padL, y: y(n) - semi / 2, width: W - padL - padR, height: semi, fill: black ? '#11151c' : '#262f3e' }, svg);
     el('line', { x1: padL, x2: W - padR, y1: y(n), y2: y(n), stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
     if (pc === 0) {
-      const t = el('text', { x: GUTTER - 6, y: y(n) + 4, 'text-anchor': 'end', fill: '#b4bfd0', 'font-size': 12, 'font-weight': 600 }, svg);
+      const t = el('text', { x: GUTTER - 6, y: y(n) + 4, 'text-anchor': 'end', fill: '#dde3ee', 'font-size': 13, 'font-weight': 600 }, svg);
       t.textContent = TD3.noteName(n);
     }
   }
   for (let i = 0; i <= cols; i++) {
     const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
-    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#6c7891' : i % 4 === 0 ? '#2f3747' : '#20262f', 'stroke-width': edge ? 2.5 : 1 }, svg);
+    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
   if (L < cols) el('rect', { x: x(L), y: top - 6, width: x(cols) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
@@ -396,6 +391,7 @@ function draw() {
   });
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
 
+  S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
   for (let i = 0; i < L; i++) {
@@ -403,7 +399,7 @@ function draw() {
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
       // tie at step 1 continues the last note of the loop: draw from the edge
     } else if (s.mode !== 'note' && !(s.mode === 'tie' && i === 0)) {
-      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2, fill: '#3a4456' }, svg);
+      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2.5, fill: '#8a95a8' }, svg);
       continue;
     }
     let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
@@ -417,7 +413,11 @@ function draw() {
     // (the glide fills the rest), with a clear gap when it does not, at the edge for a tie
     const x0 = x(i);
     const slideRest = end.slide && next.mode === 'rest' && j + 1 < L;   // TD-3 holds the note through the rest
-    const x1 = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    const xEnd = wrapTie ? x(j + 1) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
+    // while its end is dragged the note follows the pointer; a faint bar shows where it will end
+    const pull = S.lenA === i && S.lenX != null && !slides && !slideRest;
+    const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
+    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, opacity: .4, 'stroke-linecap': 'round' }, svg);
     if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
     el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
@@ -425,18 +425,19 @@ function draw() {
       const bx = x1 + 2.5, bh = 5;
       el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
     }
-    if (j > i) {
+    if (j > i && x1 > x(i + 1)) {
       // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
       el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
     }
+    if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1), y2: slides ? y(next.note) : yy });
     if (slides) {
       // glide from the end of this note to the start of the next one
       const xb = x(j + 1), y2 = same ? yy : y(next.note);
-      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
     }
     i = j;
   }
@@ -450,27 +451,30 @@ function draw() {
 }
 
 // ---------- step editor ----------
-let gridBuiltFor = null;
+let gridBuiltFor = null, gridCells = null;
 function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
   const cols = S.chain ? p.length : Math.max(16, p.length);
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
-  const sig = S.mode + p.length + '/' + offs.join('.') + p.steps.map(TD3.stepSig).join();
+  const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
+  const sigs = Array.from({ length: cols }, (_, i) => p.steps[i] ? TD3.stepSig(p.steps[i]) : '');
+  const sig = frame + sigs.join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
   }
-  gridBuiltFor = sig;
-  g.innerHTML = '';
+  // same layout: only the cells whose step changed are built again (all of them would make dragging slow)
+  const old = gridCells && gridCells.frame === frame && g.children.length === cols ? gridCells.sigs : null;
+  gridBuiltFor = sig; gridCells = { frame, sigs };
+  if (!old) g.innerHTML = '';
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
   for (let i = 0; i < cols; i++) {
+    if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
-    const off = offs.filter(o => o <= i).pop() || 0;          // a chain: numbers start again in each pattern
-    c.innerHTML = `<div class="n">${i - off + 1}</div>`;
     const sel = document.createElement('select');
     for (let n = NOTE_MIN; n <= NOTE_MAX; n++) { const o = document.createElement('option'); o.value = n; o.textContent = TD3.noteName(n); sel.appendChild(o); }
     sel.value = s.note == null ? 36 : s.note;
@@ -483,7 +487,7 @@ function drawGrid(p, pos) {
     sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
     fl.append(a, sl); c.appendChild(fl);
     c.appendChild(sel);
-    g.appendChild(c);
+    if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
   }
 }
 
@@ -610,7 +614,7 @@ function spanOf(i) {
 }
 function barY(n) { const g = S.geo; return g.top + (g.hi - n) * g.semi; }
 function nearBar(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * 1.3, 12); }
-// the end of a note under the pointer (its last step's right part, or just after it):
+// the end of a note under the pointer (its last step's right part, the whole step when it is held, or just after it):
 // drag it = length (tie) or onto the next note (slide)
 function handleAt(h) {
   const g = S.geo;
@@ -618,20 +622,31 @@ function handleAt(h) {
     const sp = spanOf(c);
     if (!sp || sp.j !== c) continue;
     const xs = g.padL + sp.j * g.w;
-    if (h.x >= xs + g.w * 0.55 && h.x <= xs + g.w * 1.2 && nearBar(h.y, S.edit.steps[sp.a].note)) return sp;
+    if (h.x >= xs + (sp.j > sp.a ? 0 : g.w * 0.4) && h.x <= xs + g.w * 1.2 && nearBar(h.y, S.edit.steps[sp.a].note)) return sp;
   }
   return null;
 }
-// drag the note end to step e: ties up to e, rests after; reaching the next note = slide into it
+// the slide line under the pointer: the step that slides, or null. Not on the bars of its two notes.
+function slideAt(h, touch) {
+  for (const l of S.slideLines || []) {
+    if (h.x <= l.x1 && nearBar(h.y, S.edit.steps[l.j].note) || h.x >= l.x2 && Math.abs(h.y - l.y2) < 10) continue;
+    const dx = l.x2 - l.x1, dy = l.y2 - l.y1, t = Math.max(0, Math.min(1, ((h.x - l.x1) * dx + (h.y - l.y1) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(h.x - l.x1 - t * dx, h.y - l.y1 - t * dy) <= (touch ? 14 : 7)) return l.j;
+  }
+  return null;
+}
+// drag the note end to step e: ties up to e, rests after; over the next note = slide into it
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
-  S.lenA = a;
+  S.lenA = a; S.lenX = h.x;
   for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
   let k = a + 1; while (k < L && snap[k].mode !== 'note') k++;   // the next note (L: none)
-  const e = Math.max(a, Math.min(L - 1, h.i));
-  const reach = (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
+  // grabbed just behind the end: the first little bit does not count as the next step yet
+  const near = Math.abs(h.x - d.x0) < S.geo.w * 0.2, i = near ? Math.min(h.i, d.handle.j0) : h.i;
+  const e = Math.max(a, Math.min(L - 1, i));
+  const reach = near && i < h.i ? i : (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
   for (let m = a; m < k; m++) st[m].slide = false;
-  if (k < L && reach >= k - 0.25) {   // the end touches the next note: same pitch = one long note, else slide into it
+  if (k < L && reach >= k) {   // dragged to the start of the next note: same pitch = one long note, else slide into it
     for (let m = a + 1; m < k; m++) { st[m].mode = 'tie'; st[m].accent = false; }
     if (snap[k].note === snap[a].note) {
       st[k].mode = 'tie'; st[k].accent = false;   // its own slide (at its end) stays
@@ -642,8 +657,36 @@ function applyLen(d, h) {
     }
   } else {
     for (let m = a + 1; m < k; m++) { st[m].mode = m <= e ? 'tie' : 'rest'; st[m].accent = false; }
-    d.lenTo = { e, slide: false };
+    d.lenTo = { e: Math.min(e, k - 1), slide: false };   // up to the next note, but not over it: only held
   }
+  TD3.normalize(S.edit); draw();
+}
+// the marked note under the pointer (also on its held steps), or null
+function markedAt(h) {
+  const sp = spanOf(h.i);
+  return sp && S.sel.has(sp.a) && nearBar(h.y, S.edit.steps[sp.a].note) ? sp : null;
+}
+// its end is still a handle when it is the only marked note
+function onMarked(h) { const sp = markedAt(h); return sp && (S.sel.size > 1 || !handleAt(h)) ? sp : null; }
+// drag marked notes: all together, up / down = pitch, sideways = other steps. They keep their length;
+// what they land on is replaced. Always worked out from the pattern as it was (snap).
+function applyMove(d, h) {
+  const g = S.geo, st = S.edit.steps, L = S.edit.length, sp = d.spans;
+  let dn = Math.round((d.y0 - h.y) / g.semi), di = Math.round((h.x - d.x0) / g.w);
+  for (const m of sp) dn = Math.max(NOTE_MIN - m.n, Math.min(NOTE_MAX - m.n, dn));
+  di = Math.max(-Math.min(...sp.map(m => m.a)), Math.min(L - 1 - Math.max(...sp.map(m => m.j)), di));
+  if (dn === d.dn && di === d.di) return;
+  d.dn = dn; d.di = di;
+  d.snap.forEach((o, m) => Object.assign(st[m], o));
+  if (di) for (const m of sp) for (let k = m.a; k <= m.j; k++) st[k] = TD3.emptyStep();
+  const taken = new Set();
+  for (const m of sp) for (let k = m.a; k <= m.j; k++) { st[k + di] = Object.assign({}, d.snap[k], { note: m.n + dn }); taken.add(k + di); }
+  if (di) for (let k = 0; k < L; k++) {
+    // the rest of a note whose start was covered: do not let it hold on to the moved one
+    if (st[k].mode === 'tie' && !taken.has(k) && k > 0 && (taken.has(k - 1) || st[k - 1].mode === 'rest')) st[k] = TD3.emptyStep();
+  }
+  if (di) for (let k = 0; k < L; k++) if (st[k].slide && st[(k + 1) % L].mode !== 'note') st[k].slide = false;   // nothing left to slide into
+  S.sel = new Set(sp.map(m => m.a + di));
   TD3.normalize(S.edit); draw();
 }
 let lastPointer = 'mouse';
@@ -652,10 +695,10 @@ $('view').addEventListener('contextmenu', ev => {
   ev.preventDefault();
   if (drag && (drag.kind === 'band' || drag.kind === 'rpending')) endDrag();
 });
-const LONG_PRESS_MS = 500;
+const LONG_PRESS_MS = 1000;
 // hold a note (finger or mouse, without moving) = accent on/off; also on its held steps
 function longPress() {
-  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending') || drag.moved) return;
+  if (!drag || (drag.kind !== 'note' && drag.kind !== 'pending' && drag.kind !== 'move') || drag.moved) return;
   const sp = spanOf(drag.i);
   if (!sp || !nearBar(drag.y0, S.edit.steps[sp.a].note)) return;   // not on a note: the press goes on as usual
   const d = drag; drag = null; S.band = null;
@@ -664,16 +707,16 @@ function longPress() {
   const t = S.edit.steps[sp.a]; t.accent = !t.accent;
   changed();
 }
-// press on a note's bar: drag = pitch (all marked notes together if it is marked), tap = rest.
+// press on a note's bar: drag = pitch, tap = mark; on a marked one: drag = move all marked notes, tap = rest.
 // press anywhere else: drag up/down = the step's note follows the pointer, tap = the step's
 // note at that pitch. Mark notes: right mouse button drag, or a finger dragged sideways.
 function cancelDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null; S.band = null;
-  if (d.group) for (const m of d.group) S.edit.steps[m.k].note = m.n;
-  S.lenA = null;
-  if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
+  S.lenA = S.lenX = null;
+  if (d.kind === 'move') { d.snap.forEach((o, m) => { S.edit.steps[m] = Object.assign({}, o); }); S.sel = new Set(d.spans.map(m => m.a)); }
+  else if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
   else if (d.orig) Object.assign(S.edit.steps[d.i], d.orig);
   TD3.normalize(S.edit); draw();
 }
@@ -681,11 +724,13 @@ $('view').addEventListener('pointerdown', ev => {
   if (!ev.isPrimary) { cancelDrag(); return; }   // second finger: pinch, not editing
   lastPointer = ev.pointerType || 'mouse';
   if (S.mode !== 'edit' || !S.geo) return;
-  if (ev.button === 2) {
-    // right button: drag = mark notes with a rectangle
+  if (ev.button === 2 || (ev.button === 0 && ev.shiftKey)) {
+    // right button, or Shift + left button (Opera's mouse gestures take right-button drags):
+    // drag = mark notes with a rectangle
     const h = hitStep(ev);
+    ev.preventDefault();
     $('view').setPointerCapture(ev.pointerId);
-    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true };
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1 };
     return;
   }
   if (ev.button !== 0) return;
@@ -694,19 +739,27 @@ $('view').addEventListener('pointerdown', ev => {
   const s = S.edit.steps[h.i];
   ev.preventDefault();
   $('view').setPointerCapture(ev.pointerId);
+  const mk = onMarked(h);
+  if (mk) {                      // on a marked note: move all of them; holding = accent on/off only when it is the only one
+    const spans = [...S.sel].map(spanOf).filter(Boolean).map(x => ({ a: x.a, j: x.j, n: S.edit.steps[x.a].note }));
+    drag = { kind: 'move', i: mk.a, x0: h.x, y0: h.y, dn: 0, di: 0, moved: false, spans, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+    if (spans.length === 1) drag.timer = setTimeout(longPress, LONG_PRESS_MS);
+    return;
+  }
   const orig = Object.assign({}, s);
   // "on the note" = on its bar (about a semitone either way), not anywhere in its column
   const g = S.geo, onBar = s.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - s.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
   if (onBar) {
     const wasSel = S.sel.has(h.i);
-    if (!wasSel) { S.sel.clear(); }
-    const group = S.sel.size > 1 ? [...S.sel].filter(k => S.edit.steps[k].mode === 'note').map(k => ({ k, n: S.edit.steps[k].note })) : null;
-    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, wasSel, orig, group };
+    if (!wasSel) S.sel.clear();
+    drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, wasSel, orig };
   } else {
     drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
   }
-  const hd = handleAt(h);
-  if (hd) drag.handle = { a: hd.a, j0: hd.j, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+  // at its end every drag is the length; elsewhere on the note only a drag that starts sideways
+  const at = handleAt(h), on = spanOf(h.i), hd = at || (on && nearBar(h.y, S.edit.steps[on.a].note) ? on : null);
+  drag.slide = slideAt(h, lastPointer !== 'mouse');
+  if (hd) drag.handle = { end: !!at, a: hd.a, j0: hd.j, snap: S.edit.steps.map(o => Object.assign({}, o)) };
   drag.timer = setTimeout(longPress, LONG_PRESS_MS);
   draw();
 });
@@ -726,17 +779,25 @@ $('view').addEventListener('pointermove', ev => {
   if (!drag || !ev.isPrimary) return;
   const h = hitStep(ev), g = S.geo;
   const dx = Math.abs(h.x - drag.x0), dy = Math.abs(h.y - drag.y0);
+  const start = lastPointer === 'mouse' ? 3 : g.w * 0.2;      // a mouse end follows at once, a finger needs a little more
   if (drag.kind === 'rpending') {
-    if (ev.pointerType === 'mouse' && !(ev.buttons & 2)) { endDrag(); return; }   // button already up
+    if (ev.pointerType === 'mouse' && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     if (dx < g.w * 0.25 && dy < g.semi * 0.8) return;
     drag.kind = 'band';
     S.band = { x0: drag.x0, y0: drag.y0, x1: h.x, y1: h.y };
   }
-  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved && dx >= g.w * 0.2 && dx > dy) {
+  if (drag.handle && (drag.kind === 'note' || drag.kind === 'pending') && !drag.moved &&
+      (drag.handle.end ? dx >= start || dy >= g.semi * 0.6 : dx >= g.w * 0.2 && dx > dy)) {
+    // grabbed at its end: only the length, also when the pointer goes up or down to the next note
     clearTimeout(drag.timer);
     drag.kind = 'len'; S.sel.clear(); $('view').style.cursor = 'ew-resize';
   }
-  if (drag.kind === 'len') { applyLen(drag, h); return; }
+  if (drag.kind === 'len') { if (drag.sideways || dx >= start) { drag.sideways = true; applyLen(drag, h); } return; }
+  if (drag.kind === 'move') {
+    if (!drag.moved && dy < g.semi * 0.6 && dx < g.w * 0.3) return;
+    drag.moved = true; clearTimeout(drag.timer); $('view').style.cursor = 'grabbing';
+    applyMove(drag, h); return;
+  }
   if (drag.kind === 'pending') {
     if (lastPointer !== 'mouse' && dx >= g.w * 0.4) {        // finger: sideways = mark (mouse: right button)
       clearTimeout(drag.timer);
@@ -753,7 +814,7 @@ $('view').addEventListener('pointermove', ev => {
     } else return;
   }
   if (drag.kind === 'band') {
-    if (ev.pointerType === 'mouse' && !(ev.buttons & 2) && drag.right) { endDrag(); return; }   // button already up
+    if (ev.pointerType === 'mouse' && drag.right && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     S.band.x1 = h.x; S.band.y1 = h.y;
     bandSelect(); draw();
     return;
@@ -762,24 +823,27 @@ $('view').addEventListener('pointermove', ev => {
   if (dy >= g.semi * 0.6) clearTimeout(drag.timer);   // dragging, not a long press
   if (!drag.moved && dy < g.semi * 0.6) return;
   drag.moved = true;
-  if (drag.group) {
-    let d = h.n - drag.n0;
-    for (const m of drag.group) d = Math.max(NOTE_MIN - m.n, Math.min(NOTE_MAX - m.n, d));
-    for (const m of drag.group) S.edit.steps[m.k].note = m.n + d;
-  } else {
-    S.edit.steps[drag.i].note = h.n;
-  }
+  S.edit.steps[drag.i].note = h.n;
   TD3.normalize(S.edit); draw();
 });
 function endDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   const d = drag; drag = null;
-  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = null; }
+  if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = S.lenX = null; }
   if (d.kind === 'rpending') return;                              // plain right click: nothing
   if (d.kind === 'band') { S.band = null; draw(); return; }
   if (d.kind === 'len') { changed(); return; }
   const s = S.edit.steps[d.i];
+  if (d.slide != null && !d.moved) { S.edit.steps[d.slide].slide = false; S.hoverSlide = null; changed(); return; }   // click on a slide line: slide off
+  if (d.kind === 'move') {
+    $('view').style.cursor = 'grab';
+    if (!d.moved) {
+      if (d.spans.length > 1) { S.sel = new Set([d.i]); draw(); return; }  // click on one of several: only this one stays marked
+      s.mode = 'rest'; S.sel.delete(d.i);                                 // click on the marked note: delete it
+    }
+    changed(); return;
+  }
   if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
     const keep = d.orig.mode === 'note';
     s.mode = 'note'; s.note = d.n; s.accent = keep && d.orig.accent; s.slide = keep && d.orig.slide;
@@ -794,16 +858,17 @@ $('view').addEventListener('pointerup', ev => { if (ev.isPrimary) endDrag(); });
 // mouse over a note's end: a resize cursor and a bracket to grab (drag = tie / slide)
 $('view').addEventListener('pointermove', ev => {
   if (drag || ev.pointerType !== 'mouse' || S.mode !== 'edit' || !S.geo) return;
-  const hd = handleAt(hitStep(ev)), key = hd ? hd.a + ':' + hd.j : null;
-  $('view').style.cursor = hd ? 'ew-resize' : 'pointer';
-  if (key !== S.hoverEnd) { S.hoverEnd = key; draw(); }
+  const h = hitStep(ev), grab = onMarked(h), hd = grab ? null : handleAt(h), key = hd ? hd.a + ':' + hd.j : null;
+  $('view').style.cursor = grab ? 'grab' : hd ? 'ew-resize' : 'pointer';
+  const sl = grab ? null : slideAt(h);
+  if (key !== S.hoverEnd || sl !== S.hoverSlide) { S.hoverEnd = key; S.hoverSlide = sl; draw(); }
 });
-$('view').addEventListener('pointerleave', () => { if (S.hoverEnd) { S.hoverEnd = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
+$('view').addEventListener('pointerleave', () => { if (S.hoverEnd || S.hoverSlide != null) { S.hoverEnd = null; S.hoverSlide = null; if (!drag) $('view').style.cursor = 'pointer'; draw(); } });
 $('view').addEventListener('pointercancel', cancelDrag);
 // the right button's release does not always reach the graph: end a marking rectangle on
 // any release in the window too
 addEventListener('pointerup', () => { if (drag && drag.right) endDrag(); });
-addEventListener('mouseup', ev => { if (ev.button === 2 && drag && drag.right) endDrag(); });
+addEventListener('mouseup', ev => { if ((ev.button === 2 || ev.button === 0) && drag && drag.right) endDrag(); });
 
 // ---------- move notes up / down ----------
 // the marked notes, or all notes when none is marked; nothing moves if one would leave C1..C4
@@ -1945,7 +2010,7 @@ $('fsBtn').onclick = () => {
   const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.catch) r.catch(() => {});
 };
 $('fsExit').onclick = fsLeave;
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; draw(); });
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { gridBuiltFor = ''; gridCells = null; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
 
@@ -1981,7 +2046,7 @@ const HELP = {
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
-  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); onto the next note: same pitch = one long note, other pitch = slide.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
   '#grid .flags button.a': ['A', 'Accent on this step.'],
   '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
   '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],

@@ -87,7 +87,7 @@
     });
     b.addEventListener('setlen', function (o) { if (window.td3SetLength) window.td3SetLength(o.len | 0, !!o.trip); });
     b.addEventListener('cfg', showConfig);
-    // shifted by d 16ths against Live: number d is marked in the step row (6 16ths off: the 6); none when on the one
+    // shifted by d 16ths against Live: step d is marked in the step row (6 16ths off: the 6th); none when on the one
     var liveOne = -1;
     function markLiveOne() {
       var g = byId('grid');
@@ -203,8 +203,8 @@
     + ' #undoSlot, #info,'
     // the song's timing hint: Live gives the tempo, the plugin's Timing menu sets the mode
     + ' #sgHelp { display: none !important; }'
-    // the number of 16ths the TD-3 runs shifted against Live: that step number is marked
-    + ' #grid .cell.liveOne .n { color: #4fd1e8 !important; text-shadow: 0 0 6px rgba(79,209,232,.8); }';
+    // the number of 16ths the TD-3 runs shifted against Live: that step has a blue frame
+    + ' #grid .cell.liveOne { border-color: #4fd1e8 !important; box-shadow: 0 0 6px rgba(79,209,232,.8); }';
   function addStyle() {
     var st = document.createElement('style');
     st.id = 'td3vst-style';
