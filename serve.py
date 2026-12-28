@@ -14,8 +14,13 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # the page asks for all its scripts at once; Windows refuses what exceeds the default queue of 5
+    request_queue_size = 64
+
+
 if __name__ == '__main__':
     handler = functools.partial(NoCacheHandler, directory=WEB)
-    with http.server.ThreadingHTTPServer(('127.0.0.1', 8303), handler) as httpd:
+    with Server(('127.0.0.1', 8303), handler) as httpd:
         print('TD-3 tool on http://127.0.0.1:8303')
         httpd.serve_forever()

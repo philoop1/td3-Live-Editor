@@ -109,6 +109,7 @@
   .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
   .libBank .lbG { grid-row: span 2; }
   .libBank .tile { padding: 1px 2px 2px; cursor: grab; }
+  #playBtn, #libPlay, #sgArm { min-width: 84px; }   /* the swing beside it stays in place when the text changes */
   .swg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .swg input { width: 80px; padding: 0; accent-color: var(--note); }
   .swg b { min-width: 2.7em; font-weight: 500; }
@@ -305,9 +306,9 @@
   <div class="panel" id="editPanel">
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the BPM; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
+      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
       <button id="extBtn" title="External sync: start, stop and tempo come from the port chosen under Config → Ext. in (Ableton through loopMIDI). BPM then shows the real tempo.">Ext sync</button>
-      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -368,8 +369,8 @@
       <button id="libRedo" disabled title="Does the undone step again">Redo</button>
       <button id="libNone" disabled title="Nothing marked any more (Escape)">Unmark</button>
       <button id="libPlay" title="Plays the marked patterns one after another, over and over. ▶ on a pattern plays just that one">▶ Play</button>
-      <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
       <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
+      <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
       <label title="Also on the TD-3: the pattern goes into this slot, what it held is saved first and comes back on Stop. The TD-3 must play this slot, clock source MIDI USB"><input id="libTd" type="checkbox"> TD-3, slot</label><select id="libSlot" title="The slot for listening on the TD-3 (the same one as for the Song)"></select>
     </div>
     <span id="libState" class="muted"></span>

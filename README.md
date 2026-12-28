@@ -68,7 +68,7 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 **Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
-**Swing** (beside Ext sync, and beside Play in Song and Librarian; one value): every second 16th comes later,
+**Swing** (beside Play in the editor, Song and Librarian; one value): every second 16th comes later,
 50 % = straight, 66 % = like triplets. The TD-3 swings because the app shifts its clock ticks, so it needs *Clock source* =
 MIDI USB; this works with Ext sync too. On Ext. out the notes swing and the clock stays straight. Triplet patterns stay straight.
 
