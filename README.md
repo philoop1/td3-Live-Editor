@@ -108,8 +108,8 @@ live rewrite — confirmed on hardware.)
 3. On the TD-3, play that one slot looping and start it. The app tracks where the TD-3 is and
    overwrites the slot each loop with the next step. The playing song step is green, with a play
    head, a progress bar and its step number.
-4. Without **Loop song** the song ends with an empty pattern. **↶ Restore slot** writes back what
-   the slot held before Arm.
+4. Without **Loop song** the song ends with an empty pattern. What the slot held before Arm is written
+   back by itself: at once with **■ Stop**, after the end of the song as soon as the TD-3 stops.
 
 The song can be edited **while it runs**: drag a pattern from the overview onto a song tile to
 swap it, into a gap to insert between two, or past the end to append; drag a song tile to move

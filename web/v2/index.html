@@ -427,8 +427,7 @@
       <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
       </span>
       <button id="sgArm" title="Saves the slot, writes song step 1 into it and starts following the TD-3">● Arm</button>
-      <button id="sgStop" disabled title="Stops overwriting (the TD-3 keeps playing what is in the slot)">■ Stop</button>
-      <button id="sgRestore" disabled title="Writes back what the slot held before Arm">Restore slot</button>
+      <button id="sgStop" disabled title="Ends the song and writes back what the slot held before Arm">■ Stop</button>
     </div>
     <span id="sgState" class="pill">not armed</span>
   </div>
@@ -1743,6 +1742,7 @@ function onMidi(e) {
   if (d[0] === 0xF8) clockCount++;
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
+  if (d[0] === 0xFC) sgTdStopped();
   if (S.syncOut) {
     if ((d[0] & 0xE0) === 0x80) { if ($('syncOutNotes').checked) syncOutNote(d); }
     // the TD-3 runs on its own clock: that one goes out (else send() has sent it already)
@@ -1832,6 +1832,7 @@ if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
   exact.worker.onmessage = exactRun;
 } catch (e) { exact.worker = null; }
 function midiOut(data, t) {
+  if (data[0] === 0xFC) sgTdStopped();
   S.output.send(data, t);
   if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
 }
@@ -2299,7 +2300,7 @@ TD3CFG.init({ out: () => S.output, in: () => S.input, setPlus: p => { S.plus = O
 // Firmware tab: while it flashes nothing else goes to the TD-3 (player, song, polls, key monitor)
 TD3FW.init({
   midi: () => S.midi, download,
-  hold: on => { if (on) { try { if (player) stopPlay(); } catch (e) {} try { if (SG.follower) sgStop(true); } catch (e) {} } TD3CFG.hold(on); },
+  hold: on => { if (on) { try { if (player) stopPlay(); } catch (e) {} try { if (SG.follower) { sgStop(true); sgLater('hold'); } else if (SG.later) sgLater('hold'); } catch (e) {} } TD3CFG.hold(on); },
   status: () => { const st = TD3CFG.state, v = st.ver; return { ver: v ? [v.a, v.b, v.c] : null, version: v ? (v.kind === 'unknown' ? v.text : v.kind) : null, plus: !!(st.feats && st.feats.ramRead) }; },
 });
 function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
@@ -3224,7 +3225,7 @@ function sgWrite(k) {
   const d = k < 0 ? Array.from(TD3.encodeDump(TD3.emptyPattern(16), x.g, x.p, S.codec, [0, 0])) : sgDump(k);
   d[8] = x.g; d[9] = x.p;
   sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
-  SG.slotK = k;
+  SG.slotK = k; SG.wrote = Array.from(d);
 }
 // a question in the page instead of confirm()/alert(): a browser dialog throws a phone out of full screen.
 // okLabel null = a notice with one OK button. Resolves true for OK.
@@ -3246,13 +3247,15 @@ async function sgArm() {
   if ($('sgMode').value === 'ram' && !(S.plus && S.plus.ramSong)) { await sgAsk('The RAM timing needs the patched firmware (plus) – it was not detected. Pick another timing.', null); return; }
   if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
-  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first (Restore slot).`;
+  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first and written back when the song stops.`;
   if (!S.codec.calibrated) q += '\n\n⚠ The pattern format is not confirmed yet (no slot fetched and matched): the app may not recognise what the TD-3 plays.';
   if (!await sgAsk(q, '● Arm')) return;
-  sgStop(true);
+  sgStop(true); SG.later = null;
+  if (SG.restoring) await SG.restoring;
+  if (SG.backup && SG.backup.key !== key) await sgRestore();
   try {
     if (!SG.backup || SG.backup.key !== key) {
-      if (SG.backup && !await sgAsk(`The slot ${SG.backup.key} was not restored yet. Forget its saved content?`, 'Forget it')) return;
+      if (SG.backup && !await sgAsk(`${SG.backup.key} could not be written back. Forget what it held before the song?`, 'Forget it')) return;
       sgState('saving ' + name + ' …');
       const d = Array.from(await fetchSlot(slot.g, slot.p));
       SG.backup = { key, list: [{ g: slot.g, p: slot.p, d }] };
@@ -3269,7 +3272,7 @@ async function sgArm() {
     SG.follower = new TD3CFG.RamSong({ songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k], write: sgWrite, event: sgRamEvent, onStep: sgStep });
     SG.mode = mode; TD3CFG.state.songBusy = true;
     sgRamLoop(SG.follower);
-    $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+    $('sgArm').disabled = true; $('sgStop').disabled = false;
     sgState('armed – play ' + name + ' looping', 'good');
     sgLog(`armed (TD-3 RAM): step 1 written to ${name} – play it looping, any clock`, 'wr');
     renderSongList();
@@ -3284,7 +3287,7 @@ async function sgArm() {
   SG.mode = mode;
   if (mode === 'notes') SG.pollTimer = setInterval(() => { if (SG.follower) SG.follower.tick(performance.now()); }, 15);
   if (mode === 'master') sgMasterStart();
-  $('sgArm').disabled = true; $('sgStop').disabled = false; $('sgRestore').disabled = false;
+  $('sgArm').disabled = true; $('sgStop').disabled = false;
   const how = { clock: 'start the TD-3 so it sends clock', notes: 'start the TD-3 (trigger)', master: 'the app is sending clock to the TD-3' }[mode];
   sgState(mode === 'master' ? 'following' : 'armed – start the TD-3', 'good');
   sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
@@ -3336,7 +3339,10 @@ function sgEvent(e) {
       SG.playK = k;
       if (k < 0) {   // the empty end pattern now plays: song done
         sgLog('song finished – the TD-3 plays an empty pattern now', 'ok');
+        const mode = SG.mode;
         sgStop(true); sgState('song finished', 'good');
+        if (mode === 'master') sgRestore();       // the app has stopped the TD-3 itself
+        else sgLater(mode);
         return;
       }
       sgLog(`▶ ${step}`); break;
@@ -3378,20 +3384,58 @@ function sgStop(quiet) {
   SG.follower = null; SG.playK = null; SG.mode = null;
   $('sgArm').disabled = false; $('sgStop').disabled = true;
   sgState('stopped');
-  if (!quiet) sgLog('stopped – the TD-3 keeps playing what is in the slot');
+  if (!quiet) sgLog('stopped');
   renderSongList();
 }
 $('sgArm').onclick = () => sgArm();
-$('sgStop').onclick = () => sgStop();
-$('sgRestore').onclick = async () => {
-  const b = SG.backup; if (!b) return;
-  if (!confirm(`Write back what ${b.key} held before the song?`)) return;
-  sgStop(true);
-  for (const o of b.list) { const d = Array.from(o.d); sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([o.g, o.p])); await sleep(60); }
-  if (b.list.some(o => ovIsCur(o.g, o.p))) { S.pin = null; $('autoWrite').checked = false; }   // the editor holds a song step
-  SG.backup = null; SG.slotK = null; $('sgRestore').disabled = true;
-  sgState('slot restored'); sgLog(`${b.key} restored`, 'wr'); renderSongList();
-};
+$('sgStop').onclick = () => { sgStop(); sgRestore(); };
+// After the song: what the slot held before Arm goes back. At the end of the song only once the TD-3
+// has stopped (it plays the empty end pattern until then), else the old pattern would start to play.
+function sgLater(mode) {
+  if (!SG.backup) return;
+  const w = SG.later = { mode }; $('sgStop').disabled = false;
+  sgLog(mode === 'hold' ? `press Stop to write back what ${SG.backup.key} held before the song`
+    : `${SG.backup.key} gets its old pattern back when the TD-3 stops (or press Stop)`);
+  if (mode !== 'hold') sgLaterWatch(w);
+}
+function sgTdStopped() { if (SG.later && SG.later.mode !== 'hold') sgRestore(); }
+async function sgLaterWatch(w) {       // for a TD-3 that sends no MIDI Stop
+  let off = 0;
+  while (SG.later === w) {
+    if (w.mode === 'clock' && S.lastClockT != null && performance.now() - S.lastClockT > 2000) { sgTdStopped(); return; }
+    if (S.plus && S.plus.ramSong) {
+      const pos = await TD3CFG.readSongPos();
+      if (SG.later !== w) return;
+      off = pos && !pos.running ? off + 1 : 0;
+      if (off >= 2) { sgTdStopped(); return; }
+    }
+    await sleep(400);
+  }
+}
+function sgRestore() {
+  SG.later = null; $('sgStop').disabled = true;
+  if (!SG.backup || SG.restoring) return SG.restoring || Promise.resolve();
+  return SG.restoring = sgPutBack().finally(() => { SG.restoring = null; });
+}
+async function sgPutBack() {
+  const b = SG.backup, done = () => { SG.backup = null; SG.slotK = null; renderSongList(); };
+  try {
+    for (const o of b.list) {
+      const now = Array.from(await fetchSlot(o.g, o.p));
+      // somebody else wrote into the slot after the song: that stays
+      if (SG.wrote && !verSame(now, SG.wrote)) { cachePut(now); done(); sgLog(`${b.key} was changed after the song: left as it is (the old pattern is under Restore in the editor)`); return; }
+      const d = Array.from(o.d);
+      sysWrite(Uint8Array.from(d));
+      if (!verSame(Array.from(await fetchSlot(o.g, o.p)), d)) throw new Error('the TD-3 did not store it');
+      cachePut(d); S.ovFresh.add(hex([o.g, o.p]));
+    }
+    if (b.list.some(o => ovIsCur(o.g, o.p))) { S.pin = null; $('autoWrite').checked = false; }   // the editor holds a song step
+    done(); sgState('stopped, slot restored'); sgLog(`${b.key} has its old pattern back`, 'wr');
+  } catch (e) {
+    $('sgStop').disabled = false;       // press again
+    sgState('slot not restored', 'bad'); sgLog(`${b.key} not written back: ${e.message}. Press Stop to try again (it is also under Restore in the editor)`, 'bad');
+  }
+}
 updateTarget();
 syncLen();
 $('view').style.cursor = 'pointer';
@@ -3505,8 +3549,7 @@ const HELP = {
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
   '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on.'],
-  '#sgStop': ['Stop', 'Stops overwriting. The TD-3 keeps playing what is in the slot.'],
-  '#sgRestore': ['Restore slot', 'Writes back what the slot held before Arm.'],
+  '#sgStop': ['Stop', 'Ends the song and writes back what the slot held before Arm. At the end of a song this happens by itself once the TD-3 stops.'],
   '#sgState': ['Song state', 'Armed or not, and which step plays.'],
   '#sgClear': ['Clear song', 'Removes all steps from the song.'],
   '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
