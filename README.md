@@ -66,6 +66,7 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 (above 20 ms ticks are late) and how late they left. Keep the app visible and open in one tab only.
 
 **Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
+While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
 ## Librarian (v2)
 

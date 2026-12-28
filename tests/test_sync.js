@@ -20,6 +20,14 @@ test('stop while waiting for the bar: no late start', () => {
   const s = SyncIn(); s.feed([0xF2, 15, 0]); s.feed([0xFB]); s.feed([0xF8]); s.feed([0xFC]);
   for (let k = 0; k < 20; k++) assert.strictEqual(s.feed([0xF8]).length, 1);
 });
+test('Play button: stop at once, start again on the next bar', () => {
+  const s = SyncIn(); s.feed([0xFA]); for (let k = 0; k < 130; k++) s.feed([0xF8]);
+  assert.deepStrictEqual(s.toggle(), [[0xFC]]); assert.strictEqual(s.td, 'stop'); s.feed([0xF8]); assert.deepStrictEqual(s.toggle(), []); assert.strictEqual(s.td, 'wait');
+  let k = 131; while (s.feed([0xF8]).length < 2) k++; assert.strictEqual(k, 192); assert.strictEqual(s.td, 'play');
+  s.toggle(); s.toggle(); s.toggle(); assert.strictEqual(s.td, 'stop');                  // waiting, called off
+  for (let i = 0; i < 200; i++) assert.strictEqual(s.feed([0xF8]).length, 1);
+  assert.strictEqual(run(s, [0xFC]), 'fc'); assert.deepStrictEqual(s.toggle(), []); assert.strictEqual(run(s, [0xFA]), 'fa');
+});
 test('notes and SysEx are not passed on', () => assert.strictEqual(run(SyncIn(), [0x90, 60, 100], [0xF0, 1, 0xF7], [0xFE]), ''));
 test('tempo', () => {
   const t = Tempo(); let now = 0; assert.strictEqual(t.bpm(0), null);

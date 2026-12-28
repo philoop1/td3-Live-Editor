@@ -2,26 +2,35 @@
 // feed(message) -> the messages to send on. No DOM.
 (function (root) {
   function SyncIn() {
-    let pos = null, wait = 0, seen = 0;
+    const BAR = 96;                       // clock ticks in 4/4
+    let pos = null, n = 0;                // n: ticks since the start of the song
     const o = {
-      run: false,
+      run: false,                         // the other program runs
+      td: 'stop',                         // the TD-3: 'play', 'wait' (starts at the next bar) or 'stop'
       feed(d) {
         switch (d[0]) {
           case 0xF2: pos = d[1] | d[2] << 7; return [];       // song position in 16ths, sent before Continue
-          case 0xFA: o.run = true; wait = 0; pos = null; return [[0xFA]];
+          case 0xFA: o.run = true; n = 0; pos = null; o.td = 'play'; return [[0xFA]];
           case 0xFB: {
             // started in the middle of a song: the TD-3 begins its pattern at the next bar, so its 1 is the song's 1
-            o.run = true; wait = seen = 0;
-            if (pos == null) return [[0xFB]];
-            wait = (16 - pos % 16) % 16 * 6; pos = null;
-            return wait ? [] : [[0xFA]];
+            o.run = true;
+            if (pos == null) { o.td = 'play'; return [[0xFB]]; }
+            n = pos * 6; pos = null;
+            if (n % BAR) { o.td = 'wait'; return []; }
+            o.td = 'play'; return [[0xFA]];
           }
           case 0xF8:
-            if (wait && seen++ === wait) { wait = 0; return [[0xFA], [0xF8]]; }
+            if (o.run && n++ % BAR === 0 && o.td === 'wait') { o.td = 'play'; return [[0xFA], [0xF8]]; }
             return [[0xF8]];
-          case 0xFC: o.run = false; wait = 0; pos = null; return [[0xFC]];
+          case 0xFC: o.run = false; pos = null; o.td = 'stop'; return [[0xFC]];
         }
         return [];
+      },
+      // the Play button while the other program runs: stop now, start at the next bar
+      toggle() {
+        if (!o.run) return [];
+        if (o.td === 'stop') { o.td = 'wait'; return []; }
+        o.td = 'stop'; return [[0xFC]];
       },
     };
     return o;

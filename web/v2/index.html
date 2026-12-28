@@ -1622,6 +1622,7 @@ function onSync(e) {
   if (d[0] === 0xFA || d[0] === 0xFB || d[0] === 0xFC) { if (player) stopPlay(); syncShow(); }   // the other program takes over
   if (player || SG.clock || TD3FW.busy()) return;   // the app sends its own clock, or the firmware is being flashed
   for (const m of out) send(m, t);
+  if (out.length > 1) syncShow();                // the waiting TD-3 has started
 }
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
@@ -1629,8 +1630,13 @@ function syncShow() {
   $('extBtn').classList.toggle('on', !!y);
   if (y && S.ownBpm == null) S.ownBpm = f.value;
   if (!y && S.ownBpm != null) { f.value = S.ownBpm; S.ownBpm = null; }
+  // the Play button: while the other program runs it stops the TD-3, or starts it on the next 1
+  if (!player) {
+    const td = y && y.in.run ? y.in.td : 'stop';
+    $('playBtn').textContent = td === 'play' ? '■ Stop' : td === 'wait' ? '… on 1' : '▶ Play'; $('playBtn').classList.toggle('on', td !== 'stop');
+  }
   f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
-  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (!y.in.run ? 'stopped' : { play: 'running', wait: 'waits for the 1', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
 }
 setInterval(() => { if (S.sync) syncShow(); }, 500);
 $('extBtn').onclick = () => {
@@ -1742,10 +1748,16 @@ function send(data, t) {
   let i = exact.q.length; while (i && exact.q[i - 1].t > t) i--;
   exact.q.splice(i, 0, { data, t }); exactArm();
 }
-$('playBtn').onclick = () => player ? stopPlay() : startPlay();
+$('playBtn').onclick = () => {
+  if (player) stopPlay();
+  else if (S.sync && S.sync.in.run && !SG.clock) {
+    const y = S.sync; y.last = Math.max(y.last, performance.now());
+    for (const m of y.in.toggle()) send(m, y.last);
+    syncShow();
+  } else startPlay();
+};
 function startPlay() {
   if (!S.output) { alert('No MIDI output selected.'); return; }
-  if (S.sync && S.sync.in.run) { alert('The TD-3 is running from “Sync in” (' + S.sync.port.name + '). Stop it there first.'); return; }
   const look = 0.25;   // seconds scheduled ahead
   player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [] };
   $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
@@ -3352,7 +3364,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. Off: Play and BPM here. The port is chosen under Config, Sync in.'],
+  '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. While it runs, Stop stops the TD-3 at once and Play starts it on the next 1. Off: Play and BPM here. The port is chosen under Config, Sync in.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],
