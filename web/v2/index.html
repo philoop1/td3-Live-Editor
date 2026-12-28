@@ -1579,8 +1579,8 @@ function bindPorts() {
 // Sync in: MIDI clock, start and stop of another program (Ableton through loopMIDI) go on to the TD-3.
 // Only this page can use the TD-3's port while it is open, so the other program cannot send there itself.
 // The ticks come in unevenly (the sender's audio blocks, a busy page): they are evened out and everything
-// leaves a fixed 60 ms later, so a page that is busy for a moment does not make a tick late.
-const SYNC_DELAY = 60;
+// leaves a fixed 20 ms later, so a page that is busy for a moment does not make a tick late.
+const SYNC_DELAY = 20;
 S.sync = null;                                   // { port, in, tempo }
 function syncPorts() {
   const sel = $('syncSel'), want = load('td3.syncIn');
@@ -1604,6 +1604,7 @@ function syncBind() {
 function syncOff() {
   if (!S.sync) return;
   if (S.sync.port !== S.input) S.sync.port.onmidimessage = null;
+  exact.q.length = 0;
   if (S.sync.in.run) send([0xFC]);               // the clock is gone: do not leave the TD-3 waiting
   S.sync = null;
 }
@@ -1623,7 +1624,7 @@ function onSync(e) {
 }
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now());
-  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms` : ' · no clock');
+  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
 }
 setInterval(() => { if (S.sync && !$('configView').hidden) syncShow(); }, 500);
 $('syncSel').onchange = () => {
@@ -1698,7 +1699,35 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------- playback ----------
 let player = null;
-function send(data, t) { if (S.output) S.output.send(data, t); }
+// Clock, start and stop at an exact time. On Windows the browser's own timed send waits with a coarse
+// timer (up to about 15 ms off, a clock tick is 20 ms): so the page waits itself and sends at once.
+// A worker wakes it (its timers also run on while the page is covered), the last 2 ms are waited out.
+const exact = { q: [], worker: null, armed: Infinity, off: 0 };
+function exactArm() {
+  const t = exact.q.length ? exact.q[0].t : Infinity;
+  if (t >= exact.armed) return;
+  exact.armed = t; exact.worker.postMessage(Math.max(0, t - performance.now() - 2));
+}
+function exactRun() {
+  exact.armed = Infinity;
+  while (exact.q.length && exact.q[0].t - performance.now() < 2.5) {
+    const m = exact.q.shift(); let now;
+    while ((now = performance.now()) < m.t);
+    if (S.output) S.output.send(m.data);
+    exact.off = Math.max(now - m.t, exact.off * 0.99);      // how late the last ones left
+  }
+  exactArm();
+}
+if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
+  exact.worker = new Worker(URL.createObjectURL(new Blob(['let h; onmessage = e => { clearTimeout(h); h = setTimeout(() => postMessage(0), e.data); };'])));
+  exact.worker.onmessage = exactRun;
+} catch (e) { exact.worker = null; }
+function send(data, t) {
+  if (!S.output) return;
+  if (t == null || !exact.worker || data[0] < 0xF8) { S.output.send(data, t); return; }
+  let i = exact.q.length; while (i && exact.q[i - 1].t > t) i--;
+  exact.q.splice(i, 0, { data, t }); exactArm();
+}
 $('playBtn').onclick = () => player ? stopPlay() : startPlay();
 function startPlay() {
   if (!S.output) { alert('No MIDI output selected.'); return; }
@@ -1735,6 +1764,7 @@ function stopPlay() {
   clearInterval(player.timer);
   if (S.output) {
     if (S.output.clear) S.output.clear();
+    exact.q.length = 0;
     send([0xFC]);
   }
   player = null; S.playPos = -1;
