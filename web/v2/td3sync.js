@@ -34,6 +34,34 @@
       bpm(now) { return t.length < 25 || now - t[t.length - 1] > 500 ? null : 2500 * (t.length - 1) / (t[t.length - 1] - t[0]); },
     };
   }
-  root.TD3SYNC = { SyncIn, Tempo };
+  // Even clock out of an uneven one: a straight line through the last two beats of ticks, and each
+  // tick leaves at its place on that line. tick(t) -> the evened time of this tick.
+  function Smooth() {
+    const N = 48, PRIOR = 3000;            // PRIOR: how much the period known before weighs while there are few ticks
+    let t = [], per = null, off = 0, err = 0;
+    function line() {                      // the line's value at the last tick; sets the period
+      const n = t.length, mx = (n - 1) / 2; let mt = 0, sxy = 0, sxx = 0;
+      for (const v of t) mt += v - t[0]; mt = t[0] + mt / n;
+      for (let i = 0; i < n; i++) { sxy += (i - mx) * (t[i] - mt); sxx += (i - mx) * (i - mx); }
+      if (per != null) { sxy += PRIOR / n * per; sxx += PRIOR / n; }
+      if (sxx) per = sxy / sxx;
+      return mt + (per || 0) * (n - 1 - mx);
+    }
+    const o = {
+      start() { t = []; off = 0; },        // the 1 is new, the tempo stays
+      tick(now) {
+        if (t.length && now - t[t.length - 1] > 500) { t = []; per = null; off = 0; }
+        t.push(now); if (t.length > N) t.shift();
+        let v = line();
+        // all to one side for a quarter beat = the tempo changed: forget the old ticks
+        const e = now - v; off += (e - off) / 6; err += (Math.abs(e) - err) / 24;
+        if (t.length > 12 && Math.abs(off) > 3) { t = t.slice(-7); per = (t[6] - t[0]) / 6; off = 0; v = line(); }
+        return v;
+      },
+      jitter() { return err; },
+    };
+    return o;
+  }
+  root.TD3SYNC = { SyncIn, Tempo, Smooth };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SYNC;
 })(typeof window !== 'undefined' ? window : globalThis);

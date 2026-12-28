@@ -61,7 +61,9 @@ every time.
 Make a port in loopMIDI. In Live (Settings → Link, Tempo & MIDI) switch **Sync** on for it under *Output
 Ports*. In the app: Config → MIDI → **Sync in** = that port, and *Clock source* = MIDI USB. Live's start,
 stop and tempo now go through the app to the TD-3. Started in the middle of a bar, the TD-3 comes in at
-the next one. The app sends everything on 10 ms later, evenly; *MIDI Clock Sync Delay* in Live corrects it.
+the next one. The app evens the clock out and sends it on 60 ms later; *MIDI Clock Sync Delay* = −60 ms for this port in
+Live corrects it. Next to the port: how uneven the clock comes in, and how long the page kept it waiting
+(above 60 ms ticks are late). Keep the app visible and open in one tab only.
 
 ## Librarian (v2)
 

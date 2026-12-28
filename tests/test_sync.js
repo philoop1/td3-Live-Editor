@@ -1,6 +1,6 @@
 // node tests/test_sync.js
 const assert = require('assert');
-const { SyncIn, Tempo } = require('../web/v2/td3sync.js');
+const { SyncIn, Tempo, Smooth } = require('../web/v2/td3sync.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const run = (s, ...m) => m.flatMap(d => s.feed(d)).map(d => d[0].toString(16)).join(' ');
@@ -24,5 +24,27 @@ test('notes and SysEx are not passed on', () => assert.strictEqual(run(SyncIn(),
 test('tempo', () => {
   const t = Tempo(); let now = 0; assert.strictEqual(t.bpm(0), null);
   for (let k = 0; k < 60; k++) t.tick(now += 2500 / 128); assert.ok(Math.abs(t.bpm(now) - 128) < 0.01); assert.strictEqual(t.bpm(now + 600), null);
+});
+// uneven clock (audio blocks of the sender) and a page that is sometimes busy: how even is what goes out?
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function chain(bpmAt, n, delay, smooth) {
+  const s = Smooth(); let ideal = 1000, last = 0; const out = [], id = [];
+  for (let k = 0; k < n; k++) {
+    ideal += 2500 / bpmAt(k); const t = Math.ceil(ideal / 11.6) * 11.6 + rnd() * 2, handled = t + (rnd() < 0.05 ? 35 * rnd() : 1);
+    last = Math.max(last, handled, (smooth ? s.tick(t) : t) + delay); out.push(last); id.push(ideal);
+  }
+  const gaps = out.slice(1).map((v, i) => Math.abs(v - out[i] - (id[i + 1] - id[i]))); return { out, id, worst: a => Math.max(...gaps.slice(a)) };
+}
+test('smoothing: the uneven clock goes out even', () => {
+  const before = chain(() => 128, 600, 10, false).worst(48), after = chain(() => 128, 600, 60, true).worst(48), first = chain(() => 128, 600, 60, true).worst(0);
+  console.log(`     worst step error: before ${before.toFixed(1)} ms, now ${after.toFixed(1)} ms, in the first two beats ${first.toFixed(1)} ms`);
+  assert.ok(before > 8 && after < 2);
+});
+test('smoothing: follows a tempo change, no drift', () => {
+  const r = chain(k => k < 300 ? 128 : 140, 700, 60, true), lag = r.out.map((v, i) => v - r.id[i]);
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length; assert.ok(Math.abs(avg(lag.slice(200, 300)) - avg(lag.slice(400, 500))) < 3); assert.ok(Math.max(...lag.slice(300, 400)) < 100);
+});
+test('smoothing: ticks never go back', () => {
+  const s = Smooth(); let l = -1e9; for (let k = 0; k < 500; k++) { const v = s.tick(k * 19.53 + rnd() * 12); assert.ok(v > l - 12); l = v; }
 });
 console.log(failures ? failures + ' failed' : 'all passed'); process.exitCode = failures ? 1 : 0;

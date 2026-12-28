@@ -1578,8 +1578,9 @@ function bindPorts() {
 }
 // Sync in: MIDI clock, start and stop of another program (Ableton through loopMIDI) go on to the TD-3.
 // Only this page can use the TD-3's port while it is open, so the other program cannot send there itself.
-// Everything leaves a fixed 10 ms later: that evens out small hiccups of the page.
-const SYNC_DELAY = 10;
+// The ticks come in unevenly (the sender's audio blocks, a busy page): they are evened out and everything
+// leaves a fixed 60 ms later, so a page that is busy for a moment does not make a tick late.
+const SYNC_DELAY = 60;
 S.sync = null;                                   // { port, in, tempo }
 function syncPorts() {
   const sel = $('syncSel'), want = load('td3.syncIn');
@@ -1597,7 +1598,7 @@ function syncBind() {
   const port = S.midi.inputs.get($('syncSel').value) || null;
   if (S.sync && port && S.sync.port.id === port.id && port.onmidimessage === onSync) return;   // a port change elsewhere: keep running
   syncOff();
-  if (port) { S.sync = { port, in: TD3SYNC.SyncIn(), tempo: TD3SYNC.Tempo() }; port.onmidimessage = onSync; }
+  if (port) { S.sync = { port, in: TD3SYNC.SyncIn(), tempo: TD3SYNC.Tempo(), smooth: TD3SYNC.Smooth(), last: 0, late: 0, lateT: 0 }; port.onmidimessage = onSync; }
   syncShow();
 }
 function syncOff() {
@@ -1609,15 +1610,20 @@ function syncOff() {
 function onSync(e) {
   const y = S.sync, d = e.data;
   if (!y || d[0] < 0xF1) return;
-  if (d[0] === 0xF8) y.tempo.tick(e.timeStamp);
+  const now = performance.now(), late = now - e.timeStamp;
+  let t = e.timeStamp;
+  if (d[0] === 0xF8) { y.tempo.tick(t); t = y.smooth.tick(t); }
+  else if (d[0] === 0xFA || d[0] === 0xFB) y.smooth.start();
+  if (late > y.late || now - y.lateT > 5000) { y.late = late; y.lateT = now; }   // the longest wait of the last seconds
+  y.last = t = Math.max(t + SYNC_DELAY, y.last, now);
   const out = y.in.feed(d);
   if (d[0] === 0xFA || d[0] === 0xFB || d[0] === 0xFC) { if (player) stopPlay(); syncShow(); }   // the other program takes over
   if (player || SG.clock || TD3FW.busy()) return;   // the app sends its own clock, or the firmware is being flashed
-  for (const m of out) send(m, e.timeStamp + SYNC_DELAY);
+  for (const m of out) send(m, t);
 }
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now());
-  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM` : ' · no clock');
+  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms` : ' · no clock');
 }
 setInterval(() => { if (S.sync && !$('configView').hidden) syncShow(); }, 500);
 $('syncSel').onchange = () => {
