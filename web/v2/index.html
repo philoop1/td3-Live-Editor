@@ -1225,20 +1225,20 @@ function rnRender() {
   const u = scOn();
   $('rnScaleT').textContent = u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : 'Scale off: all twelve notes';
   for (const [k, , lo, hi, unit, tip, tipMut] of RN_ROWS) {
-    const row = $('rn_' + k), off = k === 'range' ? !o.on.notes && !mut : k in o.on && !o.on[k];
+    const row = $('rn_' + k), idle = k === 'range' && !o.on.notes && !mut, off = idle || k in o.on && !o.on[k];
     row.classList.toggle('off', off); row.title = mut ? tipMut : tip;
     const sl = row.querySelector('input'), b = row.querySelector('button');
-    sl.value = o[k]; sl.disabled = off; if (b) b.setAttribute('aria-pressed', !off);
+    sl.value = o[k]; sl.disabled = off; if (b) { b.setAttribute('aria-pressed', !off); b.disabled = idle; }
     row.style.setProperty('--v', (o[k] - lo) / (hi - lo) * 100 + '%');
-    row.querySelector('output').textContent = off ? 'stays' : unit === '±' ? '±' + o[k] : mut && k in o.on ? o[k] : o[k] + ' %';
+    row.querySelector('output').textContent = off ? (idle ? 'stays' : k === 'range' ? 'any' : k === 'back' ? 'off' : 'stays') : unit === '±' ? '±' + o[k] : mut && TD3RANDOM.KEYS.includes(k) ? o[k] : o[k] + ' %';
   }
   $('rnOrig').disabled = !rnValid();
 }
 for (const [k, name, lo, hi, , tip] of RN_ROWS) {
-  const row = document.createElement('div'), sl = document.createElement('input'), sw = TD3RANDOM.KEYS.includes(k);
+  const row = document.createElement('div'), sl = document.createElement('input'), sw = TD3RANDOM.SWITCHES.includes(k);
   const lab = document.createElement(sw ? 'button' : 'span');
   row.className = 'rnRow' + (tip ? '' : ' rnMut'); row.id = 'rn_' + k; lab.className = 'rnLab'; lab.textContent = name;
-  if (sw) { lab.title = 'On / off. Off: ' + name.toLowerCase() + ' stay as they are'; lab.onclick = () => { const o = TD3RANDOM.clean(RN.set[RN.mode]); o.on[k] = !o.on[k]; rnUse(o); }; }
+  if (sw) { lab.title = 'On / off. Off: ' + (k === 'range' ? 'any note' : k === 'back' ? 'no step goes back' : name.toLowerCase() + ' stay as they are'); lab.onclick = () => { const o = TD3RANDOM.clean(RN.set[RN.mode]); o.on[k] = !o.on[k]; rnUse(o); }; }
   Object.assign(sl, { type: 'range', min: lo, max: hi, step: 1, ariaLabel: name });
   sl.oninput = () => rnUse(Object.assign({}, RN.set[RN.mode], { [k]: Number(sl.value) }));
   row.addEventListener('pointermove', ev => {
@@ -3862,7 +3862,7 @@ const HELP = {
   '#mutAuto': ['Auto', 'Mutates by itself, once per bar, while the TD-3 runs. Needs Auto-write to be heard. Undo takes the whole run back in one go. Goes off when another pattern is chosen.'],
   '#mutBtn': ['Mutate', 'Opens and closes the settings of the mutator. They can stay open while you mutate.'],
   '#rnPresets': ['Presets', 'Ready-made settings and your own ones. A preset only sets the sliders; 🎲 or then changes the pattern.'],
-  '#rnRows': ['Chances', 'Randomize: how likely each thing happens on a step. Mutate: weights, what changes more often than what. Drag in a tile to set it. A click on the dot (finger: also on the name) switches it off: that property then stays as it is.'],
+  '#rnRows': ['Chances', 'Randomize: how likely each thing happens on a step. Mutate: weights, what changes more often than what. Drag in a tile to set it. A click on the dot (finger: also on the name) switches it off: that property then stays as it is. Note range off = any note, Back home off = no step goes back.'],
   'label:has(> #instantSw)': ['at once', 'Only with the plus firmware: every change is written at once instead of 300 ms later (at most one write per 60 ms). Stage 2 plays it at once, also while the TD-3 runs.'],
   'label:has(> #autoWrite)': ['Auto-write', 'Every edit is written to the TD-3 shortly afterwards. Only possible once the slot was found at 100 % (Take).'],
   '#restoreBtn': ['Restore', 'Shows the older versions of the pattern as pictures. Click one: it goes into the editor and onto the TD-3; Undo takes that back. The app keeps up to 30 per pattern in this browser, also after a reload. The one marked “first” is never dropped.'],

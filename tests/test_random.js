@@ -39,6 +39,12 @@ test('back 100: returns to where it started', () => {
   for (let i = 0; i < 40; i++) q = TD3.normalize(mutate(q, { back: 100, change: 10, on: off }, env(r), base()));
   assert.ok(TD3.patternsEqual(q, base()));
 });
+test('switched off: back never goes home, range allows any note', () => {
+  const far = morph({ change: 30 }, {}, 50).pop()[1], r = rng(5);
+  assert.ok(TD3.patternsEqual(TD3.normalize(mutate(far, { back: 100, change: 50, on: Object.assign({}, off, { back: false }) }, env(r), base())), far));
+  const jump = on => Math.max(...morph({ range: 1, change: 30, on: Object.assign({}, off, { notes: true, range: on }) }, {}, 100).map(([a, b]) => Math.max(...b.steps.map((s, i) => s.mode === 'note' ? Math.abs(s.note - a.steps[i].note) : 0))));
+  assert.strictEqual(jump(true), 1); assert.ok(jump(false) > 12);
+});
 test('mutate: moved notes are in the scale, only given steps change', () => {
   for (const [a, b] of morph({ change: 50 }, { root: 2, steps: [0, 3, 5, 7, 10], ks: [4, 5, 6] }, 200)) b.steps.forEach((s, i) => {
     if (s.mode === 'note' && s.note !== a.steps[i].note) assert.ok([0, 3, 5, 7, 10].includes((s.note - 2 + 120) % 12));

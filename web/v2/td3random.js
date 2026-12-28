@@ -2,9 +2,10 @@
 //  roll()   rolls the steps anew; every property has a chance in %.
 //  mutate() changes only a few steps, one small thing each, so that a pattern morphs with every call;
 //           the same numbers are weights there: what changes more often than what.
-// A property that is switched off stays as it is.
+// A property that is switched off stays as it is; range off = any note, back off = never back.
 (function (root) {
   const KEYS = ['notes', 'rests', 'ties', 'slides', 'accents'];
+  const SWITCHES = ['back', 'range', ...KEYS];     // what has an on / off of its own
   const DEFAULTS = {
     new: { change: 10, back: 0, range: 7, notes: 80, rests: 20, ties: 10, slides: 20, accents: 25 },
     mutate: { change: 10, back: 0, range: 5, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 },
@@ -14,7 +15,8 @@
     o = o && typeof o === 'object' ? o : {};
     const m = (mode || o.mode) === 'mutate' ? 'mutate' : 'new', D = DEFAULTS[m];
     const r = { mode: m, change: num(o.change, 1, 100, D.change), back: num(o.back, 0, 100, D.back), range: num(o.range, 1, 24, D.range), on: {} };
-    for (const k of KEYS) { r[k] = num(o[k], 0, 100, D[k]); r.on[k] = !(o.on && o.on[k] === false); }
+    for (const k of KEYS) r[k] = num(o[k], 0, 100, D[k]);
+    for (const k of SWITCHES) r.on[k] = !(o.on && o.on[k] === false);
     return r;
   }
   const only = (...ks) => Object.fromEntries(KEYS.map(k => [k, ks.includes(k)]));
@@ -40,8 +42,8 @@
     const onScale = n => { for (let d = 0; d < 12; d++) for (const x of [n - d, n + d]) if (x >= env.lo && x <= env.hi && fits(x)) return x; return n; };
     const pick = a => a[Math.floor(rnd() * a.length)];
     const near = from => {          // another note of the scale within the range
-      const c = [];
-      for (let n = Math.max(env.lo, from - o.range); n <= Math.min(env.hi, from + o.range); n++) if (n !== from && fits(n)) c.push(n);
+      const c = [], far = o.on.range ? o.range : 127;
+      for (let n = Math.max(env.lo, from - far); n <= Math.min(env.hi, from + far); n++) if (n !== from && fits(n)) c.push(n);
       return c.length ? pick(c) : onScale(from);
     };
     return { rnd, pick, near, onScale, hit: pc => rnd() * 100 < pc };
@@ -113,7 +115,7 @@
     const same = (a, b) => a.mode === b.mode && (a.mode === 'rest' || (a.note === b.note || a.mode === 'tie') && !!a.accent === !!b.accent && !!a.slide === !!b.slide);
     let todo = Math.max(1, Math.round(ks.length * o.change / 100));
     for (let tries = 0; todo > 0 && tries < 200; tries++) {
-      if (hit(o.back) && at(free((s, k) => !same(s, H[k])), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
+      if (o.on.back && hit(o.back) && at(free((s, k) => !same(s, H[k])), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
       if (!sum) break;
       let x = rnd() * sum, key = W[0];
       for (const k of W) { key = k; if ((x -= o[k]) < 0) break; }
@@ -122,6 +124,6 @@
     for (let i = 0; i < L; i++) if (st[i].slide && (used.has(i) || used.has((i + 1) % L)) && !canSlide(st, L, i)) st[i].slide = false;
     return q;
   }
-  root.TD3RANDOM = { KEYS, DEFAULTS, PRESETS, clean, roll, mutate };
+  root.TD3RANDOM = { KEYS, SWITCHES, DEFAULTS, PRESETS, clean, roll, mutate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3RANDOM;
 })(typeof window !== 'undefined' ? window : globalThis);
