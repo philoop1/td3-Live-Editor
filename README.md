@@ -59,7 +59,7 @@ every time.
 ## Start and stop from Ableton (v2)
 
 Make a port in loopMIDI. In Live (Settings → Link, Tempo & MIDI) switch **Sync** on for it under *Output
-Ports*. In the app: Config → MIDI → **Sync in** = that port, and *Clock source* = MIDI USB. Live's start,
+Ports*. In the app: Config → MIDI → **Ext. in** = that port, and *Clock source* = MIDI USB. Live's start,
 stop and tempo now go through the app to the TD-3. Started in the middle of a bar, the TD-3 comes in at
 the next one. The app evens the clock out and sends it on 20 ms later; *MIDI Clock Sync Delay* = −20 ms for this port in
 Live corrects it. Next to the port: how uneven the clock comes in, and how long the page kept it waiting
@@ -68,9 +68,9 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 **Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
-**Sync out** (Config → MIDI) is a second MIDI output: it gets the same start, stop and clock as the TD-3, with
-**Notes** also what the TD-3 plays. Without a TD-3 the app plays the editor's pattern there itself, for a synth
-on the same computer or iPad.
+**Ext. out** (Config → MIDI) is for another synth or program: it gets the same start, stop and clock as the TD-3.
+With **Notes** the app also plays the editor's pattern there, on the channel **Ch** beside it, with or without a TD-3.
+When the TD-3 runs on its own clock or plays a song, the TD-3's own notes go out instead.
 
 ## Librarian (v2)
 

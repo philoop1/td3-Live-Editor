@@ -11,10 +11,10 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
   Developer Mode (Settings > Privacy & Security, iPadOS 16+).
 - **Connect:** Lightning iPads need Apple's USB camera adapter. The app picks the TD-3 by itself (Config tab).
 - **Ableton over Wi-Fi:** with the app *Link to MIDI* on the same iPad. Open TD-3 Editor first, then Link to MIDI:
-  switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Sync in = *Other
+  switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Ext. in = *Other
   iPad apps*, and *Clock source* = MIDI USB. If only the clock comes and no start, press Play in the editor.
   TD-3 Editor must stay in front: iPadOS stops the page of an app in the background.
-- **Sync out:** *Other iPad apps* there = apps that listen to the MIDI input "TD-3 Editor" get the clock (and notes).
+- **Ext. out:** *Other iPad apps* there = apps that listen to the MIDI input "TD-3 Editor" get the clock (and notes).
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
 
 Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
