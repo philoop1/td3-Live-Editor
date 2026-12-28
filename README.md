@@ -48,6 +48,7 @@ every time.
   is held longer), back to the left = shorter, onto the next note = slide into it (same pitch: one
   long note). Just before the next note it stays a tie. Click an orange slide line = slide off.
 - **Finger:** the same; drag sideways from a free spot = mark notes.
+- **Space bar** = Play / Stop, in the editor, the Song and the Librarian.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
 - **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Auto-write** above the graph.
 - **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.

@@ -764,6 +764,23 @@ document.addEventListener('keydown', ev => {
   else if (k === 'y' || (k === 'z' && ev.shiftKey)) { ev.preventDefault(); undoRedo(1); }
 });
 
+// the space bar is Play / Stop of the open view, also while a button, slider or menu still has the focus
+// from the last click; it only types a space in text fields and answers an open question itself
+function spacePlay(ev) {
+  if (ev.key !== ' ' || ev.ctrlKey || ev.metaKey || ev.altKey) return null;
+  const t = ev.target;
+  if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' && ['text', 'search'].includes(t.type)) return null;
+  if (!$('libPick').hidden || !$('sgAsk').hidden || t.closest && t.closest('#verBox, #ovMenu')) return null;
+  return !$('editorView').hidden ? $('playBtn') : !$('libView').hidden ? $('libPlay') : !$('songView').hidden ? $('sgArm') : null;
+}
+let spaceDown = false;
+addEventListener('keydown', ev => {
+  const b = spacePlay(ev); if (!b) return;
+  ev.preventDefault(); ev.stopImmediatePropagation(); spaceDown = true;
+  if (!ev.repeat) b.click();
+}, true);
+addEventListener('keyup', ev => { if (ev.key === ' ' && spaceDown) { spaceDown = false; ev.preventDefault(); } }, true);   // else the focused button clicks too
+
 // a user edit: save, redraw, and (if enabled) write to the TD-3
 function changed() {
   TD3.normalize(S.edit); if (S.edit.length <= 16) save('td3.edit', S.edit);
@@ -3082,7 +3099,6 @@ function libMenu(d, t) {
 addEventListener('keydown', ev => {
   if ($('libView').hidden) return;
   ev.stopPropagation();
-  if (ev.key === ' ' && !/^(INPUT|SELECT|BUTTON)$/.test(ev.target.tagName) && $('libPick').hidden) { ev.preventDefault(); $('libPlay').click(); return; }
   const k = ev.key.toLowerCase(), cmd = ev.ctrlKey || ev.metaKey;
   if (k === 'escape') { if (!$('libPick').hidden) libPickClose(); else if (LB.drag) libEndDrag(); else if ($('ovMenu')) ovMenuClose(); else { LB.mk = null; renderLib(); } }
   else if (cmd && k === 'z' && !ev.shiftKey) { ev.preventDefault(); libUndoRedo(-1); }
@@ -3871,7 +3887,7 @@ const HELP = {
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
   '.swg': ['Swing', 'Every second 16th comes later: 50 % = straight, about 57 % light, 66 % like triplets. Double click = 50 %. One value for the editor, the song and the Librarian. On Ext. out the notes swing, its clock stays straight. The TD-3 swings through its clock, so it needs clock source MIDI USB. Triplet patterns stay straight.'],
   '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. While it runs, Stop stops the TD-3 at once and Play starts it on the next 1. Off: Play and BPM here. The port is chosen under Config, Ext. in.'],
-  '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
+  '#playBtn': ['Play', 'Space bar = Play / Stop. Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with the name and folder you choose.'],
@@ -3885,7 +3901,7 @@ const HELP = {
   'label:has(> #sgMode)': ['Timing', 'How the song player knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock and for a song without a TD-3, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
-  '#sgArm': ['Play', 'With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on Ext. out. While it waits or plays: stop, and the slot gets its old pattern back. After the end of a song that happens by itself once the TD-3 stops.'],
+  '#sgArm': ['Play', 'Space bar = Play / Stop. With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on Ext. out. While it waits or plays: stop, and the slot gets its old pattern back. After the end of a song that happens by itself once the TD-3 stops.'],
   '#sgState': ['Song state', 'What the player waits for, and which step plays.'],
   '#sgClear': ['Clear song', 'Removes all steps from the song.'],
   '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
