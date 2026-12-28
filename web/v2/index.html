@@ -132,11 +132,12 @@
   .rnRow input { appearance: none; -webkit-appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: ew-resize; touch-action: pan-y;
     background: linear-gradient(to right, color-mix(in srgb, var(--c) 38%, var(--bg)) var(--v), transparent var(--v)); }
   .rnRow input:focus { outline: none; }
-  .rnRow input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 46px; background: var(--c); border-radius: 2px; }
+  .rnRow input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 46px; background: var(--c); border-radius: 2px; cursor: inherit; }
   .rnRow input::-moz-range-thumb { width: 3px; height: 46px; border: 0; background: var(--c); border-radius: 2px; }
   .rnRow .rnLab { position: absolute; left: 6px; top: 8px; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 6px; font-weight: 600; pointer-events: none; }
   .rnRow button.rnLab { pointer-events: auto; background: none; border: 0; color: var(--text); }
   .rnRow button.rnLab::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--c); background: var(--c); }
+  .rnRow.near:not(.off) button.rnLab { pointer-events: none; }   /* the mouse is on the mark: it belongs to the slider, not to the name on top of it */
   .rnRow.off button.rnLab::before { background: none; }
   .rnRow output { position: absolute; right: 12px; top: 12px; font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; }
   .rnRow.off input { background: none; cursor: default; }
@@ -1238,6 +1239,10 @@ for (const [k, name, lo, hi, , tip] of RN_ROWS) {
   if (sw) { lab.title = 'On / off. Off: ' + name.toLowerCase() + ' stay as they are'; lab.onclick = () => { const o = TD3RANDOM.clean(RN.set[RN.mode]); o.on[k] = !o.on[k]; rnUse(o); }; }
   Object.assign(sl, { type: 'range', min: lo, max: hi, step: 1, ariaLabel: name });
   sl.oninput = () => rnUse(Object.assign({}, RN.set[RN.mode], { [k]: Number(sl.value) }));
+  row.addEventListener('pointermove', ev => {
+    const b = sl.getBoundingClientRect(), x = b.left + 1.5 + (b.width - 3) * (sl.value - lo) / (hi - lo);
+    row.classList.toggle('near', Math.abs(ev.clientX - x) <= 5);
+  });
   row.append(sl, lab, document.createElement('output')); $('rnRows').append(row);
 }
 function rnRoll(mode) {           // also with the box closed
