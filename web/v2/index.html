@@ -95,12 +95,15 @@
   #libPick { position: fixed; inset: 0; z-index: 12; background: #000a; display: flex; align-items: center; justify-content: center; }
   #libPick[hidden] { display: none; }
   #libPick .box { width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 12px 14px; }
-  #libPick .list { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  #libPick .list { overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #libPick .list.pattern { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   #libPick .card { text-align: left; padding: 8px; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
   #libPick .card.on { border-color: var(--note); box-shadow: inset 0 0 0 2px var(--note); }
   #libPick .card b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #libPick .mini { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-top: 6px; }
-  #libPick .mini svg { display: block; width: 100%; height: 14px; background: var(--bg); border-radius: 2px; }
+  #libPick .mini { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+  #libPick .mini svg { display: block; width: 100%; height: 34px; background: var(--bg); border-radius: 3px; }
+  #libPick .pattern .mini { grid-template-columns: minmax(0, 1fr); }
+  #libPick .pattern .mini svg { height: 56px; }
   .libSet .row { gap: 6px; margin-top: 6px; }
   .libBank { display: grid; grid-template-columns: 24px 18px repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
   .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
@@ -364,9 +367,9 @@
   <div id="libSets"></div>
   <div id="libPick" hidden>
     <div class="box" role="dialog" aria-label="Saved sets">
-      <div class="row" style="justify-content: space-between"><b style="font-size:16px">Saved sets</b><button id="libPickX">Close</button></div>
+      <div class="row" style="justify-content: space-between"><b id="libPickT" style="font-size:16px"></b><button id="libPickX">Close</button></div>
       <div class="list"></div>
-      <div class="row" style="justify-content: flex-end"><button id="libPickLoad" disabled title="Loads the chosen set (a double click on it does the same)">Load</button></div>
+      <div class="row" style="justify-content: space-between"><button id="libPickDel" disabled title="Removes the chosen one from this list (asks first)">Delete …</button><button id="libPickLoad" disabled title="Loads the chosen one (a double click on it does the same)">Load</button></div>
     </div>
   </div>
 </div>
@@ -2599,7 +2602,16 @@ const LIB = TD3LIB.Library((i, old) => Array.from(TD3.encodeDump(TD3.emptyPatter
 const LB = { mk: null, busy: false, fileFor: 0, drag: null };     // mk: { s, set of marked slots }
 LIB.unpack(load('td3.lib'));
 function libSay(t) { $('libState').textContent = t; }
-function libSaved() { return load('td3.libSets') || {}; }
+function libSaved(kind = 'set') { return kind === 'set' ? load('td3.libSets') || {} : (load('td3.libParts') || {})[kind] || {}; }
+function libStore(kind, all) {         // throws when the storage is full
+  if (kind === 'set') localStorage.setItem('td3.libSets', JSON.stringify(all));
+  else localStorage.setItem('td3.libParts', JSON.stringify(Object.assign(load('td3.libParts') || {}, { [kind]: all })));
+}
+// what Saved … and Save … as … are about: nothing marked = null, the whole set; a pattern, a side or a bank;
+// undefined = the marking is none of these
+const LIB_MARK = 'Mark one pattern, a side or a bank - or nothing, for the whole set';
+function libPart(s) { return LB.mk && LB.mk.s === s ? TD3LIB.partOf(LB.mk.set) || undefined : null; }
+function libPartDumps(s, part) { return LIB.sets[s].slots.slice(part.at, part.at + part.n); }
 function libKeep() { try { localStorage.setItem('td3.lib', JSON.stringify(LIB.pack())); } catch (e) { /* storage full: only not there after a reload */ } }
 function libChanged() { libKeep(); renderLib(); }
 function renderLib() {
@@ -2607,11 +2619,12 @@ function renderLib() {
   const esc = t => t.replace(/[&<>"]/g, ch => '&#' + ch.charCodeAt(0) + ';');
   $('libSets').innerHTML = LIB.sets.map((set, s) => {
     const n = LIB.filled(s).length, ch = LIB.changes(s).length, off = n ? '' : ' disabled';
+    const part = libPart(s), what = part ? part.kind : part === null ? 'set' : '', cant = !what || (part ? !libPartDumps(s, part).some(Boolean) : !n);
     let h = `<div class="libSet" data-s="${s}"><div class="libHead"><h3>${n ? esc(set.name.replace(/\.(syx|sqs)$/i, '')) : ''}</h3>` +
       `<span class="muted">${n ? n + ' patterns' + (ch ? ` · <span style="color:var(--slide)">${ch} changed</span>` : '') : ''}</span></div>` +
       `<div class="row"><button data-k="td3" title="Reads all 64 patterns of the connected TD-3">↓ TD-3</button><button data-k="file" title="Loads a .syx or SynthTribe .sqs file">File …</button>` +
-      `<button data-k="saved" title="Shows the sets saved in this app, choose one and load it">Saved sets …</button>` +
-      `<button data-k="save"${off} title="Keeps this set under a name in this browser">Save as …</button><button data-k="syx"${off} title="Saves this set as a .syx file">.syx</button>` +
+      `<button data-k="saved"${what ? '' : ' disabled'} title="${what ? `Shows the saved ${what}s: choose one and load it${part ? ' into the marked place' : ''}` : LIB_MARK}">Saved ${what || 'part'}s …</button>` +
+      `<button data-k="save"${cant ? ' disabled' : ''} title="${what ? `Keeps ${part ? 'the marked' : 'this'} ${what} under a name in this app` : LIB_MARK}">Save ${what || 'part'} as …</button><button data-k="syx"${off} title="Saves this set as a .syx file">.syx</button>` +
         `<button data-k="sqs"${n === 64 ? '' : ' disabled'} title="Saves this set as a SynthTribe .sqs file (needs all 64 patterns)">.sqs</button>` +
         `<button data-k="write"${off} title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button></div>`;
     for (let g = 0; g < 4; g++) {
@@ -2699,46 +2712,59 @@ $('libSets').addEventListener('click', e => {
       .then(f => { if (f) libSay(`saved as ${f}`); }, err => libSay('not saved: ' + err.message));
   }
   else if (k === 'save') {
-    const name = (prompt('Name of the set, for example “Machine 1”', set.src === 'saved' ? set.name : '') || '').trim();
+    const part = libPart(s), kind = part ? part.kind : 'set'; if (part === undefined) return;
+    const name = (prompt(part ? `Name of the ${kind}` : 'Name of the set, for example “Machine 1”', !part && set.src === 'saved' ? set.name : '') || '').trim();
     if (!name) return;
-    const all = libSaved();
-    if (Object.prototype.hasOwnProperty.call(all, name) && !confirm(`Replace the saved set “${name}”?`)) return;
-    all[name] = LIB.filled(s).map(i => TD3LIB.hx(set.slots[i]));
-    try { localStorage.setItem('td3.libSets', JSON.stringify(all)); set.name = name; set.src = 'saved'; libKeep(); libSay(`“${name}” saved in this browser`); } catch (err) { libSay('no room left in the browser: save it as a file'); }
+    const all = libSaved(kind);
+    if (Object.prototype.hasOwnProperty.call(all, name) && !confirm(`Replace the saved ${kind} “${name}”?`)) return;
+    all[name] = (part ? libPartDumps(s, part) : LIB.filled(s).map(i => set.slots[i])).map(TD3LIB.hx);
+    try { libStore(kind, all); if (!part) { set.name = name; set.src = 'saved'; libKeep(); } libSay(`${kind} “${name}” saved in this app`); } catch (err) { libSay('no room left in the browser: save the set as a file'); }
     renderLib();
   }
 });
-// overview of the saved sets: choose one, load it into the side that asked
-const LP = { s: 0, name: null };
+// the list of saved sets, banks, sides or patterns: choose one, load it into the side that asked
+const LP = { s: 0, part: null, kind: 'set', name: null };
 function libPickOpen(s) {
-  const all = libSaved(), names = Object.keys(all).sort((a, b) => a.localeCompare(b)), list = $('libPick').querySelector('.list');
-  LP.s = s; LP.name = null; $('libPickLoad').disabled = true;
+  const part = libPart(s); if (part === undefined) return;
+  LP.s = s; LP.part = part; LP.kind = part ? part.kind : 'set';
+  $('libPickT').textContent = `Saved ${LP.kind}s` + (part ? ` → ${part.n === 1 ? slotName(part.at >> 4, part.at & 15) : (part.n === 8 ? `side ${part.at & 8 ? 'B' : 'A'} of ` : '') + 'bank ' + ['I', 'II', 'III', 'IV'][part.at >> 4]}` : '');
+  libPickList(); $('libPick').hidden = false;
+}
+function libPickList() {
+  const all = libSaved(LP.kind), names = Object.keys(all).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), list = $('libPick').querySelector('.list');
+  LP.name = null; $('libPickLoad').disabled = $('libPickDel').disabled = true;
+  list.className = 'list ' + LP.kind;
   list.replaceChildren(...names.map(name => {
-    const c = document.createElement('button'), at = [];
-    c.className = 'card'; c.dataset.name = name;
-    for (const h of all[name]) { const d = TD3LIB.un(h); at[d[8] * 16 + d[9]] = d; }
-    c.innerHTML = `<b></b><span class="muted">${all[name].length} patterns</span><div class="mini">` +
-      Array.from({ length: 64 }, (_, i) => at[i] ? miniSvg(TD3.decodeDump(at[i], S.codec).pattern) : '<svg viewBox="0 0 160 40"></svg>').join('') + '</div>';
+    const c = document.createElement('button'), l = all[name];
+    c.className = 'card'; c.dataset.name = name; c.innerHTML = '<b></b>';
+    if (LP.kind !== 'set') c.innerHTML += '<div class="mini">' + l.map(h => h ? miniSvg(TD3.decodeDump(TD3LIB.un(h), S.codec).pattern) : '<svg viewBox="0 0 160 40"></svg>').join('') + '</div>';
     c.firstChild.textContent = name;
     return c;
   }));
-  if (!names.length) list.textContent = 'No saved sets yet. “Save as …” keeps a loaded set here.';
-  $('libPick').hidden = false;
+  if (!names.length) list.textContent = `No saved ${LP.kind}s yet. “Save ${LP.kind} as …” keeps one here.`;
 }
 function libPickClose() { $('libPick').hidden = true; }
 function libPickLoad() {
-  const l = LP.name != null && libSaved()[LP.name];
+  const l = LP.name != null && libSaved(LP.kind)[LP.name], name = LP.name;
   if (!l || LB.busy) return;
-  libPickClose(); libLoad(LP.s, LP.name, 'saved', l.map(TD3LIB.un)); libChanged();
+  libPickClose();
+  const dumps = l.map(TD3LIB.un);
+  if (!LP.part) libLoad(LP.s, name, 'saved', dumps);
+  else { LIB.put(LP.s, LP.part.at, dumps); libSay(`${LP.kind} “${name}” loaded (not on the TD-3 yet)`); }   // stays marked: the next one can be tried
+  libChanged();
 }
 $('libPick').addEventListener('click', e => {
   if (e.target === $('libPick')) { libPickClose(); return; }
   const c = e.target.closest('.card'); if (!c) return;
-  LP.name = c.dataset.name; $('libPickLoad').disabled = false;
+  LP.name = c.dataset.name; $('libPickLoad').disabled = $('libPickDel').disabled = false;
   $('libPick').querySelectorAll('.card').forEach(o => o.classList.toggle('on', o === c));
 });
 $('libPick').addEventListener('dblclick', e => { if (e.target.closest('.card')) libPickLoad(); });
 $('libPickX').onclick = libPickClose; $('libPickLoad').onclick = libPickLoad;
+$('libPickDel').onclick = () => {
+  if (LP.name == null || !confirm(`Delete the saved ${LP.kind} “${LP.name}”? This cannot be undone.`)) return;
+  const all = libSaved(LP.kind); delete all[LP.name]; libStore(LP.kind, all); libPickList();
+};
 patternInput($('libFile'), libFrom);
 async function libFrom(f) {
   try {
@@ -3481,7 +3507,8 @@ const HELP = {
   '#libSets .lbG': ['Bank', 'Drag it: all 16 patterns of this group. Click: mark them.'],
   '#libSets .lbS': ['Side', 'Drag it: the 8 patterns of this side. Click: mark them.'],
   '#libSets [data-k=td3]': ['↓ TD-3', 'Reads all 64 patterns of the connected TD-3 into this side.'],
-  '#libSets [data-k=saved]': ['Saved sets', 'Opens an overview of the sets kept with “Save as …”. Choose one and load it into this side.'],
+  '#libSets [data-k=saved]': ['Saved sets, banks, sides, patterns', 'Nothing marked: whole sets. With one pattern, a side or a bank marked: the saved ones of that kind, loaded into the marked place.'],
+  '#libSets [data-k=save]': ['Save as', 'Keeps what is marked (a pattern, a side or a bank) under a name in this app; nothing marked = the whole set.'],
   '#libSets [data-k=write]': ['↑ Write to TD-3', 'Compares with the connected TD-3, asks, writes only the patterns that differ and checks them.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
   'label:has(> #vstPortOut)': ['Out', 'The TD-3 of this plugin instance - in and out go together, so this is the same choice as In.'],

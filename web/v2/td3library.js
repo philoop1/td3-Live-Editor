@@ -6,6 +6,11 @@
   const un = h => h ? h.match(/../g).map(x => parseInt(x, 16)) : null;
   // the pattern itself: everything between the slot number and F7
   const same = (a, b) => a === b || !!(a && b && a.length === b.length && a.every((v, i) => i === 8 || i === 9 || v === b[i]));
+  // what a marking is: one pattern, a whole side (8), a whole bank (16); null = something else
+  const partOf = idx => {
+    const o = [...idx].sort((a, b) => a - b), n = o.length, kind = { 1: 'pattern', 8: 'side', 16: 'bank' }[n];
+    return kind && o[0] % n === 0 && o[n - 1] - o[0] === n - 1 ? { kind, at: o[0], n } : null;
+  };
   let loads = 0;
   const blank = () => ({ id: ++loads, name: '', src: '', slots: new Array(N).fill(null), base: new Array(N).fill(null) });
   // the same pattern for another slot
@@ -28,6 +33,13 @@
         const t = blank(); t.name = name; t.src = src;
         for (const d of dumps) if (d[8] < 4 && d[9] < 16) t.slots[d[8] * 16 + d[9]] = Array.from(d);
         t.base = t.slots.slice(); sets[s] = t;
+      },
+      // dumps (null = leave that place alone) into the places from `to` on; one step in undo
+      put(s, to, dumps) {
+        if (to < 0 || to + dumps.length > N || !dumps.some(Boolean)) return 0;
+        keep(); let n = 0;
+        dumps.forEach((d, k) => { if (d) { sets[s].slots[to + k] = at(Array.from(d), to + k); n++; } });
+        return n;
       },
       // where the patterns idx of a drag land, grabbed at `from` and dropped at `to`; null = does not fit
       targets(idx, from, to) { const o = idx.map(i => i + to - from); return o.every(i => i >= 0 && i < N) ? o : null; },
@@ -61,6 +73,6 @@
       },
     };
   }
-  root.TD3LIB = { N, Library, same, at, hx, un };
+  root.TD3LIB = { N, Library, partOf, same, at, hx, un };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3LIB;
 })(typeof window !== 'undefined' ? window : globalThis);

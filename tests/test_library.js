@@ -1,6 +1,6 @@
 // node tests/test_library.js
 const assert = require('assert');
-const { N, Library, same } = require('../web/v2/td3library.js');
+const { N, Library, partOf, same } = require('../web/v2/td3library.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const dump = (i, v) => [0xF0, 0, 0x20, 0x32, 0, 1, 10, 0x78, i >> 4, i & 15, v, v, 0xF7];
@@ -39,6 +39,17 @@ test('back to the old content = not changed; written = the new base', () => {
 test('undo after writing: the older state differs from the TD-3 again', () => {
   const l = mk(); l.apply('swap', 0, [0], 0, [1]); l.written(0, l.changes(0)); assert.deepStrictEqual(l.changes(0), []);
   l.undo(); assert.deepStrictEqual(l.changes(0), [0, 1]); l.redo(); assert.deepStrictEqual(l.changes(0), []);
+});
+test('a marking is a pattern, a side, a bank or none of them', () => {
+  const r = (a, n) => Array.from({ length: n }, (_, k) => a + k), p = partOf;
+  assert.deepStrictEqual(p(new Set([5])), { kind: 'pattern', at: 5, n: 1 }); assert.deepStrictEqual(p(r(8, 8).reverse()), { kind: 'side', at: 8, n: 8 });
+  assert.deepStrictEqual(p(r(48, 16)), { kind: 'bank', at: 48, n: 16 });
+  for (const x of [[], [1, 2], r(4, 8), r(8, 16), r(0, 7).concat(9), r(0, 64)]) assert.strictEqual(p(x), null);
+});
+test('put loads a saved part into its new place, gaps leave the old pattern, undo in one go', () => {
+  const l = mk(), was = val(l, 0, 25); assert.strictEqual(l.put(0, 24, [dump(0, 99), null, dump(2, 98)]), 2);
+  assert.deepStrictEqual([24, 25, 26].map(i => val(l, 0, i)), [99, was, 98]); own(l); assert.deepStrictEqual(l.changes(0), [24, 26]);
+  assert.strictEqual(l.put(0, 63, [dump(0, 1), dump(1, 1)]), 0); l.undo(); assert.deepStrictEqual(l.changes(0), []);
 });
 test('survives a reload', () => {
   const l = mk(); l.apply('move', 0, [3], 1, [9]); const m = Library(); assert.ok(m.unpack(JSON.parse(JSON.stringify(l.pack()))));
