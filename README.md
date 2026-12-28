@@ -125,6 +125,10 @@ and moves don't derail the playing step).
 - **App clock**: the app sends MIDI clock at the BPM to the TD-3 and starts it, so it knows the
   position exactly. Set the TD-3 to external / MIDI clock.
 
+**Without a TD-3** (none chosen, or it does not answer) the app is the sequencer: **● Arm** plays the song on
+**Ext. out** (Config → MIDI, with **Notes** on), at the BPM or, with **Ext sync** on, from the next 1 of the other
+program. Nothing is written to any slot.
+
 A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song
 step is checked against what the TD-3 played; the log says when it played the old content of the
 slot (= it did not reload) or when sync was lost. Straight and triplet patterns (the
