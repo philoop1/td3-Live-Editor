@@ -23,7 +23,6 @@ if [ "$KIND" = simulator ]; then
   cp selftest.js "$APP/"
   plutil -replace CFBundleSupportedPlatforms -json '["iPhoneSimulator"]' "$APP/Info.plist"
   plutil -remove UIRequiredDeviceCapabilities "$APP/Info.plist"
-  plutil -insert UIBackgroundModes -json '["audio"]' "$APP/Info.plist"   # for the self-test's virtual TD-3
   plutil -convert binary1 "$APP/Info.plist"
   codesign --force --sign - "$APP"
 else
