@@ -156,6 +156,7 @@
   #scNotes button.in { background: var(--note); border-color: var(--note); color: #0b0e13; font-weight: 600; }
   #scNotes button.root { border-color: var(--slide); }
   #scNotes button.root.in { background: var(--slide); }
+  .scBtns button.look:not(.on) { border-color: var(--note); box-shadow: inset 0 0 0 1px var(--note); }   /* its modes are shown, another scale plays */
   .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 10px; }
   .scWin button:not(.on) { background: var(--panel); }
   #verBox { position: fixed; z-index: 11; width: min(620px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px #000a; }
@@ -1087,6 +1088,7 @@ $('downBtn').onclick = ev => transpose(ev.shiftKey ? -12 : -1);
 // SC.base = the notes before the scale: trying another mode or root starts from them again, so
 // nothing gets lost on the way. Any other edit (or other marked notes) makes a new base.
 // The scale stays on until Off, also with the menu closed: the randomizer keeps to it.
+// SC.fam = the mother scale whose modes are shown; SC.mode is the scale that is on
 const SC = { root: 0, fam: null, mode: null, cust: null, base: null, last: null };   // mode: {f, g, d}; cust: own steps, made by clicking the notes
 {
   const o = load('td3.scale') || {}, f = TD3SCALE.FAMILIES.findIndex(x => x.key === o.key), g = f >= 0 && TD3SCALE.FAMILIES[f].groups[o.g];
@@ -1132,8 +1134,12 @@ function scRender() {
   $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { SC.root = i; scApply(); })));
   const on = scOn();
   $('scFams').replaceChildren(btn('Off', !on, 'No scale: the notes go back to what they were, all twelve notes are allowed', scOff),
-    ...TD3SCALE.FAMILIES.map((f, i) => btn(f.name, !!on && SC.fam === i, '', () => { SC.fam = i; SC.mode = { f: i, g: 0, d: 0 }; SC.cust = null; scApply(); })));
-  const win = $('scModes'), fam = on && TD3SCALE.FAMILIES[SC.fam];
+    ...TD3SCALE.FAMILIES.map((f, i) => {
+      const el = btn(f.name, !!SC.mode && SC.mode.f === i, 'Shows its scales; the notes change when you choose one', () => { SC.fam = i; scRender(); });
+      if (SC.fam === i) el.classList.add('look');
+      return el;
+    }));
+  const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
   // which notes belong to the scale; a click takes a note out or in
   const st = on ? on.steps : SC_NOTES.map((_, i) => i);
   $('scNotes').replaceChildren(...SC_NOTES.map((n, i) => {
@@ -1162,7 +1168,7 @@ $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
   if (open) rnOpen(null);        // one box at a time: Scale, Randomize or Mutate
   $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleBtn').textContent = open ? 'Scale ▴' : 'Scale ▾';
-  if (open) { scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
+  if (open) { SC.fam = SC.mode ? SC.mode.f : null; scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
 
 // ---------- randomize / mutate: one box, two buttons, own settings each (td3random.js) ----------
@@ -3856,7 +3862,7 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
-  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click Scale again to close the menu.'],
+  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. A click on a mother scale only shows its modes, the scale you hear stays until you choose one. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click Scale again to close the menu.'],
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
