@@ -109,6 +109,9 @@
   .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
   .libBank .lbG { grid-row: span 2; }
   .libBank .tile { padding: 1px 2px 2px; cursor: grab; }
+  .libBank .tile .tn { align-items: center; }
+  .libBank .lpv { min-height: 0; padding: 0 5px; font-size: 11px; line-height: 17px; color: var(--text); }
+  @media (pointer: coarse) { .libBank .lpv { padding: 0 8px; line-height: 24px; font-size: 13px; } }
   .libBank .tile.chg { border-color: var(--slide); }
   .libBank .tile.chg .tn span:first-child { color: var(--slide); }
   .libBank .tile.mk { background: #24506b; }
@@ -359,6 +362,9 @@
       <button id="libUndo" disabled title="Takes the last step in the Librarian back">Undo</button>
       <button id="libRedo" disabled title="Does the undone step again">Redo</button>
       <button id="libNone" disabled title="Nothing marked any more (Escape)">Unmark</button>
+      <button id="libPlay" title="Plays the marked patterns one after another, over and over. ▶ on a pattern plays just that one">▶ Play</button>
+      <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
+      <label title="Also on the TD-3: the pattern goes into this slot, what it held is saved first and comes back on Stop. The TD-3 must play this slot, clock source MIDI USB"><input id="libTd" type="checkbox"> TD-3, slot</label><select id="libSlot" title="The slot for listening on the TD-3 (the same one as for the Song)"></select>
     </div>
     <span id="libState" class="muted"></span>
   </div>
@@ -1846,10 +1852,10 @@ function midiOut(data, t) {
 // Only in a song on the TD-3 the notes come from there: the editor then shows another pattern.
 // Without a TD-3 nothing comes back: the play head follows this clock too
 const soloSong = () => !!(S.output && SG.mode !== 'solo' && (SG.follower || SG.later));
-const solo = { n: -1, off: [] };               // n: clock ticks since step 1; off: notes that sound, with the ticks left
+const solo = { n: -1, off: [], v: { held: null, slide: false } };   // v: see TD3.stepVoice; n: clock ticks since step 1; off: notes that sound, with the ticks left
 function soloStep(d, t) {
   const sg = SG.mode === 'solo' ? SG.follower : null;      // the song instead of the editor's pattern
-  if (d[0] === 0xFA || d[0] === 0xFB && solo.n < 0) { solo.n = 0; if (sg) sg.start(); return; }
+  if (d[0] === 0xFA || d[0] === 0xFB && solo.n < 0) { solo.n = 0; solo.v = { held: null, slide: false }; if (sg) sg.start(); return; }
   if (d[0] === 0xFC) { solo.n = -1; solo.off = []; syncNotesOff(t); soloHead(-1); if (sg) sg.halt(); return; }
   if (d[0] !== 0xF8 || solo.n < 0) return;
   let p = sg ? sg.p : S.edit, st = TD3.stepTicks(p);
@@ -1860,14 +1866,17 @@ function soloStep(d, t) {
   const i = Math.floor(solo.n / st), start = solo.n++ % st === 0;
   if (sg) { if (start) sg.head(i, t); } else soloHead(i);
   for (const o of solo.off) o.left--;
-  if (start && S.syncOut && $('syncOutNotes').checked && !soloSong()) {
-    const ev = TD3.playEvents(p), on = ev.find(e => e.type === 'on' && e.step === i);
-    if (on) {
-      const end = ev.find(e => e.type === 'off' && e.note === on.note && e.step + e.frac > i);
-      soloOff(o => o.note === on.note, t);
-      soloNote(0x90, on.note, on.vel, t);
-      solo.off.push({ note: on.note, left: (end.step - i) * st + Math.max(1, Math.round(end.frac * st)) });
+  if (start && S.syncOut && ($('syncOutNotes').checked || sg && sg.lib) && !soloSong()) {
+    // the step after the last one is the first of what comes next: slides and ties go on over the border
+    const nx = i + 1 < p.length ? p.steps[i + 1] : ((sg ? sg.peek() : p) || TD3.emptyPattern(16)).steps[0];
+    const r = TD3.stepVoice(solo.v, p.steps[i], nx);
+    if (r.on != null) {
+      soloOff(o => o.note === r.on, t);
+      if (r.old != null && !r.slide) soloNote(0x80, r.old, 0, t);
+      soloNote(0x90, r.on, r.accent ? 127 : 80, t);
+      if (r.slide) solo.off.push({ note: r.old, left: 1 });
     }
+    if (r.gate) solo.off.push({ note: r.off, left: Math.round(st / 2) });
   }
   soloOff(o => o.left <= 0, t);
 }
@@ -2293,7 +2302,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
   $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('arrTabs').hidden = v !== 'over'; $('songView').hidden = v !== 'over' || ARR.m !== 'song'; $('trackView').hidden = v !== 'over' || ARR.m !== 'track';
-  $('libView').hidden = v !== 'lib'; $('tabLib').classList.toggle('on', v === 'lib'); if (v !== 'lib') libEndDrag();
+  $('libView').hidden = v !== 'lib'; $('tabLib').classList.toggle('on', v === 'lib'); if (v !== 'lib') { libEndDrag(); libStop(); }
   $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config'; $('fwView').hidden = v !== 'fw';
   $('tabFw').classList.toggle('on', v === 'fw'); if (v === 'fw') TD3FW.shown();
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
@@ -2653,6 +2662,7 @@ function libKeep() { try { localStorage.setItem('td3.lib', JSON.stringify(LIB.pa
 function libChanged() { libKeep(); renderLib(); }
 function renderLib() {
   if ($('libView').hidden) return;
+  libPlayUi();
   const esc = t => t.replace(/[&<>"]/g, ch => '&#' + ch.charCodeAt(0) + ';');
   $('libSets').innerHTML = LIB.sets.map((set, s) => {
     const n = LIB.filled(s).length, ch = LIB.changes(s).length, off = n ? '' : ' disabled';
@@ -2670,13 +2680,14 @@ function renderLib() {
         const i = g * 16 + p, d = set.slots[i], pat = d ? TD3.decodeDump(d, S.codec).pattern : null;
         if (p % 8 === 0) h += `<div class="lbS" data-i="${i}" data-n="8" title="Side ${p ? 'B' : 'A'}: drag its 8 patterns, click = mark them">${p ? 'B' : 'A'}</div>`;
         h += `<div class="tile${d ? '' : ' none'}${LIB.changed(s, i) ? ' chg' : ''}${LB.mk && LB.mk.s === s && LB.mk.set.has(i) ? ' mk' : ''}" data-i="${i}" data-n="1" title="${slotName(g, p)}">` +
-          `<div class="tn"><span>${p % 8 + 1}</span><span>${pat ? (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '') : ''}</span></div>${pat ? miniSvg(pat) : '<svg viewBox="0 0 160 40"></svg>'}</div>`;
+          `<div class="tn"><span>${p % 8 + 1}</span>${pat ? '<button class="lpv" title="Listen to this pattern / stop">▶</button>' : ''}<span>${pat ? (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '') : ''}</span></div>${pat ? miniSvg(pat) : '<svg viewBox="0 0 160 40"></svg>'}</div>`;
       }
       h += '</div>';
     }
     return h + '</div>';
   }).join('');
   $('libUndo').disabled = LB.busy || !LIB.canUndo(); $('libRedo').disabled = LB.busy || !LIB.canRedo(); $('libNone').disabled = !LB.mk;
+  libPlayMark();
   if (LB.busy) $('libSets').querySelectorAll('button').forEach(b => { b.disabled = true; });
 }
 function libUndoRedo(dir) {
@@ -2688,6 +2699,7 @@ $('libNone').onclick = () => { LB.mk = null; renderLib(); };
 // one job at a time; the sets cannot be changed while the TD-3 is read or written
 async function libJob(fn) {
   if (LB.busy) return;
+  if (LB.play) { libStop(); await SG.restoring; }
   if (SG.follower) { libSay('stop the song first'); return; }
   LB.busy = true; renderLib();
   try { await fn(); } catch (e) { libSay(e.message); } finally { LB.busy = false; libChanged(); }
@@ -2736,7 +2748,106 @@ function libWrite(s) {
     libSay(bad.length ? `not stored on the TD-3: ${bad.map(i => slotName(i >> 4, i & 15)).join(', ')}` : `${diff.length} pattern${diff.length > 1 ? 's' : ''} written and checked ` + new Date().toLocaleTimeString());
   });
 }
+// ---- listening: the pattern goes to Ext. out, and if wanted into one slot of the TD-3 (given back on Stop)
+for (let i = 0; i < 64; i++) { const o = document.createElement('option'); o.value = i; o.textContent = slotName(i >> 4, i & 15); $('libSlot').appendChild(o); }
+$('libBpm').value = load('td3.libBpm') || 128; $('libBpm').onchange = () => save('td3.libBpm', Number($('libBpm').value));
+$('libTd').checked = !!load('td3.libTd'); $('libTd').onchange = () => { save('td3.libTd', $('libTd').checked); libStop(); };
+$('libSlot').onchange = () => {
+  const i = +$('libSlot').value;
+  $('sgGrp').value = i >> 4; $('sgSide').value = i >> 3 & 1; $('sgSlot').value = i & 7; $('sgSlot').onchange();
+};
+function libPlayUi() {
+  const x = sgSlotOf(), on = !!LB.play; $('libSlot').value = x.g * 16 + x.p;
+  $('libPlay').textContent = on ? '■ Stop' : '▶ Play'; $('libPlay').classList.toggle('on', on);
+  $('libPlay').disabled = !on && !LB.mk; $('libSlot').disabled = on;
+}
+function libPlayMark() {
+  const f = LB.play, now = f && f.now, next = f && f.k < 0 && f.items[0];
+  $('libSets').querySelectorAll('.tile').forEach(t => {
+    const s = +t.closest('.libSet').dataset.s, i = +t.dataset.i, is = o => !!o && o.s === s && o.i === i, b = t.querySelector('.lpv');
+    t.classList.toggle('play', is(now)); t.classList.toggle('next', is(next) && !is(now));
+    if (!is(now)) tileHead(t, -1, 1);
+    if (b) b.textContent = is(now) ? '■' : '▶';
+  });
+}
+function libStop() { if (LB.play) sgStop(true); }
+$('libPlay').onclick = () => { if (LB.play) libStop(); else if (LB.mk) libPlay([...LB.mk.set].sort((a, b) => a - b).map(i => ({ s: LB.mk.s, i }))); };
+// what the slot held is kept; false = do not play
+async function libTakeSlot() {
+  const x = sgSlotOf(), key = slotName(x.g, x.p);
+  if (!LB.asked && !confirm(`Listen on the TD-3 through ${key}? The app writes the patterns into this slot. What it holds now is saved first and written back on Stop.\n\nThe TD-3 must play ${key}, with clock source MIDI USB.`)) return false;
+  LB.asked = true; SG.later = null;
+  if (SG.restoring) await SG.restoring;
+  if (SG.backup && SG.backup.key !== key) { await sgRestore(); if (SG.backup) throw new Error(`${SG.backup.key} could not be written back yet`); }
+  if (!SG.backup) {
+    libSay(`saving ${key} …`);
+    const d = Array.from(await fetchSlot(x.g, x.p));
+    SG.backup = { key, list: [{ g: x.g, p: x.p, d }] }; verPut(d, true);
+  }
+  if (ovIsCur(x.g, x.p)) $('autoWrite').checked = false;       // the editor must not write into it meanwhile
+  SG.armedSlot = x;
+  return true;
+}
+async function libPlay(items) {
+  const dump = o => LIB.sets[o.s].slots[o.i];
+  items = items.filter(dump);
+  if (!items.length) { libSay('nothing to play: these places are empty'); return; }
+  if (LB.play) {                                 // another one: it comes when the bar is over
+    LB.play.items = items; LB.play.k = -1; LB.play.write(items[0]); libPlayMark(); return;
+  }
+  if (LB.busy) return;
+  if (SG.follower) { libSay('stop the song first'); return; }
+  const td = $('libTd').checked;
+  if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on Ext. out'); return; }
+  if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → Ext. out, or tick “TD-3, slot”'); return; }
+  if (player) stopPlay();
+  if (td) {
+    LB.busy = true;
+    try { if (!await libTakeSlot()) return; } catch (e) { libSay(e.message); return; } finally { LB.busy = false; }
+    if ($('libView').hidden) { sgRestore(); return; }
+  }
+  const pat = o => { const d = o && dump(o); return d ? TD3.decodeDump(d, S.codec).pattern : TD3.emptyPattern(16); };
+  const at = (t, fn) => setTimeout(() => { if (SG.follower === f) fn(); }, Math.max(0, (t || 0) - performance.now()));
+  const go = (k, t) => {
+    const o = f.items[k], n = f.items.length; f.k = k; f.o = o; f.p = pat(o);
+    at(t, () => {
+      f.now = o; libPlayMark();
+      libSay(`▶ ${slotName(o.i >> 4, o.i & 15)}` + (n > 1 ? ` · ${k + 1} / ${n}` : '') + (td ? ` · the TD-3 must play ${sgSlotName()}` : ''));
+      if (n > 1 && f.k === k) f.write(f.items[(k + 1) % n]);   // the TD-3 takes it when it starts over
+    });
+  };
+  const f = SG.follower = LB.play = {
+    lib: true, items, k: 0, now: null, p: pat(items[0]), loop: true, songLen: 1,
+    write(o) {
+      const d = td && dump(o); if (!d) return;
+      const w = Array.from(d), x = SG.armedSlot; w[8] = x.g; w[9] = x.p;
+      sysWrite(Uint8Array.from(w)); cachePut(w); S.ovFresh.add(hex([x.g, x.p])); SG.wrote = w;
+    },
+    start() { go(0); },
+    halt() { at(0, () => { f.now = null; libPlayMark(); libSay('waits for the start of the other program'); }); },
+    next(t) { go((f.k + 1) % f.items.length, t); return true; },
+    peek: () => pat(f.items[(f.k + 1) % f.items.length]),
+    head(i, t) { const o = f.o, len = f.p.length; at(t, () => { const e = !$('libView').hidden && libTile(o.s, o.i); if (e && f.now === o) tileHead(e, i, len); }); },
+    ended() {
+      LB.play = null; libPlayUi(); libPlayMark(); libSay('stopped');
+      if (td) sgRestore().then(() => libSay(SG.backup ? `${SG.backup.key} not written back: connect the TD-3 and press Stop under Patterns → Song (it is also under Restore in the editor)` : `stopped, ${slotName(SG.armedSlot.g, SG.armedSlot.p)} has its old pattern back`));
+    },
+    songIndex: () => ({ cur: null }), reindex() {}, setTempo() {}, feed() {}, tick() {},
+  };
+  SG.mode = 'solo'; SG.playK = SG.slotK = null; solo.n = -1; solo.off = []; syncNotesOff();
+  f.write(items[0]);
+  libPlayUi(); libPlayMark();
+  const ext = !!(S.sync && S.sync.tempo.alive(performance.now()));
+  if (ext) libSay('starts on the next 1 of the other program');
+  soloRun(ext, () => 60000 / (Number($('libBpm').value) || 128) / 4);
+}
 $('libSets').addEventListener('click', e => {
+  const v = e.target.closest('.lpv');
+  if (v) {
+    const o = { s: +v.closest('.libSet').dataset.s, i: +v.closest('.tile').dataset.i }, n = LB.play && LB.play.now;
+    if (n && n.s === o.s && n.i === o.i) libStop(); else libPlay([o]);
+    return;
+  }
   const b = e.target.closest('button[data-k]'); if (!b || LB.busy) return;
   const s = +b.closest('.libSet').dataset.s, k = b.dataset.k, set = LIB.sets[s];
   const file = set.name.replace(/\.(syx|sqs)$/i, '').replace(/[^\w\- ]+/g, '-');
@@ -2842,7 +2953,7 @@ function libMoveGhost() {
 }
 $('libSets').addEventListener('pointerdown', e => {
   const t = e.target.closest('[data-i]');
-  if (!t || !e.isPrimary || e.button > 0 || LB.busy) return;
+  if (!t || !e.isPrimary || e.button > 0 || LB.busy || e.target.closest('.lpv')) return;
   e.preventDefault(); ovMenuClose();
   const s = +t.closest('.libSet').dataset.s, from = +t.dataset.i, n = +t.dataset.n;
   const own = Array.from({ length: n }, (_, k) => from + k), marked = LB.mk && LB.mk.s === s && LB.mk.set.has(from);
@@ -2906,6 +3017,7 @@ function libMenu(d, t) {
 addEventListener('keydown', ev => {
   if ($('libView').hidden) return;
   ev.stopPropagation();
+  if (ev.key === ' ' && !/^(INPUT|SELECT|BUTTON)$/.test(ev.target.tagName) && $('libPick').hidden) { ev.preventDefault(); $('libPlay').click(); return; }
   const k = ev.key.toLowerCase(), cmd = ev.ctrlKey || ev.metaKey;
   if (k === 'escape') { if (!$('libPick').hidden) libPickClose(); else if (LB.drag) libEndDrag(); else if ($('ovMenu')) ovMenuClose(); else { LB.mk = null; renderLib(); } }
   else if (cmd && k === 'z' && !ev.shiftKey) { ev.preventDefault(); libUndoRedo(-1); }
@@ -3242,18 +3354,30 @@ addEventListener('pointerup', e => {
 });
 addEventListener('pointercancel', () => sgEndDrag());
 $('sgList').addEventListener('dragstart', e => e.preventDefault());
+// play head in a tile's picture (10 units per step) and its bar; step < 0 = none
+function tileHead(t, step, len) {
+  const bar = t.querySelector('.pg i'), svg = t.querySelector('svg'); if (bar) bar.style.width = (step + 1) / len * 100 + '%';
+  let ph = svg && svg.querySelector('.ph');
+  if (step < 0) { if (ph) ph.remove(); return; }
+  if (!svg) return;
+  if (!ph) { ph = document.createElementNS(SVGNS, 'rect'); ph.setAttribute('class', 'ph'); ph.setAttribute('y', 0); ph.setAttribute('height', 40); ph.setAttribute('width', 10); svg.prepend(ph); }
+  ph.setAttribute('x', step * 10);
+}
+// only which song step plays or waits in the slot has changed: no new list, that would cost time while it plays
+function sgMark() {
+  for (const t of $('sgList').querySelectorAll('.tile[data-k]')) {
+    const k = +t.dataset.k, play = SG.playK === k, next = !play && SG.slotK === k, bf = t.querySelector('.bf');
+    t.classList.toggle('play', play); t.classList.toggle('next', next);
+    if (!play) tileHead(t, -1, 1);
+    if (bf) bf.textContent = play ? 'playing' : next ? 'in slot' : '\u00a0';
+  }
+}
 // the locator: which song step plays, and where in it
 function sgStep(k, step, len) {
   if (!SG.follower || k < 0) return;
   const t = $('sgList').querySelector(`.tile[data-k="${k}"]`);
   if (t) {
-    const bar = t.querySelector('.pg i'); if (bar) bar.style.width = ((step + 1) / len * 100) + '%';
-    const svg = t.querySelector('svg');
-    if (svg) {   // play head in the picture (10 units per step)
-      let ph = svg.querySelector('.ph');
-      if (!ph) { ph = document.createElementNS(SVGNS, 'rect'); ph.setAttribute('class', 'ph'); ph.setAttribute('y', 0); ph.setAttribute('height', 40); ph.setAttribute('width', 10); svg.prepend(ph); }
-      ph.setAttribute('x', step * 10);
-    }
+    tileHead(t, step, len);
     const bf = t.querySelector('.bf'); if (bf) bf.textContent = `▶ ${step + 1} / ${len}`;
   }
   sgState(`▶ ${k + 1} / ${SG.song.length} · step ${step + 1} / ${len}`, 'good');
@@ -3371,17 +3495,18 @@ function sgSolo() {
   SG.pats = SG.song.map((e, k) => sgPattern(k)); SG.slotK = null;
   let k = 0, gone = false;                       // gone: the step that plays was removed, k is the one after it
   const at = (t, fn) => setTimeout(() => { if (SG.follower === f) fn(); }, Math.max(0, (t || 0) - performance.now()));   // the clock is sent ahead
-  const show = (kk, t) => at(t, () => { SG.playK = kk; sgLog(`▶ song step ${kk + 1} (${SG.song[kk] ? SG.song[kk].name : '?'})`); renderSongList(); });
+  const show = (kk, t) => at(t, () => { SG.playK = kk; sgLog(`▶ song step ${kk + 1} (${SG.song[kk] ? SG.song[kk].name : '?'})`); sgMark(); });
   const f = SG.follower = {
     loop: $('sgLoop').checked, songLen: SG.song.length, p: SG.pats[0],
     start() { k = 0; gone = false; f.p = SG.pats[0] || TD3.emptyPattern(16); show(0); },
-    halt() { at(0, () => { SG.playK = null; sgState('armed – waits for the start', 'good'); renderSongList(); }); },
+    halt() { at(0, () => { SG.playK = null; sgState('armed – waits for the start', 'good'); sgMark(); }); },
     next(t) {
       let n = gone ? k : k + 1;
       if (n >= SG.pats.length && f.loop) n = 0;
       if (n >= SG.pats.length) { sgStop(true, t); sgState('song finished', 'good'); sgLog('song finished', 'ok'); return false; }
       k = n; gone = false; f.p = SG.pats[k]; show(k, t); return true;
     },
+    peek: () => { const n = gone ? k : k + 1; return SG.pats[n >= SG.pats.length && f.loop ? 0 : n]; },
     head(i, t) { if (!gone) { const kk = k, len = f.p.length; at(t, () => sgStep(kk, i, len)); } },
     songIndex: () => ({ cur: SG.playK == null || gone ? null : k }),
     reindex(i) {
@@ -3394,21 +3519,25 @@ function sgSolo() {
   $('sgArm').disabled = true; $('sgStop').disabled = false;
   if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → Ext. out, and Notes', 'bad');
   else if (!$('syncOutNotes').checked) sgLog('nothing to hear yet: switch Notes on under Config, beside Ext. out', 'bad');
-  if (S.sync) {
-    const y = S.sync;                            // from the next 1 of the other program
+  if (S.sync) { sgState('armed – waits for the start', 'good'); sgLog(`armed without a TD-3: starts with ${S.sync.port.name} (Ext sync)`, 'wr'); }
+  else sgLog(`the app plays the song${S.syncOut ? ' on ' + S.syncOut.name : ''}, ${$('sgBpm').value} BPM`, 'wr');
+  soloRun(!!S.sync, sgMsps);
+  renderSongList();
+}
+// start what SG.follower plays: from the next 1 of the other program, or with an own clock (ms: per step)
+function soloRun(ext, ms) {
+  if (ext) {
+    const y = S.sync;
     if (y.in.td === 'play') for (const m of y.in.toggle()) send(m, Math.max(y.last, performance.now()));
     if (y.in.td === 'stop') y.in.toggle();
-    sgState('armed – waits for the start', 'good'); sgLog(`armed without a TD-3: starts with ${y.port.name} (Ext sync)`, 'wr'); syncShow();
-  } else {
-    sgLog(`the app plays the song${S.syncOut ? ' on ' + S.syncOut.name : ''}, ${$('sgBpm').value} BPM`, 'wr');
-    const c = SG.clock = { next: performance.now() + 50 };
-    const tick = () => {
-      const now = performance.now(); if (c.next < now - 500) c.next = now;     // the page was asleep
-      while (SG.clock === c && c.next < now + 250) { send([0xF8], c.next); c.next += sgMsps() / TD3.TICKS_PER_STEP; }
-    };
-    send([0xFA], c.next); c.timer = setInterval(tick, 20); tick();
+    syncShow(); return;
   }
-  renderSongList();
+  const c = SG.clock = { next: performance.now() + 50 };
+  const tick = () => {
+    const now = performance.now(); if (c.next < now - 500) c.next = now;     // the page was asleep
+    while (SG.clock === c && c.next < now + 250) { send([0xF8], c.next); c.next += ms() / TD3.TICKS_PER_STEP; }
+  };
+  send([0xFA], c.next); c.timer = setInterval(tick, 20); tick();
 }
 // t: the song has ended there; without it: at once, what was sent ahead is dropped
 function sgSoloStop(t) {
@@ -3485,7 +3614,7 @@ function sgEvent(e) {
     case 'nomatch': sgState('not found', 'bad'); sgLog(`the notes do not match the song – is the TD-3 looping ${sgSlotName()}?`, 'bad'); break;
     case 'restart': sgLog('TD-3 started again'); break;
   }
-  if (e.type !== 'checked') renderSongList();
+  if (e.type !== 'checked') sgMark();
 }
 // App clock: send MIDI Start + clock to the TD-3 and feed the same clock to the follower, so
 // the app is the master and knows the position exactly. The TD-3 must be set to external clock.
@@ -3504,6 +3633,7 @@ function sgMasterStart() {
 function sgMasterStop() { if (SG.clock) { clearInterval(SG.clock.timer); send([0xFC]); SG.clock = null; } }
 function sgStop(quiet, t) {
   if (!SG.follower) return;
+  const f = SG.follower;
   if (window.TD3CFG && TD3CFG.state) TD3CFG.state.songBusy = false;
   if (SG.pollTimer) { clearInterval(SG.pollTimer); SG.pollTimer = null; }
   if (SG.mode === 'solo') sgSoloStop(t); else sgMasterStop();
@@ -3512,6 +3642,7 @@ function sgStop(quiet, t) {
   sgState('stopped');
   if (!quiet) sgLog('stopped');
   renderSongList();
+  if (f.ended) f.ended();
 }
 $('sgArm').onclick = () => sgArm();
 $('sgStop').onclick = () => { sgStop(); sgRestore(); };
@@ -3603,6 +3734,11 @@ const HELP = {
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabLib': ['Librarian', 'Two full sets of 64 patterns side by side. Move patterns or whole banks between them, then write the result to the TD-3.'],
+  '#libPlay': ['Play', 'Plays the marked patterns one after another, over and over: on Ext. out (Config), and on the TD-3 if ticked. ▶ on a pattern plays just that one; another ▶ meanwhile changes over when the bar is done.'],
+  'label:has(> #libBpm)': ['BPM', 'The tempo for listening. While Ext sync is on and the other program runs, that one gives it.'],
+  'label:has(> #libTd)': ['TD-3, slot', 'Listen on the TD-3: the pattern is written into the slot beside it, what the slot held is saved first and written back on Stop. The TD-3 must play this slot, with clock source MIDI USB.'],
+  '#libSlot': ['Slot', 'The slot for listening on the TD-3, the same one as for the Song.'],
+  '#libSets .lpv': ['▶', 'Listen to this pattern, over and over. Again = stop.'],
   '#libSets .tile': ['Pattern', 'Drag it onto another place, also in the other set: copy, swap or move. Click = mark; dragging a marked one takes all marked ones. Shift + click = mark a row. Orange = changed.'],
   '#libSets .lbG': ['Bank', 'Drag it: all 16 patterns of this group. Click: mark them.'],
   '#libSets .lbS': ['Side', 'Drag it: the 8 patterns of this side. Click: mark them.'],

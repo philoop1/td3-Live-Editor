@@ -492,6 +492,19 @@ test('song (one slot): notes + reload, tempo worked out from the notes, whole so
   assert.ok(!r.events.some(e => e.type === 'lost'), JSON.stringify(r.events.filter(e => e.type === 'lost')));
 });
 
+test('stepVoice: slides and ties go on over the border of two patterns', () => {
+  const st = (mode, note, slide) => ({ mode, note, slide: !!slide }), run = l => {
+    const v = { held: null, slide: false };
+    return l.map((s, i) => TD3.stepVoice(v, s, l[i + 1] || st('rest', 0)));
+  };
+  let r = run([st('note', 30, true), st('note', 40)]);            // slide into the next pattern
+  assert.deepStrictEqual([r[0].gate, r[1].on, r[1].slide, r[1].old], [false, 40, true, 30]);
+  r = run([st('note', 30), st('tie', 0)]);                        // the next one begins with a tie
+  assert.deepStrictEqual([r[0].gate, r[1].on, r[1].gate, r[1].off], [false, null, true, 30]);
+  r = run([st('note', 30), st('note', 30)]);                      // no slide: the same pitch starts again
+  assert.deepStrictEqual([r[0].gate, r[1].on], [true, 30]);
+});
+
 test('song (one slot): a TD-3 that does not reload is caught (old content), then sync lost', () => {
   const r = slotRun(songPats.slice(0, 4), { steps: 16 * 10, reload: false, running: false });
   const old = r.events.find(e => e.type === 'checked' && e.ratio < 0.75 && e.oldRatio >= 0.75);

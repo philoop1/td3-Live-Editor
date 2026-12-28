@@ -640,6 +640,20 @@
     return ev;
   }
 
+  // The same rules one step at a time, for playing on from one pattern into the next.
+  // v: {held: the note that sounds or null, slide: the step before slides}; s: the step that starts,
+  // nx: the step after it, which may belong to the next pattern.
+  // -> on: a note starts (it takes over from v.held of before: overlapping = slide), gate: the held note ends in this step
+  function stepVoice(v, s, nx) {
+    const legato = v.held != null && v.slide, r = { on: null, accent: false, old: null, slide: false, gate: false };
+    if (s.mode === 'note' && !(legato && v.held === s.note)) {
+      r.on = s.note; r.accent = !!s.accent; r.old = v.held; r.slide = legato; v.held = s.note;
+    }
+    if (v.held != null && (s.mode === 'rest' || !(nx.mode === 'tie' || s.slide))) { r.gate = true; r.off = v.held; v.held = null; }
+    v.slide = !!s.slide && s.mode !== 'rest';
+    return r;
+  }
+
   // ---------- song follower ----------
   // The TD-3 loops two linked slots ("buffers" 0 and 1); the song lives in the app. While one
   // buffer plays, the other one gets the song step after it. The follower finds where the
@@ -956,7 +970,7 @@
     SongFollower, stepTicks, NoteClock,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
     emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
-    Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents,
+    Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents, stepVoice,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
     MAX_CHAIN, chainPiece, joinChain, findChain, repeatTo,
     isSqs, parseSqs, buildSqs,

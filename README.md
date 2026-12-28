@@ -80,6 +80,10 @@ save and load just that, each kind with its own list; a saved bank fits into any
 copy, swap or move. Nothing reaches the TD-3 before **↑ Write to TD-3**: it compares with the connected
 TD-3, asks, writes only the patterns that differ and reads them back.
 
+**▶** on a pattern plays it over and over, **▶ Play** (or the space bar) the marked ones one after another; another ▶ meanwhile
+changes over when the bar is done. It sounds on **Ext. out** (Config), and with **TD-3, slot** ticked on the TD-3: the
+app writes the pattern into that slot and puts the old one back on Stop. The TD-3 must play that slot, clock source MIDI USB.
+
 ## Pattern overview
 
 **▦ Patterns** (top) switches to all 64 patterns as small pictures (4 groups × A 1–8 |
