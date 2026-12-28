@@ -284,6 +284,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the BPM; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
+      <button id="extBtn" title="External sync: start, stop and tempo come from the port chosen under Config → Sync in (Ableton through loopMIDI). BPM then shows the real tempo.">Ext sync</button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now">🧬</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -1595,7 +1596,7 @@ function syncPorts() {
   else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
 }
 function syncBind() {
-  const port = S.midi.inputs.get($('syncSel').value) || null;
+  const port = load('td3.syncOff') ? null : S.midi.inputs.get($('syncSel').value) || null;
   if (S.sync && port && S.sync.port.id === port.id && port.onmidimessage === onSync) return;   // a port change elsewhere: keep running
   syncOff();
   if (port) { S.sync = { port, in: TD3SYNC.SyncIn(), tempo: TD3SYNC.Tempo(), smooth: TD3SYNC.Smooth(), last: 0, late: 0, lateT: 0 }; port.onmidimessage = onSync; }
@@ -1623,13 +1624,26 @@ function onSync(e) {
   for (const m of out) send(m, t);
 }
 function syncShow() {
-  const y = S.sync, b = y && y.tempo.bpm(performance.now());
-  $('syncState').textContent = !y ? '' : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
+  // the editor: the button, and BPM = the real tempo while the sync is on, the own one after it
+  $('extBtn').classList.toggle('on', !!y);
+  if (y && S.ownBpm == null) S.ownBpm = f.value;
+  if (!y && S.ownBpm != null) { f.value = S.ownBpm; S.ownBpm = null; }
+  f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
+  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (y.in.run ? 'running' : 'stopped') + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
 }
-setInterval(() => { if (S.sync && !$('configView').hidden) syncShow(); }, 500);
+setInterval(() => { if (S.sync) syncShow(); }, 500);
+$('extBtn').onclick = () => {
+  if (!S.sync && !(S.midi && $('syncSel').value)) {        // nothing to switch on yet
+    const want = load('td3.syncIn');
+    alert(want ? `The port “${want.name}” is not there. Start loopMIDI, or choose another port under Config → Sync in.` : 'Choose the port first: Config → Sync in (Ableton: a loopMIDI port with Sync on).');
+    showView('config'); return;
+  }
+  save('td3.syncOff', !!S.sync); syncBind();
+};
 $('syncSel').onchange = () => {
   const p = S.midi.inputs.get($('syncSel').value);
-  save('td3.syncIn', p ? { id: p.id, name: p.name } : null);
+  save('td3.syncIn', p ? { id: p.id, name: p.name } : null); save('td3.syncOff', false);
   syncPorts(); syncBind();
 };
 // raw log of everything except clock (clock is counted), for the diagnosis file
@@ -3338,6 +3352,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
+  '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. Off: Play and BPM here. The port is chosen under Config, Sync in.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],

@@ -26,11 +26,11 @@
     };
     return o;
   }
-  // tempo from the clock ticks (24 per beat), over the last two beats; null = no clock
+  // tempo from the clock ticks (24 per beat), over the last four beats; null = no clock
   function Tempo() {
     let t = [];
     return {
-      tick(now) { if (t.length && now - t[t.length - 1] > 500) t = []; t.push(now); if (t.length > 49) t.shift(); },
+      tick(now) { if (t.length && now - t[t.length - 1] > 500) t = []; t.push(now); if (t.length > 97) t.shift(); },
       bpm(now) { return t.length < 25 || now - t[t.length - 1] > 500 ? null : 2500 * (t.length - 1) / (t[t.length - 1] - t[0]); },
     };
   }

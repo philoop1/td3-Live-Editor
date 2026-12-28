@@ -65,6 +65,8 @@ the next one. The app evens the clock out and sends it on 20 ms later; *MIDI Clo
 Live corrects it. Next to the port: how uneven the clock comes in, and how long the page kept it waiting
 (above 20 ms ticks are late) and how late they left. Keep the app visible and open in one tab only.
 
+**Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
+
 ## Librarian (v2)
 
 Two full sets of 64 patterns side by side, each from the TD-3, a .syx / .sqs file or a set saved in the
