@@ -1,8 +1,8 @@
 // iPad app: Web MIDI, saving and clipboard for the page (web/v2), which stays as it is.
 // Injected before the page's scripts; the other side is App.swift.
-//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], delay} {cmd:'clear', id}
+//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now} {cmd:'clear', id}
 //                {cmd:'save', name, b64} {cmd:'copy', text}
-//   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …])
+//   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
 //                __td3.saved(ok, text)
 (function () {
   function post(o) { window.webkit.messageHandlers.td3.postMessage(o); }
@@ -15,7 +15,9 @@
     if (type === 'input') o.onmidimessage = null;
     else {
       o.send = function (data, t) {
-        post({ cmd: 'send', id: o.id, d: Array.prototype.slice.call(data), delay: t ? Math.max(0, t - performance.now()) : 0 });
+        var m = { cmd: 'send', id: o.id, d: Array.prototype.slice.call(data) };
+        if (t) { m.at = t; m.now = performance.now(); }
+        post(m);
       };
       o.clear = function () { post({ cmd: 'clear', id: o.id }); };
     }
@@ -38,14 +40,20 @@
     document.body.appendChild(el);
     setTimeout(function () { el.remove(); }, 4000);
   }
+  var offset = null;      // the page's clock minus the host's, from the quickest delivery so far
   window.__td3 = {
     ports: function (o) {
       var a = sync(access.inputs, 'input', o.inputs), b = sync(access.outputs, 'output', o.outputs);
       ready(access);
       if ((a || b) && access.onstatechange) access.onstatechange({ port: b || a });
     },
-    rx: function (list) {
+    rx: function (list, host) {
       var now = performance.now();
+      if (host != null) {
+        var seen = now - host;
+        offset = offset == null || Math.abs(seen - offset) > 1000 ? seen : Math.min(seen, offset + 0.0005 * (seen - offset));
+        now = host + offset;
+      }
       for (var i = 0; i < list.length; i++) {
         var m = list[i], p = access.inputs.get(m[0]);
         if (p && p.onmidimessage) p.onmidimessage({ data: Uint8Array.from(m.slice(2)), timeStamp: now - m[1], target: p });

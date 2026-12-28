@@ -382,6 +382,8 @@
     <label>Out <select id="outSel"></select></label>
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
     <label title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to the TD-3">Sync in <select id="syncSel"></select></label>
+    <label title="A second MIDI output: it gets the same start, stop and clock as the TD-3, for other devices or programs">Sync out <select id="syncOutSel"></select></label>
+    <label title="The notes the TD-3 plays also go to Sync out"><input id="syncOutNotes" type="checkbox"> Notes</label>
     <span id="syncState" class="muted"></span>
   </div>
   <p id="midiHint" class="warn" hidden></p>
@@ -1581,7 +1583,7 @@ function bindPorts() {
 // Only this page can use the TD-3's port while it is open, so the other program cannot send there itself.
 // The ticks come in unevenly (the sender's audio blocks, a busy page): they are evened out and everything
 // leaves a fixed 20 ms later, so a page that is busy for a moment does not make a tick late.
-const SYNC_DELAY = 20;
+const SYNC_DELAY = window.__td3 ? 40 : 20;   // iPad: the way through the app takes longer
 S.sync = null;                                   // { port, in, tempo }
 function syncPorts() {
   const sel = $('syncSel'), want = load('td3.syncIn');
@@ -1595,7 +1597,38 @@ function syncPorts() {
   if (hit) sel.value = hit.id;
   else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
 }
+// Sync out: a second output with the clock, start and stop the TD-3 gets (or gives), and its notes if wanted
+S.syncOut = null; S.outNotes = new Map();
+function syncOutPorts() {
+  const sel = $('syncOutSel'), want = load('td3.syncOut'), src = S.midi.inputs.get($('syncSel').value);
+  sel.innerHTML = '<option value="">off</option>';
+  // back into the port the clock comes from would be a loop (on the iPad the two directions are apart)
+  const l = [...S.midi.outputs.values()].filter(p => p.id !== $('outSel').value && (window.__td3 || !src || p.name !== src.name));
+  for (const p of l) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
+  const hit = want && (l.find(p => p.id === want.id) || l.find(p => p.name === want.name));
+  if (hit) sel.value = hit.id;
+  else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
+  const port = hit || null;
+  if (S.syncOut !== port) { syncNotesOff(); S.syncOut = port; }
+}
+function syncNotesOff() {
+  if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0]); } catch (e) { /* port gone */ }
+  S.outNotes.clear();
+}
+function syncOutNote(d) {
+  const on = (d[0] & 0xF0) === 0x90 && d[2] > 0, k = (d[0] & 15) * 128 + d[1];
+  if (!on && !S.outNotes.has(k)) return;
+  if (on) S.outNotes.set(k, [0x80 | d[0] & 15, d[1]]); else S.outNotes.delete(k);
+  S.syncOut.send(Array.from(d));
+}
+$('syncOutSel').onchange = () => {
+  const p = S.midi.outputs.get($('syncOutSel').value);
+  save('td3.syncOut', p ? { id: p.id, name: p.name } : null); syncOutPorts();
+};
+$('syncOutNotes').checked = !!load('td3.syncOutNotes');
+$('syncOutNotes').onchange = () => { save('td3.syncOutNotes', $('syncOutNotes').checked); syncNotesOff(); };
 function syncBind() {
+  syncOutPorts();
   const port = load('td3.syncOff') ? null : S.midi.inputs.get($('syncSel').value) || null;
   if (S.sync && port && S.sync.port.id === port.id && port.onmidimessage === onSync) return;   // a port change elsewhere: keep running
   syncOff();
@@ -1621,11 +1654,13 @@ function onSync(e) {
   const out = y.in.feed(d);
   if (d[0] === 0xFA || d[0] === 0xFB || d[0] === 0xFC) { if (player) stopPlay(); syncShow(); }   // the other program takes over
   if (player || SG.clock || TD3FW.busy()) return;   // the app sends its own clock, or the firmware is being flashed
+  if (late > 250 && out.length === 1 && d[0] === 0xF8) return;   // the page was asleep: do not fire the old ticks all at once
   for (const m of out) send(m, t);
   if (out.length > 1) syncShow();                // the waiting TD-3 has started
 }
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
+  if (y && y.in.free && !b) for (const m of y.in.feed([0xFC])) send(m);   // a clock without start / stop is gone
   // the editor: the button, and BPM = the real tempo while the sync is on, the own one after it
   $('extBtn').classList.toggle('on', !!y);
   if (y && S.ownBpm == null) S.ownBpm = f.value;
@@ -1659,6 +1694,11 @@ function onMidi(e) {
   if (d[0] === 0xF8) clockCount++;
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
+  if (S.syncOut) {
+    if ((d[0] & 0xE0) === 0x80) { if ($('syncOutNotes').checked) syncOutNote(d); }
+    // the TD-3 runs on its own clock: that one goes out (else send() has sent it already)
+    else if (d[0] >= 0xF8 && d[0] <= 0xFC && !player && !SG.clock && !(S.sync && S.sync.in.run)) S.syncOut.send(Array.from(d));
+  }
   if ((d[0] & 0xE0) === 0x80 && S.inCh >= 0 && (d[0] & 15) !== S.inCh) return;   // notes on another channel
   if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
   if (SG.follower && SG.mode !== 'ram') SG.follower.feed(d, e.timeStamp);
@@ -1694,7 +1734,7 @@ if (navigator.requestMIDIAccess) {
 function midiShutdown() {
   if (S.unloading) return;
   S.unloading = true;
-  try { if (player) stopPlay(); syncOff(); } catch (e) {}
+  try { if (player) stopPlay(); syncOff(); syncNotesOff(); S.syncOut = null; } catch (e) {}
   try {
     if (S.midi) {
       S.midi.onstatechange = null;
@@ -1733,7 +1773,7 @@ function exactRun() {
   while (exact.q.length && exact.q[0].t - performance.now() < 2.5) {
     const m = exact.q.shift(); let now;
     while ((now = performance.now()) < m.t);
-    if (S.output) S.output.send(m.data);
+    if (S.output) midiOut(m.data);
     exact.off = Math.max(now - m.t, exact.off * 0.99);      // how late the last ones left
   }
   exactArm();
@@ -1742,15 +1782,19 @@ if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
   exact.worker = new Worker(URL.createObjectURL(new Blob(['let h; onmessage = e => { clearTimeout(h); h = setTimeout(() => postMessage(0), e.data); };'])));
   exact.worker.onmessage = exactRun;
 } catch (e) { exact.worker = null; }
+function midiOut(data, t) {
+  S.output.send(data, t);
+  if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
+}
 function send(data, t) {
   if (!S.output) return;
-  if (t == null || !exact.worker || data[0] < 0xF8) { S.output.send(data, t); return; }
+  if (t == null || !exact.worker || data[0] < 0xF8) { midiOut(data, t); return; }
   let i = exact.q.length; while (i && exact.q[i - 1].t > t) i--;
   exact.q.splice(i, 0, { data, t }); exactArm();
 }
 $('playBtn').onclick = () => {
   if (player) stopPlay();
-  else if (S.sync && S.sync.in.run && !SG.clock) {
+  else if (S.sync && (S.sync.in.run || S.sync.tempo.bpm(performance.now())) && !SG.clock) {
     const y = S.sync; y.last = Math.max(y.last, performance.now());
     for (const m of y.in.toggle()) send(m, y.last);
     syncShow();
@@ -1790,6 +1834,7 @@ function stopPlay() {
   clearInterval(player.timer);
   if (S.output) {
     if (S.output.clear) S.output.clear();
+    if (S.syncOut && S.syncOut.clear) S.syncOut.clear();
     exact.q.length = 0;
     send([0xFC]);
   }
@@ -3304,6 +3349,8 @@ const HELP = {
   'label:has(> #inSel)': ['In', 'The MIDI input the TD-3 is connected to.'],
   'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
   'label:has(> #syncSel)': ['Sync in', 'Start, stop and tempo from another program, for example Ableton: make a port in loopMIDI, switch Sync on for it under Output Ports in Live, choose it here. The TD-3 must take its clock from USB.'],
+  'label:has(> #syncOutSel)': ['Sync out', 'A second MIDI output for other devices or programs: it gets the same start, stop and clock as the TD-3. If the TD-3 runs on its own clock, that clock.'],
+  'label:has(> #syncOutNotes)': ['Notes', 'Also sends the notes the TD-3 plays to Sync out, on the channel the TD-3 sends them.'],
   'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
   'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],

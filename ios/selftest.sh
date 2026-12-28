@@ -22,7 +22,7 @@ try: r = json.load(open(docs + '/selftest.json'))
 except Exception as e: print(f'::error title=Self-test::no report from the app ({e})'); sys.exit(1)
 r['saved'] = os.path.exists(docs + '/selftest.syx') and open(docs + '/selftest.syx', 'rb').read() == b'\xf0\x01\x02\xf7'
 ok = (not r['errors'] and r.get('input') == 'TD-3' and r.get('output') == 'TD-3' and r.get('dumps') == 16
-      and r.get('storage') and r.get('dialogs') and r.get('firmwareTabHidden') and r['saved'])
+      and r.get('storage') and r.get('syncPorts') and r.get('running') and abs((r.get('bpm') or 0) - 120) < 2 and r.get('dialogs') and r.get('firmwareTabHidden') and r['saved'])
 print(('::notice' if ok else '::error') + ' title=Self-test::' + ('OK ' if ok else 'FAILED ') + json.dumps(r))
 sys.exit(0 if ok else 1)
 PY

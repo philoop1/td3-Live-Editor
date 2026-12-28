@@ -6,14 +6,15 @@
     let pos = null, n = 0;                // n: ticks since the start of the song
     const o = {
       run: false,                         // the other program runs
+      free: false,                        // only its clock came, no start: the 1 is where Play was pressed
       td: 'stop',                         // the TD-3: 'play', 'wait' (starts at the next bar) or 'stop'
       feed(d) {
         switch (d[0]) {
           case 0xF2: pos = d[1] | d[2] << 7; return [];       // song position in 16ths, sent before Continue
-          case 0xFA: o.run = true; n = 0; pos = null; o.td = 'play'; return [[0xFA]];
+          case 0xFA: o.run = true; o.free = false; n = 0; pos = null; o.td = 'play'; return [[0xFA]];
           case 0xFB: {
             // started in the middle of a song: the TD-3 begins its pattern at the next bar, so its 1 is the song's 1
-            o.run = true;
+            o.run = true; o.free = false;
             if (pos == null) { o.td = 'play'; return [[0xFB]]; }
             n = pos * 6; pos = null;
             if (n % BAR) { o.td = 'wait'; return []; }
@@ -22,13 +23,13 @@
           case 0xF8:
             if (o.run && n++ % BAR === 0 && o.td === 'wait') { o.td = 'play'; return [[0xFA], [0xF8]]; }
             return [[0xF8]];
-          case 0xFC: o.run = false; pos = null; o.td = 'stop'; return [[0xFC]];
+          case 0xFC: o.run = o.free = false; pos = null; o.td = 'stop'; return [[0xFC]];
         }
         return [];
       },
       // the Play button while the other program runs: stop now, start at the next bar
       toggle() {
-        if (!o.run) return [];
+        if (!o.run) { o.run = o.free = true; n = 0; }
         if (o.td === 'stop') { o.td = 'wait'; return []; }
         o.td = 'stop'; return [[0xFC]];
       },

@@ -26,7 +26,13 @@ test('Play button: stop at once, start again on the next bar', () => {
   let k = 131; while (s.feed([0xF8]).length < 2) k++; assert.strictEqual(k, 192); assert.strictEqual(s.td, 'play');
   s.toggle(); s.toggle(); s.toggle(); assert.strictEqual(s.td, 'stop');                  // waiting, called off
   for (let i = 0; i < 200; i++) assert.strictEqual(s.feed([0xF8]).length, 1);
-  assert.strictEqual(run(s, [0xFC]), 'fc'); assert.deepStrictEqual(s.toggle(), []); assert.strictEqual(run(s, [0xFA]), 'fa');
+  assert.strictEqual(run(s, [0xFC]), 'fc'); assert.strictEqual(run(s, [0xFA]), 'fa');
+});
+test('clock without a start (Link apps): Play begins at the next tick, later on that bar', () => {
+  const s = SyncIn(); s.feed([0xF8]); s.feed([0xF8]); assert.deepStrictEqual(s.toggle(), []); assert.ok(s.free);
+  assert.strictEqual(run(s, [0xF8]), 'fa f8'); for (let k = 1; k < 50; k++) s.feed([0xF8]);
+  s.toggle(); s.toggle(); let k = 50; while (s.feed([0xF8]).length < 2) k++; assert.strictEqual(k, 96);
+  s.feed([0xFA]); assert.ok(!s.free && s.td === 'play');
 });
 test('notes and SysEx are not passed on', () => assert.strictEqual(run(SyncIn(), [0x90, 60, 100], [0xF0, 1, 0xF7], [0xFE]), ''));
 test('tempo', () => {

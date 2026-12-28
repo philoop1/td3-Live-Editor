@@ -51,6 +51,38 @@ final class MidiParser {
     }
 }
 
+/// Runs blocks at an exact host time, in order (a virtual source sends at once, whatever the time stamp says).
+final class Later {
+    private let queue = DispatchQueue(label: "td3.later", qos: .userInteractive)
+    private var items: [(time: UInt64, run: () -> Void)] = []
+    private var timer: DispatchSourceTimer?
+
+    func at(_ time: UInt64, _ run: @escaping () -> Void) {
+        queue.async {
+            let i = self.items.lastIndex(where: { $0.time <= time }).map { $0 + 1 } ?? 0
+            self.items.insert((time, run), at: i)
+            if i == 0 { self.arm() }
+        }
+    }
+    func clear() { queue.async { self.items = [] } }
+
+    private func arm() {
+        timer?.cancel(); timer = nil
+        guard let first = items.first else { return }
+        let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        let now = mach_absolute_time()
+        let wait = first.time > now ? Double(first.time - now) / Midi.ticksPerMs * 1_000_000 : 0
+        t.schedule(deadline: .now() + .nanoseconds(Int(wait)), leeway: .nanoseconds(0))
+        t.setEventHandler { [weak self] in self?.fire() }
+        timer = t
+        t.resume()
+    }
+    private func fire() {
+        while let first = items.first, first.time <= mach_absolute_time() { items.removeFirst(); first.run() }
+        arm()
+    }
+}
+
 final class Midi {
     struct Port { let uid: Int32; let name: String; let ref: MIDIEndpointRef }
 
@@ -65,6 +97,13 @@ final class Midi {
     private var parsers: [Int32: MidiParser] = [:]
     private let lock = NSLock()
     private var fake: FakeTD3?
+    // the app's own ports: other iPad apps (Link to MIDI, AUM) see "TD-3 Editor" and send to it or listen to it
+    private var appsIn = MIDIEndpointRef()
+    private var appsOut = MIDIEndpointRef()
+    private static let appsInID: Int32 = 0x5444_3301, appsOutID: Int32 = 0x5444_3302
+    private static let appsName = "Other iPad apps"          // for the page, which takes any "TD-3" for the device
+    private let later = Later()
+    private var pageOffset: Double?                          // host time minus the page's clock, ms
 
     static let ticksPerMs: Double = {
         var info = mach_timebase_info_data_t()
@@ -91,8 +130,35 @@ final class Midi {
                 parser.feed(bytes) { self.onMessage?(uid, time, $0) }
             }
         }
+        createAppPorts()
         if selftest { fake = FakeTD3(client: client) }
         refresh(force: true)
+    }
+
+    /// Needs "audio" in UIBackgroundModes, else iPadOS refuses. The fixed ids let other apps find the ports again.
+    private func createAppPorts() {
+        let parser = MidiParser(), id = Midi.appsInID
+        let a = MIDIDestinationCreateWithBlock(client, "TD-3 Editor" as CFString, &appsIn) { [weak self] list, _ in
+            Midi.each(list) { time, bytes in parser.feed(bytes) { self?.onMessage?(id, time, $0) } }
+        }
+        let b = MIDISourceCreate(client, "TD-3 Editor" as CFString, &appsOut)
+        if a == noErr { MIDIObjectSetIntegerProperty(appsIn, kMIDIPropertyUniqueID, Midi.appsInID) } else { appsIn = 0 }
+        if b == noErr { MIDIObjectSetIntegerProperty(appsOut, kMIDIPropertyUniqueID, Midi.appsOutID) } else { appsOut = 0 }
+        if a != noErr || b != noErr { NSLog("app ports: destination %d, source %d", a, b) }
+    }
+
+    static func nowMs() -> Double { Double(mach_absolute_time()) / ticksPerMs }
+
+    /// Self-test: 4 s of clock at 120 BPM into the app's own port, as another app would send it.
+    func testClock() {
+        let start = mach_absolute_time()
+        Midi.withPacket([0xFA], time: start) { _ = MIDISend(outPort, appsIn, $0) }
+        for k in 0..<192 {
+            later.at(start + UInt64(Double(k) * 2500 / 120 * Midi.ticksPerMs)) { [weak self] in
+                guard let self = self else { return }
+                Midi.withPacket([0xF8], time: mach_absolute_time()) { _ = MIDISend(self.outPort, self.appsIn, $0) }
+            }
+        }
     }
 
     static func each(_ list: UnsafePointer<MIDIPacketList>, _ body: (UInt64, UnsafeRawBufferPointer) -> Void) {
@@ -116,12 +182,15 @@ final class Midi {
     }
 
     private func refresh(force: Bool = false) {
-        let ins = (0..<MIDIGetNumberOfSources()).compactMap { Midi.port(MIDIGetSource($0)) }
-        let outs = (0..<MIDIGetNumberOfDestinations()).compactMap { Midi.port(MIDIGetDestination($0)) }
+        // the own ports are not devices: the page gets them the other way round, as one input and one output
+        var ins = (0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.filter { $0 != appsOut }.compactMap { Midi.port($0) }
+        var outs = (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }.filter { $0 != appsIn }.compactMap { Midi.port($0) }
         for p in ins where !inputs.contains(where: { $0.uid == p.uid && $0.ref == p.ref }) {
             lock.lock(); parsers[p.uid] = MidiParser(); lock.unlock()
             MIDIPortConnectSource(inPort, p.ref, UnsafeMutableRawPointer(bitPattern: UInt(UInt32(bitPattern: p.uid))))
         }
+        if appsIn != 0 { ins.append(Port(uid: Midi.appsInID, name: Midi.appsName, ref: appsIn)) }
+        if appsOut != 0 { outs.append(Port(uid: Midi.appsOutID, name: Midi.appsName, ref: appsOut)) }
         let changed = ins.map(\.uid) != inputs.map(\.uid) || outs.map(\.uid) != outputs.map(\.uid)
         inputs = ins; outputs = outs
         if changed || force { onPorts?() }
@@ -137,13 +206,28 @@ final class Midi {
         return Port(uid: uid, name: name?.takeRetainedValue() as String? ?? "MIDI", ref: ref)
     }
 
-    func send(_ uid: Int32, _ bytes: [UInt8], delayMs: Double) {
+    /// at: when to send, now: when the page called, both on the page's clock (ms); at nil = at once.
+    func send(_ uid: Int32, _ bytes: [UInt8], at: Double?, now: Double?) {
         guard !bytes.isEmpty, let p = outputs.first(where: { $0.uid == uid }) else { return }
-        let time = delayMs > 0 ? mach_absolute_time() + UInt64(delayMs * Midi.ticksPerMs) : 0
+        var time: UInt64 = 0
+        if let at = at, let now = now {
+            // the way from the page to here takes a varying time: the shortest one seen tells how the clocks relate
+            let host = Midi.nowMs(), seen = host - now
+            if let o = pageOffset, abs(seen - o) < 1000 { pageOffset = min(seen, o + 0.0005 * (seen - o)) } else { pageOffset = seen }
+            let due = at + pageOffset!
+            if due > host { time = UInt64(due * Midi.ticksPerMs) }
+        }
+        if uid == Midi.appsOutID {
+            let source = appsOut
+            let go = { Midi.withPacket(bytes, time: mach_absolute_time()) { _ = MIDIReceived(source, $0) } }
+            later.at(time, go)
+            return
+        }
         Midi.withPacket(bytes, time: time) { _ = MIDISend(outPort, p.ref, $0) }
     }
 
     func clear(_ uid: Int32) {
+        if uid == Midi.appsOutID { later.clear(); return }
         if let p = outputs.first(where: { $0.uid == uid }) { MIDIFlushOutput(p.ref) }
     }
 }
@@ -268,12 +352,13 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         lock.unlock()
         let now = mach_absolute_time()
         let out: [[Any]] = list.map { uid, time, bytes in
-            let ago = now > time ? Double(now - time) / Midi.ticksPerMs : 0
+            // below zero: an app sent it ahead of its time
+            let ago = (Double(now) - Double(time)) / Midi.ticksPerMs
             var m: [Any] = [String(uid), ago]
             for b in bytes { m.append(Int(b)) }
             return m
         }
-        call("rx", [out])
+        call("rx", [out, Double(now) / Midi.ticksPerMs])
     }
 
     // MARK: page -> app
@@ -285,10 +370,11 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "start": midi.start(selftest: selftest)
         case "send":
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
-            midi.send(uid, bytes, delayMs: (o["delay"] as? NSNumber)?.doubleValue ?? 0)
+            midi.send(uid, bytes, at: (o["at"] as? NSNumber)?.doubleValue, now: (o["now"] as? NSNumber)?.doubleValue)
         case "clear": midi.clear(uid)
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
+        case "testclock": if selftest { midi.testClock() }
         case "selftest":
             if selftest, let json = o["json"] as? String {
                 try? json.write(to: documents.appendingPathComponent("selftest.json"), atomically: true, encoding: .utf8)
