@@ -74,7 +74,7 @@ While Live runs, the Stop button stops only the TD-3, and Play starts it again o
 ## Librarian (v2)
 
 Two full sets of 64 patterns side by side, each from the TD-3, a .syx / .sqs file or a set saved in the
-browser. Drag a pattern, a side (A / B), a whole bank (I – IV) or everything marked onto another place:
+browser (**Saved sets …** shows them all with small pictures: choose one, **Load**). Drag a pattern, a side (A / B), a whole bank (I – IV) or everything marked onto another place:
 copy, swap or move. Nothing reaches the TD-3 before **↑ Write to TD-3**: it compares with the connected
 TD-3, asks, writes only the patterns that differ and reads them back.
 
