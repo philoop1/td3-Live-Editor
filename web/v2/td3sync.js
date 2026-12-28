@@ -41,6 +41,7 @@
     let t = [];
     return {
       tick(now) { if (t.length && now - t[t.length - 1] > 500) t = []; t.push(now); if (t.length > 97) t.shift(); },
+      alive(now) { return t.length > 0 && now - t[t.length - 1] <= 500; },
       bpm(now) { return t.length < 25 || now - t[t.length - 1] > 500 ? null : 2500 * (t.length - 1) / (t[t.length - 1] - t[0]); },
     };
   }

@@ -505,7 +505,7 @@ function fsOn() { return document.fullscreenElement || document.webkitFullscreen
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
-  const pos = player ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
+  const pos = player || !S.output && S.playPos >= 0 ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
   mutAutoStep(pos);
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
@@ -1711,7 +1711,7 @@ function onSync(e) {
 }
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
-  if (y && y.in.free && !b) for (const m of y.in.feed([0xFC])) send(m);   // a clock without start / stop is gone
+  if (y && y.in.free && !y.tempo.alive(performance.now()) && y.in.td !== 'wait') for (const m of y.in.feed([0xFC])) send(m);   // a clock without start / stop is gone
   // the editor: the button, and BPM = the real tempo while the sync is on, the own one after it
   $('extBtn').classList.toggle('on', !!y);
   if (y && S.ownBpm == null) S.ownBpm = f.value;
@@ -1719,10 +1719,10 @@ function syncShow() {
   // the Play button: while the other program runs it stops the TD-3, or starts it on the next 1
   if (!player) {
     const td = y && y.in.run ? y.in.td : 'stop';
-    $('playBtn').textContent = td === 'play' ? '■ Stop' : td === 'wait' ? '… on 1' : '▶ Play'; $('playBtn').classList.toggle('on', td !== 'stop');
+    $('playBtn').textContent = td === 'play' ? '■ Stop' : td === 'wait' ? (b ? '… on 1' : '… waits') : '▶ Play'; $('playBtn').classList.toggle('on', td !== 'stop');
   }
   f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
-  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (!y.in.run ? 'stopped' : { play: 'running', wait: 'waits for the 1', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
 }
 setInterval(() => { if (S.sync) syncShow(); }, 500);
 $('extBtn').onclick = () => {
@@ -1825,7 +1825,7 @@ function exactRun() {
   while (exact.q.length && exact.q[0].t - performance.now() < 2.5) {
     const m = exact.q.shift(); let now;
     while ((now = performance.now()) < m.t);
-    if (S.output) midiOut(m.data);
+    midiOut(m.data);
     exact.off = Math.max(now - m.t, exact.off * 0.99);      // how late the last ones left
   }
   exactArm();
@@ -1836,25 +1836,33 @@ if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
 } catch (e) { exact.worker = null; }
 function midiOut(data, t) {
   if (data[0] === 0xFC) sgTdStopped();
-  S.output.send(data, t);
+  if (S.output) S.output.send(data, t); else if (!player) soloHead(data);
   if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
 }
+// Ext sync without a TD-3: nothing comes back that would move the play head, so it follows the clock itself
+let soloN = -1;
+function soloHead(d) {
+  if (d[0] === 0xFA || d[0] === 0xFB && soloN < 0) { soloN = 0; return; }
+  if (d[0] === 0xFC) soloN = -1;
+  else if (d[0] !== 0xF8 || soloN < 0) return;
+  const pos = soloN < 0 ? -1 : Math.floor(soloN++ / TD3.stepTicks(S.edit)) % S.edit.length;
+  if (pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+}
 function send(data, t) {
-  if (!S.output) return;
   if (t == null || !exact.worker || data[0] < 0xF8) { midiOut(data, t); return; }
   let i = exact.q.length; while (i && exact.q[i - 1].t > t) i--;
   exact.q.splice(i, 0, { data, t }); exactArm();
 }
 $('playBtn').onclick = () => {
   if (player) stopPlay();
-  else if (S.sync && (S.sync.in.run || S.sync.tempo.bpm(performance.now())) && !SG.clock) {
+  else if (S.sync && !SG.clock) {
     const y = S.sync; y.last = Math.max(y.last, performance.now());
     for (const m of y.in.toggle()) send(m, y.last);
+    if (y.in.td === 'wait' && !y.tempo.bpm(performance.now())) $('sysState').textContent = `Ext sync: waits for the clock from “${y.port.name}”. To play without it, switch Ext sync off.`;
     syncShow();
   } else startPlay();
 };
 function startPlay() {
-  if (!S.output) { alert('No MIDI output selected.'); return; }
   const look = 0.25;   // seconds scheduled ahead
   player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [] };
   $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
@@ -1885,12 +1893,10 @@ function scheduleLoop() {
 function stopPlay() {
   if (!player) return;
   clearInterval(player.timer);
-  if (S.output) {
-    if (S.output.clear) S.output.clear();
-    if (S.syncOut && S.syncOut.clear) S.syncOut.clear();
-    exact.q.length = 0;
-    send([0xFC]);
-  }
+  if (S.output && S.output.clear) S.output.clear();
+  if (S.syncOut && S.syncOut.clear) S.syncOut.clear();
+  exact.q.length = 0;
+  send([0xFC]);
   player = null; S.playPos = -1;
   $('playBtn').textContent = '▶ Play'; $('playBtn').classList.remove('on');
   draw();
@@ -3397,7 +3403,7 @@ function sgMasterStart() {
     let guard = 0;
     while (SG.clock && SG.clock.next <= now + 2 && guard++ < 64) {
       send([0xF8]); if (SG.follower) SG.follower.feed([0xF8], SG.clock.next);
-      SG.clock.next += per;
+      if (SG.clock) SG.clock.next += per;       // the song may just have ended
     }
   }, 4);
 }
