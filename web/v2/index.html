@@ -138,6 +138,7 @@
   .rnOwn { display: inline-flex; }
   .rnOwn button:first-child { border-radius: 6px 0 0 6px; }
   .rnOwn button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+  #mutAuto { border-radius: 0; border-left: 0; }
   #rnPresets .rnOwn button:last-child { padding: 4px 8px; }
   .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
   #scRoots button { min-width: 34px; }
@@ -237,7 +238,7 @@
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #extBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #extBtn.on, #mutAuto.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -298,7 +299,7 @@
       <button id="extBtn" title="External sync: start, stop and tempo come from the port chosen under Config → Sync in (Ableton through loopMIDI). BPM then shows the real tempo.">Ext sync</button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
-        <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now">🧬</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
+        <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now">🧬</button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
         <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale ▾</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
@@ -503,6 +504,7 @@ function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
   const pos = player ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
+  mutAutoStep(pos);
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
   // so the drawing is not stretched; on a wide screen the width follows the element
@@ -1196,6 +1198,35 @@ function rnRoll(mode) {           // also with the box closed
 }
 $('rndGo').onclick = () => rnRoll('new');
 $('mutGo').onclick = () => rnRoll('mutate');
+// Auto: one mutation per bar, on the last step before the 1, so that the TD-3 has it for the next round.
+// Bound to the pattern it was switched on for; all its mutations together are one step in Undo.
+const MA = { key: null, pos: -1, laps: 0, done: false, last: null };
+function mutAutoSet(on, why) {
+  MA.key = on ? slotKey() : null; MA.pos = -1; MA.laps = 0; MA.done = false; MA.last = null;
+  $('mutAuto').classList.toggle('on', on); $('mutAuto').setAttribute('aria-pressed', on);
+  if (why != null) $('sysState').textContent = why;
+}
+$('mutAuto').onclick = () => MA.key != null ? mutAutoSet(false, 'Auto mutate off')
+  : mutAutoSet(true, awOn() ? 'Auto mutate: once per bar while the TD-3 runs' : 'Auto mutate changes only the editor: switch on Auto-write to hear it');
+function mutAutoStep(pos) {       // called with every step of the play head
+  if (MA.key == null || pos === MA.pos) return;
+  const L = S.edit.length, last = MA.pos; MA.pos = pos;
+  if (pos < 0) { MA.laps = 0; MA.done = false; return; }
+  const wrapped = last >= 0 && pos < last;
+  if (pos === L - 1 ? !MA.done : wrapped && !MA.done) {     // the play head can jump over the last step
+    MA.done = pos === L - 1;
+    if (++MA.laps >= Math.max(1, Math.round((S.edit.triplet ? 12 : 16) / L))) { MA.laps = 0; setTimeout(mutAutoGo, 0); }
+  } else if (wrapped) MA.done = false;
+}
+function mutAutoGo() {
+  if (MA.key == null) return;
+  if (MA.key !== slotKey()) { mutAutoSet(false, 'Auto mutate off: another pattern was chosen'); return; }
+  if (S.mode !== 'edit' || drag) return;
+  const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit), h = H(), n = h.undo.length;
+  rnRoll('mutate'); MA.last = TD3.clonePattern(S.edit);
+  if (goesOn && h.undo.length > n) { h.undo.pop(); updateUndo(); }
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; lastAutoWrite = Date.now(); writeTarget(false); }   // no wait: the 1 is near
+}
 $('rnOrig').onclick = () => { if (!rnValid()) return; S.edit = TD3.clonePattern(RN.base); changed(); RN.base = null; $('rnInfo').textContent = 'Back to the pattern before the rolls'; rnRender(); };
 $('rnSave').onclick = () => {
   const name = $('rnName').value.trim();
@@ -3425,6 +3456,7 @@ const HELP = {
   '#rndGo': ['🎲 Roll', 'Rolls the marked steps (or all) at once with the settings of Randomize. Undo or Original brings the pattern back.'],
   '#rndBtn': ['Randomize', 'Opens and closes the settings of the dice. They can stay open while you roll.'],
   '#mutGo': ['🧬 Mutate', 'Changes only a few steps with every press, so the pattern morphs the more often you press. Rests, slides and accents stay about as many as at the start. Undo goes back one press, Original to the start.'],
+  '#mutAuto': ['Auto', 'Mutates by itself, once per bar, while the TD-3 runs. Needs Auto-write to be heard. Undo takes the whole run back in one go. Goes off when another pattern is chosen.'],
   '#mutBtn': ['Mutate', 'Opens and closes the settings of the mutator. They can stay open while you mutate.'],
   '#rnPresets': ['Presets', 'Ready-made settings and your own ones. A preset only sets the sliders; 🎲 or 🧬 then changes the pattern.'],
   '#rnRows': ['Chances', 'Randomize: how likely each thing happens on a step. Mutate: weights, what changes more often than what. Drag in a tile to set it. A click on the name switches it off: that property then stays as it is.'],
