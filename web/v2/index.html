@@ -435,16 +435,15 @@
       </select></label>
       <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
       </span>
-      <button id="sgArm" title="Saves the slot, writes song step 1 into it and starts following the TD-3">● Arm</button>
-      <button id="sgStop" disabled title="Ends the song and writes back what the slot held before Arm">■ Stop</button>
+      <button id="sgArm" title="Plays the song. With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3. Again = stop, the slot gets its old pattern back">▶ Play</button>
     </div>
-    <span id="sgState" class="pill">not armed</span>
+    <span id="sgState" class="pill">stopped</span>
   </div>
   <div id="sgAsk" hidden><div class="q"></div><div class="b"><button class="ok">OK</button><button class="no">Cancel</button></div></div>
-  <p class="muted" id="sgHelp">Drag patterns from the overview above into the song (finger: hold, then drag). On the TD-3: play ONE pattern (the slot below) looping. Press Arm, then start the TD-3. The app overwrites that slot each loop with the next song step.</p>
+  <p class="muted" id="sgHelp">Drag patterns from the overview above into the song (finger: hold, then drag). On the TD-3: play ONE pattern (the slot below) looping. Press ▶ Play, then start the TD-3. The app overwrites that slot each loop with the next song step.</p>
   <div class="sgH">Song <span id="sgCount" class="muted"></span> <button id="sgClear">Clear song</button>
     <button id="sgSaveBtn" title="Saves the song as a .json file – every step with its whole pattern, so it plays without the patterns on the TD-3">Save song</button>
-    <button id="sgLoadBtn" title="Loads a song saved with Save song (replaces the song here; nothing is written to the TD-3 before Arm)">Load song …</button>
+    <button id="sgLoadBtn" title="Loads a song saved with Save song (replaces the song here; nothing is written to the TD-3 before Play)">Load song …</button>
     <input id="sgSongFile" type="file" accept=".json" hidden>
     <button id="sgFileBtn" title="Patterns from a .syx or SynthTribe .sqs file to add to the song – nothing is written to the TD-3">Patterns from file …</button>
     <input id="sgFile" type="file" accept=".syx,.sqs" hidden>
@@ -470,6 +469,25 @@
 <script src="td3sync.js"></script>
 <script>
 'use strict';
+// Behind another tab or window browsers wake a page's timers only about once a second: clock and songs
+// would drag. A worker's timers run on, so all timers here (also in the other files) come from one.
+try {
+  const w = new Worker(URL.createObjectURL(new Blob([`const h = {}; postMessage(0);
+    onmessage = e => { const [id, ms] = e.data; clearTimeout(h[id]); delete h[id]; if (ms != null) h[id] = setTimeout(() => { delete h[id]; postMessage(id); }, ms); };`])));
+  const jobs = new Map(), clear = { t: clearTimeout, i: clearInterval }; let last = 1e9;    // far from the browser's own numbers
+  const add = (fn, ms, args, every) => { const id = ++last; ms = Math.max(0, +ms || 0); jobs.set(id, { fn, args, every: every ? Math.max(1, ms) : 0 }); w.postMessage([id, ms]); return id; };
+  const drop = (id, own) => { if (jobs.delete(id)) w.postMessage([id]); else own.call(window, id); };
+  w.onmessage = e => {
+    if (!e.data) {                       // it runs: from now on the timers are its
+      window.setTimeout = (fn, ms, ...a) => add(fn, ms, a, false); window.setInterval = (fn, ms, ...a) => add(fn, ms, a, true);
+      window.clearTimeout = id => drop(id, clear.t); window.clearInterval = id => drop(id, clear.i);
+      return;
+    }
+    const j = jobs.get(e.data); if (!j) return;
+    if (j.every) w.postMessage([e.data, j.every]); else jobs.delete(e.data);
+    j.fn(...j.args);
+  };
+} catch (e) { /* the page's own timers */ }
 const $ = id => document.getElementById(id);
 // track builder state (Patterns tab); here so the overview can use it from the start
 const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
@@ -3058,10 +3076,10 @@ for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.valu
 }
 function sgMsps() { return 60000 / (Number($('sgBpm').value) || 128) / 4; }
 const SG_HELP = {
-  clock: 'Timing from the TD-3’s MIDI clock. Play the slot looping, press Arm, then start the TD-3 so it sends clock and notes.',
-  notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the slot looping, press Arm, then start the TD-3.',
-  master: 'The app sends MIDI clock at the BPM to the TD-3 and starts it. Set the TD-3 to external / MIDI clock, play the slot looping, press Arm.',
-  ram: 'Patched firmware (plus): the app reads the TD-3’s step from its memory about every 25 ms and writes the next song step while the last step of the current one plays. Any tempo, clock, trigger or internal; lengths and triplets come from the patterns. Play the slot looping, press Arm.',
+  clock: 'Timing from the TD-3’s MIDI clock. Play the slot looping, press ▶ Play, then start the TD-3 so it sends clock and notes.',
+  notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the slot looping, press ▶ Play, then start the TD-3.',
+  master: 'The app sends MIDI clock at the BPM to the TD-3 and starts it. Set the TD-3 to external / MIDI clock, play the slot looping, press ▶ Play.',
+  ram: 'Patched firmware (plus): the app reads the TD-3’s step from its memory about every 25 ms and writes the next song step while the last step of the current one plays. Any tempo, clock, trigger or internal; lengths and triplets come from the patterns. Play the slot looping, press ▶ Play.',
 };
 // with the patched firmware the RAM mode is the default; the choice is kept apart from the one without it
 function sgPlusMode() {
@@ -3075,7 +3093,7 @@ const sgNoTd = () => !S.output || !S.input;
 function sgModeUi() {
   const m = $('sgMode').value;
   const solo = sgNoTd(), unused = !solo && (m === 'clock' || m === 'ram');
-  $('sgHelp').textContent = solo ? 'No TD-3 chosen: ● Arm plays the song itself, on Ext. out (Config, with Notes on) – at the BPM here, or with Ext sync from the next 1 of the other program.' : SG_HELP[m];
+  $('sgHelp').textContent = solo ? 'No TD-3 chosen: ▶ Play plays the song itself, on Ext. out (Config, with Notes on) – at the BPM here, or with Ext sync from the next 1 of the other program.' : SG_HELP[m];
   // not used with TD-3 clock / RAM: dashed border (readable, no dimming)
   $('sgBpm').style.borderStyle = unused ? 'dashed' : '';
   $('sgBpm').title = unused ? 'Not used in this timing mode (the TD-3 sets the tempo)' : '';
@@ -3129,6 +3147,7 @@ function renderSongList() {
       : `<div class="x">${trs}<button data-a="x" data-k="${k}" title="Remove from the song">✕</button></div>`;
     return sgTile(sgDump(k), `${k + 1}. ${e.name}`, { cls, html: btns, attrs: `data-k="${k}"` });
   }).join('') || '<div class="firstTile"><b>1</b> drag a pattern here</div>';
+  sgBtn();
   $('sgClear').disabled = armed || !SG.song.length;
   $('sgSaveBtn').disabled = !SG.song.length;
   $('sgLoadBtn').disabled = armed;
@@ -3365,6 +3384,7 @@ function tileHead(t, step, len) {
 }
 // only which song step plays or waits in the slot has changed: no new list, that would cost time while it plays
 function sgMark() {
+  sgBtn();
   for (const t of $('sgList').querySelectorAll('.tile[data-k]')) {
     const k = +t.dataset.k, play = SG.playK === k, next = !play && SG.slotK === k, bf = t.querySelector('.bf');
     t.classList.toggle('play', play); t.classList.toggle('next', next);
@@ -3436,9 +3456,9 @@ async function sgArm() {
   if ($('sgMode').value === 'ram' && !(S.plus && S.plus.ramSong)) { await sgAsk('The RAM timing needs the patched firmware (plus) – it was not detected. Pick another timing.', null); return; }
   if (!SG.song.length) { await sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   const slot = sgSlotOf(), name = slotName(slot.g, slot.p), key = name;
-  let q = `Arm the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first and written back when the song stops.`;
+  let q = `Play the song? ${name} is overwritten again and again while the song plays. What it holds now is saved first and written back when the song stops.`;
   if (!S.codec.calibrated) q += '\n\n⚠ The pattern format is not confirmed yet (no slot fetched and matched): the app may not recognise what the TD-3 plays.';
-  if (!await sgAsk(q, '● Arm')) return;
+  if (!await sgAsk(q, '▶ Play')) return;
   sgStop(true); SG.later = null;
   if (SG.restoring) await SG.restoring;
   if (SG.backup && SG.backup.key !== key) await sgRestore();
@@ -3465,9 +3485,9 @@ async function sgArm() {
     SG.follower = new TD3CFG.RamSong({ songLen: SG.song.length, loop: $('sgLoop').checked, patternOf: k => SG.pats[k], write: sgWrite, event: sgRamEvent, onStep: sgStep });
     SG.mode = mode; TD3CFG.state.songBusy = true;
     sgRamLoop(SG.follower);
-    $('sgArm').disabled = true; $('sgStop').disabled = false;
-    sgState('armed – play ' + name + ' looping', 'good');
-    sgLog(`armed (TD-3 RAM): step 1 written to ${name} – play it looping, any clock`, 'wr');
+    sgBtn();
+    sgState('waits – play ' + name + ' looping', 'good');
+    sgLog(`ready (TD-3 RAM): step 1 written to ${name} – play it looping, any clock`, 'wr');
     renderSongList();
     return;
   }
@@ -3480,10 +3500,10 @@ async function sgArm() {
   SG.mode = mode;
   if (mode === 'notes') SG.pollTimer = setInterval(() => { if (SG.follower) SG.follower.tick(performance.now()); }, 15);
   if (mode === 'master') sgMasterStart();
-  $('sgArm').disabled = true; $('sgStop').disabled = false;
+  sgBtn();
   const how = { clock: 'start the TD-3 so it sends clock', notes: 'start the TD-3 (trigger)', master: 'the app is sending clock to the TD-3' }[mode];
-  sgState(mode === 'master' ? 'following' : 'armed – start the TD-3', 'good');
-  sgLog(`armed (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
+  sgState(mode === 'master' ? 'following' : 'waits – start the TD-3', 'good');
+  sgLog(`ready (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
   renderSongList();
 }
 // Without a TD-3 the app is the sequencer: soloStep plays the song on Ext. out, to the clock of
@@ -3499,7 +3519,7 @@ function sgSolo() {
   const f = SG.follower = {
     loop: $('sgLoop').checked, songLen: SG.song.length, p: SG.pats[0],
     start() { k = 0; gone = false; f.p = SG.pats[0] || TD3.emptyPattern(16); show(0); },
-    halt() { at(0, () => { SG.playK = null; sgState('armed – waits for the start', 'good'); sgMark(); }); },
+    halt() { at(0, () => { SG.playK = null; sgState('waits for the start', 'good'); sgMark(); }); },
     next(t) {
       let n = gone ? k : k + 1;
       if (n >= SG.pats.length && f.loop) n = 0;
@@ -3516,10 +3536,10 @@ function sgSolo() {
     setTempo() {}, feed() {}, tick() {},
   };
   SG.mode = 'solo'; solo.n = -1; solo.off = []; syncNotesOff();      // the editor's pattern ends, the song waits for its start
-  $('sgArm').disabled = true; $('sgStop').disabled = false;
+  sgBtn();
   if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → Ext. out, and Notes', 'bad');
   else if (!$('syncOutNotes').checked) sgLog('nothing to hear yet: switch Notes on under Config, beside Ext. out', 'bad');
-  if (S.sync) { sgState('armed – waits for the start', 'good'); sgLog(`armed without a TD-3: starts with ${S.sync.port.name} (Ext sync)`, 'wr'); }
+  if (S.sync) { sgState('waits for the start', 'good'); sgLog(`ready, without a TD-3: starts with ${S.sync.port.name} (Ext sync)`, 'wr'); }
   else sgLog(`the app plays the song${S.syncOut ? ' on ' + S.syncOut.name : ''}, ${$('sgBpm').value} BPM`, 'wr');
   soloRun(!!S.sync, sgMsps);
   renderSongList();
@@ -3608,7 +3628,7 @@ function sgEvent(e) {
       else sgLog(`✗ ${step} not heard as written (${Math.round(e.ratio * 100)} %)`, 'bad');
       break;
     case 'lost': sgState('sync lost', 'bad'); SG.playK = null; sgLog('sync lost – nothing is written until the TD-3 is found again', 'bad'); break;
-    case 'stopped': sgState('armed – TD-3 stopped', 'good'); SG.playK = null; sgLog('TD-3 stopped'); break;
+    case 'stopped': sgState('waits – TD-3 stopped', 'good'); SG.playK = null; sgLog('TD-3 stopped'); break;
     case 'timemode': sgLog(`following from the notes, start tempo ${Math.round(60000 / sgMsps() / 4)} BPM`); break;
     case 'notempo': sgState('no tempo', 'bad'); sgLog('could not work out the tempo from the notes – set the BPM', 'bad'); break;
     case 'nomatch': sgState('not found', 'bad'); sgLog(`the notes do not match the song – is the TD-3 looping ${sgSlotName()}?`, 'bad'); break;
@@ -3638,19 +3658,23 @@ function sgStop(quiet, t) {
   if (SG.pollTimer) { clearInterval(SG.pollTimer); SG.pollTimer = null; }
   if (SG.mode === 'solo') sgSoloStop(t); else sgMasterStop();
   SG.follower = null; SG.playK = null; SG.mode = null;
-  $('sgArm').disabled = false; $('sgStop').disabled = true;
+  SG.stopOn = false; sgBtn();
   sgState('stopped');
   if (!quiet) sgLog('stopped');
   renderSongList();
   if (f.ended) f.ended();
 }
-$('sgArm').onclick = () => sgArm();
-$('sgStop').onclick = () => { sgStop(); sgRestore(); };
-// After the song: what the slot held before Arm goes back. At the end of the song only once the TD-3
+// one button: Play, … waits (for the TD-3 or the other program), Stop. SG.stopOn: the song is over, the slot not given back yet
+function sgBtn() {
+  const f = SG.follower, on = !!(f || SG.stopOn);
+  $('sgArm').textContent = !on ? '▶ Play' : f && SG.playK == null ? '… waits' : '■ Stop'; $('sgArm').classList.toggle('on', on);
+}
+$('sgArm').onclick = () => { if (SG.follower || SG.stopOn) { sgStop(); sgRestore(); } else sgArm(); };
+// After the song: what the slot held before Play goes back. At the end of the song only once the TD-3
 // has stopped (it plays the empty end pattern until then), else the old pattern would start to play.
 function sgLater(mode) {
   if (!SG.backup) return;
-  const w = SG.later = { mode }; $('sgStop').disabled = false;
+  const w = SG.later = { mode }; SG.stopOn = true; sgBtn();
   sgLog(mode === 'hold' ? `press Stop to write back what ${SG.backup.key} held before the song`
     : `${SG.backup.key} gets its old pattern back when the TD-3 stops (or press Stop)`);
   if (mode !== 'hold') sgLaterWatch(w);
@@ -3670,7 +3694,7 @@ async function sgLaterWatch(w) {       // for a TD-3 that sends no MIDI Stop
   }
 }
 function sgRestore() {
-  SG.later = null; $('sgStop').disabled = true;
+  SG.later = null; SG.stopOn = false; sgBtn();
   if (!SG.backup || SG.restoring) return SG.restoring || Promise.resolve();
   return SG.restoring = sgPutBack().finally(() => { SG.restoring = null; });
 }
@@ -3689,7 +3713,7 @@ async function sgPutBack() {
     if (b.list.some(o => ovIsCur(o.g, o.p))) { S.pin = null; $('autoWrite').checked = false; }   // the editor holds a song step
     done(); sgState('stopped, slot restored'); sgLog(`${b.key} has its old pattern back`, 'wr');
   } catch (e) {
-    $('sgStop').disabled = false;       // press again
+    SG.stopOn = true; sgBtn();       // press again
     sgState('slot not restored', 'bad'); sgLog(`${b.key} not written back: ${e.message}. Press Stop to try again (it is also under Restore in the editor)`, 'bad');
   }
 }
@@ -3811,9 +3835,8 @@ const HELP = {
   'label:has(> #sgMode)': ['Timing', 'How the song player knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock and for a song without a TD-3, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
-  '#sgArm': ['Arm', 'Saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on Ext. out.'],
-  '#sgStop': ['Stop', 'Ends the song and writes back what the slot held before Arm. At the end of a song this happens by itself once the TD-3 stops.'],
-  '#sgState': ['Song state', 'Armed or not, and which step plays.'],
+  '#sgArm': ['Play', 'With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on Ext. out. While it waits or plays: stop, and the slot gets its old pattern back. After the end of a song that happens by itself once the TD-3 stops.'],
+  '#sgState': ['Song state', 'What the player waits for, and which step plays.'],
   '#sgClear': ['Clear song', 'Removes all steps from the song.'],
   '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
   '#sgLoadBtn': ['Load song', 'Loads a saved song (replaces the song here).'],

@@ -109,13 +109,13 @@ live rewrite — confirmed on hardware.)
 1. Drag patterns from the overview into the **Song** box (finger: hold, then drag) – an orange
    mark shows where they go – or add them from a .syx / .sqs file (**Patterns from file …**,
    nothing is written). Drag a song tile to move it; ✕ removes it.
-2. Pick the slot and the **Timing** mode (see below), press **● Arm**: the slot's content is
+2. Pick the slot and the **Timing** mode (see below), press **▶ Play**: the slot's content is
    saved, song step 1 is written into it.
 3. On the TD-3, play that one slot looping and start it. The app tracks where the TD-3 is and
    overwrites the slot each loop with the next step. The playing song step is green, with a play
    head, a progress bar and its step number.
-4. Without **Loop song** the song ends with an empty pattern. What the slot held before Arm is written
-   back by itself: at once with **■ Stop**, after the end of the song as soon as the TD-3 stops.
+4. Without **Loop song** the song ends with an empty pattern. What the slot held before Play is written
+   back by itself: at once with the same button (**■ Stop**), after the end of the song as soon as the TD-3 stops.
 
 The song can be edited **while it runs**: drag a pattern from the overview onto a song tile to
 swap it, into a gap to insert between two, or past the end to append; drag a song tile to move
@@ -129,7 +129,7 @@ and moves don't derail the playing step).
 - **App clock**: the app sends MIDI clock at the BPM to the TD-3 and starts it, so it knows the
   position exactly. Set the TD-3 to external / MIDI clock.
 
-**Without a TD-3** (none chosen, or it does not answer) the app is the sequencer: **● Arm** plays the song on
+**Without a TD-3** (none chosen, or it does not answer) the app is the sequencer: **▶ Play** plays the song on
 **Ext. out** (Config → MIDI, with **Notes** on), at the BPM or, with **Ext sync** on, from the next 1 of the other
 program. Nothing is written to any slot.
 
@@ -138,7 +138,7 @@ step is checked against what the TD-3 played; the log says when it played the ol
 slot (= it did not reload) or when sync was lost. Straight and triplet patterns (the
 small 3 on a tile) can be mixed in a song. With **TD-3 clock** and **App clock** the TD-3 divides the MIDI clock
 itself: 6 clocks per straight step, 4 per triplet step, and the app counts the same way. With
-**Trigger** every pulse is one step, so the triplet flag changes nothing there and the app ignores it. Arm asks in the page (not a browser dialog), so a phone stays in full screen.
+**Trigger** every pulse is one step, so the triplet flag changes nothing there and the app ignores it. Play asks in the page (not a browser dialog), so a phone stays in full screen.
 
 ## Display
 
