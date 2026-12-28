@@ -69,7 +69,8 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
 **Sync out** (Config → MIDI) is a second MIDI output: it gets the same start, stop and clock as the TD-3, with
-**Notes** also what the TD-3 plays.
+**Notes** also what the TD-3 plays. Without a TD-3 the app plays the editor's pattern there itself, for a synth
+on the same computer or iPad.
 
 ## Librarian (v2)
 

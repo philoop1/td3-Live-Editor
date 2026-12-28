@@ -405,7 +405,7 @@
     <label title="MIDI channel the app sends its notes on">Ch <select id="chSel"></select></label>
     <label title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to the TD-3">Sync in <select id="syncSel"></select></label>
     <label title="A second MIDI output: it gets the same start, stop and clock as the TD-3, for other devices or programs">Sync out <select id="syncOutSel"></select></label>
-    <label title="The notes the TD-3 plays also go to Sync out"><input id="syncOutNotes" type="checkbox"> Notes</label>
+    <label title="The notes also go to Sync out: what the TD-3 plays, or without a TD-3 the pattern in the editor"><input id="syncOutNotes" type="checkbox"> Notes</label>
     <span id="syncState" class="muted"></span>
   </div>
   <p id="midiHint" class="warn" hidden></p>
@@ -1662,8 +1662,8 @@ function syncOutPorts() {
   const port = hit || null;
   if (S.syncOut !== port) { syncNotesOff(); S.syncOut = port; }
 }
-function syncNotesOff() {
-  if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0]); } catch (e) { /* port gone */ }
+function syncNotesOff(t) {
+  if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0], t); } catch (e) { /* port gone */ }
   S.outNotes.clear();
 }
 function syncOutNote(d) {
@@ -1722,7 +1722,7 @@ function syncShow() {
     $('playBtn').textContent = td === 'play' ? '■ Stop' : td === 'wait' ? (b ? '… on 1' : '… waits') : '▶ Play'; $('playBtn').classList.toggle('on', td !== 'stop');
   }
   f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
-  $('syncState').textContent = !y ? ($('syncSel').value ? 'off (Ext sync in the editor)' : '') : (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  $('syncState').textContent = !y ? ($('syncSel').value ? 'Sync in: off (Ext sync in the editor)' : '') : 'Sync in: ' + (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
 }
 setInterval(() => { if (S.sync) syncShow(); }, 500);
 $('extBtn').onclick = () => {
@@ -1836,17 +1836,40 @@ if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
 } catch (e) { exact.worker = null; }
 function midiOut(data, t) {
   if (data[0] === 0xFC) sgTdStopped();
-  if (S.output) S.output.send(data, t); else if (!player) soloHead(data);
+  if (S.output) S.output.send(data, t);
   if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
+  if (!S.output) soloStep(data, t);
 }
-// Ext sync without a TD-3: nothing comes back that would move the play head, so it follows the clock itself
-let soloN = -1;
-function soloHead(d) {
-  if (d[0] === 0xFA || d[0] === 0xFB && soloN < 0) { soloN = 0; return; }
-  if (d[0] === 0xFC) soloN = -1;
-  else if (d[0] !== 0xF8 || soloN < 0) return;
-  const pos = soloN < 0 ? -1 : Math.floor(soloN++ / TD3.stepTicks(S.edit)) % S.edit.length;
-  if (pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+// Without a TD-3 nothing comes back: the play head follows the clock that goes out, and with Notes on
+// the app plays the editor's pattern itself on Sync out (channel: Out channel)
+const solo = { n: -1, off: [] };               // n: clock ticks since step 1; off: notes that sound, with the ticks left
+function soloStep(d, t) {
+  if (d[0] === 0xFA || d[0] === 0xFB && solo.n < 0) { solo.n = 0; return; }
+  if (d[0] === 0xFC) { solo.n = -1; solo.off = []; syncNotesOff(t); soloHead(-1); return; }
+  if (d[0] !== 0xF8 || solo.n < 0) return;
+  const p = S.edit, st = TD3.stepTicks(p);
+  if (d.first || solo.n >= p.length * st) solo.n = 0;
+  const i = Math.floor(solo.n / st), start = solo.n++ % st === 0;
+  soloHead(i);
+  for (const o of solo.off) o.left--;
+  if (start && S.syncOut && $('syncOutNotes').checked) {
+    const ev = TD3.playEvents(p), on = ev.find(e => e.type === 'on' && e.step === i);
+    if (on) {
+      const end = ev.find(e => e.type === 'off' && e.note === on.note && e.step + e.frac > i);
+      soloOff(o => o.note === on.note, t);
+      soloNote(0x90, on.note, on.vel, t);
+      solo.off.push({ note: on.note, left: (end.step - i) * st + Math.max(1, Math.round(end.frac * st)) });
+    }
+  }
+  soloOff(o => o.left <= 0, t);
+}
+function soloHead(pos) { if (!player && pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); } }
+function soloOff(is, t) { solo.off = solo.off.filter(o => { if (!is(o)) return true; soloNote(0x80, o.note, 0, t); return false; }); }
+function soloNote(st, note, vel, t) {
+  if (!S.syncOut) return;
+  const c = S.channel & 15;
+  S.outNotes.set(c * 128 + note, [0x80 | c, note]);   // all of them get a note off again when it stops
+  S.syncOut.send([st | c, note, vel], t);
 }
 function send(data, t) {
   if (t == null || !exact.worker || data[0] < 0xF8) { midiOut(data, t); return; }
@@ -1886,7 +1909,7 @@ function scheduleLoop() {
   // the clock keeps its 24 ticks per beat; a triplet step is 4 of them instead of 6 (the TD-3 divides)
   const p = S.edit, dur = stepMs(p), t0 = player.loopStart, ticks = TD3.stepTicks(p);
   if (!player.started) { send([0xFA], t0); player.started = true; }
-  for (let k = 0; k < p.length * ticks; k++) send([0xF8], t0 + k * dur / ticks);
+  for (let k = 0; k < p.length * ticks; k++) send(k ? [0xF8] : Object.assign([0xF8], { first: true }), t0 + k * dur / ticks);
   player.loops.push({ t0, dur, len: p.length });
   player.loopStart = t0 + p.length * dur;
 }
@@ -3502,7 +3525,7 @@ const HELP = {
   'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
   'label:has(> #syncSel)': ['Sync in', 'Start, stop and tempo from another program, for example Ableton: make a port in loopMIDI, switch Sync on for it under Output Ports in Live, choose it here. The TD-3 must take its clock from USB.'],
   'label:has(> #syncOutSel)': ['Sync out', 'A second MIDI output for other devices or programs: it gets the same start, stop and clock as the TD-3. If the TD-3 runs on its own clock, that clock.'],
-  'label:has(> #syncOutNotes)': ['Notes', 'Also sends the notes the TD-3 plays to Sync out, on the channel the TD-3 sends them.'],
+  'label:has(> #syncOutNotes)': ['Notes', 'Also sends the notes to Sync out: what the TD-3 plays, on its channel. Without a TD-3 the app plays the pattern in the editor itself, on Out channel, while the clock runs.'],
   'label:has(> #outSel)': ['Out', 'The MIDI output to the TD-3 (pattern dumps, and notes from the app).'],
   'label:has(> #chSel)': ['Out channel', 'The channel the app sends its notes on.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
