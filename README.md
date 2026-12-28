@@ -68,6 +68,10 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 **Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
+**Swing** (beside Ext sync, and beside Play in Song and Librarian; one value): every second 16th comes later,
+50 % = straight, 66 % = like triplets. The TD-3 swings because the app shifts its clock ticks, so it needs *Clock source* =
+MIDI USB; this works with Ext sync too. On Ext. out the notes swing and the clock stays straight. Triplet patterns stay straight.
+
 **Ext. out** (Config → MIDI) is for another synth or program: it gets the same start, stop and clock as the TD-3.
 With **Notes** the app also plays the editor's pattern there, on the channel **Ch** beside it, with or without a TD-3.
 When the TD-3 runs on its own clock or plays a song, the TD-3's own notes go out instead.

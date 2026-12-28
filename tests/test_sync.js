@@ -1,6 +1,6 @@
 // node tests/test_sync.js
 const assert = require('assert');
-const { SyncIn, Tempo, Smooth } = require('../web/v2/td3sync.js');
+const { SyncIn, Tempo, Smooth, swingDelay } = require('../web/v2/td3sync.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const run = (s, ...m) => m.flatMap(d => s.feed(d)).map(d => d[0].toString(16)).join(' ');
@@ -60,5 +60,10 @@ test('smoothing: follows a tempo change, no drift', () => {
 });
 test('smoothing: ticks never go back', () => {
   const s = Smooth(); let l = -1e9; for (let k = 0; k < 500; k++) { const v = s.tick(k * 19.53 + rnd() * 12); assert.ok(v > l - 12); l = v; }
+});
+test('swing: 50 % moves nothing, 75 % the second 16th by a quarter of the pair, ticks stay in order', () => {
+  for (let k = 0; k < 12; k++) assert.ok(Math.abs(swingDelay(k, 0.5)) < 1e-9);
+  assert.strictEqual(swingDelay(6, 0.75), 3); assert.strictEqual(swingDelay(0, 0.75), 0); assert.strictEqual(swingDelay(18, 0.75), 3);
+  let l = -1; for (let k = 0; k < 48; k++) { const v = k + swingDelay(k, 0.75); assert.ok(v > l + 0.4 && v >= k); l = v; }
 });
 console.log(failures ? failures + ' failed' : 'all passed'); process.exitCode = failures ? 1 : 0;

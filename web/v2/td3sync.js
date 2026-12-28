@@ -73,6 +73,12 @@
     };
     return o;
   }
-  root.TD3SYNC = { SyncIn, Tempo, Smooth };
+  // Swing: how many ticks later tick k of a pair of 16ths (12 ticks) comes. s: the share of the pair the
+  // first 16th gets, 0.5 = straight. The ticks between move along evenly, never earlier than straight.
+  function swingDelay(k, s) {
+    k = (k % 12 + 12) % 12;
+    return 12 * (k < 6 ? k / 6 * s : s + (k - 6) / 6 * (1 - s)) - k;
+  }
+  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SYNC;
 })(typeof window !== 'undefined' ? window : globalThis);

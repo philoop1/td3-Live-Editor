@@ -109,6 +109,9 @@
   .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
   .libBank .lbG { grid-row: span 2; }
   .libBank .tile { padding: 1px 2px 2px; cursor: grab; }
+  .swg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .swg input { width: 80px; padding: 0; accent-color: var(--note); }
+  .swg b { min-width: 2.7em; font-weight: 500; }
   .libBank .tile .tn { align-items: center; }
   .libBank .lpv { min-height: 0; padding: 0 5px; font-size: 11px; line-height: 17px; color: var(--text); }
   @media (pointer: coarse) { .libBank .lpv { padding: 0 8px; line-height: 24px; font-size: 13px; } }
@@ -303,6 +306,7 @@
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the BPM; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
       <button id="extBtn" title="External sync: start, stop and tempo come from the port chosen under Config → Ext. in (Ableton through loopMIDI). BPM then shows the real tempo.">Ext sync</button>
+      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -364,6 +368,7 @@
       <button id="libNone" disabled title="Nothing marked any more (Escape)">Unmark</button>
       <button id="libPlay" title="Plays the marked patterns one after another, over and over. ▶ on a pattern plays just that one">▶ Play</button>
       <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
+      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
       <label title="Also on the TD-3: the pattern goes into this slot, what it held is saved first and comes back on Stop. The TD-3 must play this slot, clock source MIDI USB"><input id="libTd" type="checkbox"> TD-3, slot</label><select id="libSlot" title="The slot for listening on the TD-3 (the same one as for the Song)"></select>
     </div>
     <span id="libState" class="muted"></span>
@@ -436,6 +441,7 @@
       <label title="Used for the App-clock tempo and as the start tempo for Trigger mode">BPM <input id="sgBpm" type="number" min="40" max="300" value="128" style="width:62px"></label>
       </span>
       <button id="sgArm" title="Plays the song. With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3. Again = stop, the slot gets its old pattern back">▶ Play</button>
+      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
     </div>
     <span id="sgState" class="pill">stopped</span>
   </div>
@@ -1689,6 +1695,9 @@ function syncOutPorts() {
 function syncNotesOff(t) {
   // a port that cannot drop what was sent ahead: once more after that
   const again = t == null && !exact.worker && S.syncOut && !S.syncOut.clear;
+  exact.q = exact.q.filter(m => !m.port || m.data[0] >= 0xF8);          // notes the swing still holds back
+  if (solo.last > (t || performance.now())) t = solo.last + 1;
+  solo.last = 0;
   if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0], t); if (again) S.syncOut.send([st, n, 0], performance.now() + 300); } catch (e) { /* port gone */ }
   S.outNotes.clear();
 }
@@ -1851,7 +1860,7 @@ function exactRun() {
   while (exact.q.length && exact.q[0].t - performance.now() < 2.5) {
     const m = exact.q.shift(); let now;
     while ((now = performance.now()) < m.t);
-    midiOut(m.data);
+    if (m.port) m.port.send(m.data); else midiOut(m.data);
     exact.off = Math.max(now - m.t, exact.off * 0.99);      // how late the last ones left
   }
   exactArm();
@@ -1862,25 +1871,53 @@ if (/Windows/.test(navigator.userAgent) && !window.__td3) try {
 } catch (e) { exact.worker = null; }
 function midiOut(data, t) {
   if (data[0] === 0xFC) sgTdStopped();
-  if (S.output) S.output.send(data, t);
+  if (data[0] === 0xFA || data[0] === 0xFC) { exact.q = exact.q.filter(m => !m.port); solo.sw = solo.d = 0; }
+  if (S.output && data[0] !== 0xF8) S.output.send(data, t);
   if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
   soloStep(data, t);
+  if (S.output && data[0] === 0xF8) outLater(S.output, data, t);
+}
+// Swing: the TD-3 gets its clock ticks shifted, so that its steps swing; on Ext. out the notes swing and the clock
+// stays straight. A swung tick is never early, so it works with the clock of another program too.
+const SW = { v: Math.min(75, Math.max(50, Number(load('td3.swing')) || 50)) };
+function swingShow() { document.querySelectorAll('.swg').forEach(l => { l.querySelector('input').value = SW.v; l.querySelector('b').textContent = SW.v + ' %'; }); }
+document.querySelectorAll('.swg input').forEach(i => {
+  i.oninput = () => { SW.v = Number(i.value); swingShow(); };
+  i.onchange = () => save('td3.swing', SW.v);
+  i.ondblclick = () => { SW.v = 50; swingShow(); save('td3.swing', 50); };
+});
+swingShow();
+function tickMs() {
+  if (SG.clock) return SG.clock.per || 0;
+  return 2500 / (!player && S.sync && S.sync.tempo.bpm(performance.now()) || Number($('bpm').value) || 120);
+}
+// send by what the swing holds this tick back
+function outLater(port, data, t) {
+  if (!(solo.d > 0.2)) { port.send(data, t); return; }
+  const at = (t == null ? performance.now() : t) + solo.d;
+  if (!exact.worker) { if (data[0] < 0xF8) solo.last = Math.max(solo.last, at); port.send(data, at); return; }
+  exactPut({ data, t: at, port });
 }
 // With Notes on the app plays the editor's pattern itself on Ext. out, to the clock it sends or passes on.
 // Only in a song on the TD-3 the notes come from there: the editor then shows another pattern.
 // Without a TD-3 nothing comes back: the play head follows this clock too
 const soloSong = () => !!(S.output && SG.mode !== 'solo' && (SG.follower || SG.later));
-const solo = { n: -1, off: [], v: { held: null, slide: false } };   // v: see TD3.stepVoice; n: clock ticks since step 1; off: notes that sound, with the ticks left
+const solo = { n: -1, off: [], v: { held: null, slide: false }, sw: 0, d: 0, last: 0 };   // v: see TD3.stepVoice; n: clock ticks since step 1; off: notes that sound, with the ticks left
 function soloStep(d, t) {
   const sg = SG.mode === 'solo' ? SG.follower : null;      // the song instead of the editor's pattern
   if (d[0] === 0xFA || d[0] === 0xFB && solo.n < 0) { solo.n = 0; solo.v = { held: null, slide: false }; if (sg) sg.start(); return; }
   if (d[0] === 0xFC) { solo.n = -1; solo.off = []; syncNotesOff(t); soloHead(-1); if (sg) sg.halt(); return; }
+  solo.d = 0;
   if (d[0] !== 0xF8 || solo.n < 0) return;
   let p = sg ? sg.p : S.edit, st = TD3.stepTicks(p);
   if (d.first || solo.n >= p.length * st) {
     solo.n = 0;
     if (sg) { if (!sg.next(t)) return; p = sg.p; st = TD3.stepTicks(p); }
+    if (solo.sw % 6 && !soloSong()) solo.sw = 0;            // after a triplet pattern that ended between two 16ths
   }
+  const tri = soloSong() ? SG.playK != null && (SG.pats[SG.playK] || p).triplet : p.triplet;
+  solo.d = SW.v > 50 && !tri ? TD3SYNC.swingDelay(solo.sw, SW.v / 100) * tickMs() : 0;
+  solo.sw++;
   const i = Math.floor(solo.n / st), start = solo.n++ % st === 0;
   if (sg) { if (start) sg.head(i, t); } else soloHead(i);
   for (const o of solo.off) o.left--;
@@ -1904,12 +1941,15 @@ function soloNote(st, note, vel, t) {
   if (!S.syncOut) return;
   const c = S.channel & 15;
   S.outNotes.set(c * 128 + note, [0x80 | c, note]);   // all of them get a note off again when it stops
-  S.syncOut.send([st | c, note, vel], t);
+  outLater(S.syncOut, [st | c, note, vel], t);
 }
 function send(data, t) {
   if (t == null || !exact.worker || data[0] < 0xF8) { midiOut(data, t); return; }
-  let i = exact.q.length; while (i && exact.q[i - 1].t > t) i--;
-  exact.q.splice(i, 0, { data, t }); exactArm();
+  exactPut({ data, t });
+}
+function exactPut(m) {
+  let i = exact.q.length; while (i && exact.q[i - 1].t > m.t) i--;
+  exact.q.splice(i, 0, m); exactArm();
 }
 $('playBtn').onclick = () => {
   if (player) stopPlay();
@@ -3552,10 +3592,10 @@ function soloRun(ext, ms) {
     if (y.in.td === 'stop') y.in.toggle();
     syncShow(); return;
   }
-  const c = SG.clock = { next: performance.now() + 50 };
+  const c = SG.clock = { next: performance.now() + 50, per: ms() / TD3.TICKS_PER_STEP };
   const tick = () => {
     const now = performance.now(); if (c.next < now - 500) c.next = now;     // the page was asleep
-    while (SG.clock === c && c.next < now + 250) { send([0xF8], c.next); c.next += ms() / TD3.TICKS_PER_STEP; }
+    while (SG.clock === c && c.next < now + 250) { c.per = ms() / TD3.TICKS_PER_STEP; send([0xF8], c.next); c.next += c.per; }
   };
   send([0xFA], c.next); c.timer = setInterval(tick, 20); tick();
 }
@@ -3645,7 +3685,9 @@ function sgMasterStart() {
     const now = performance.now(), per = sgMsps() / TD3.TICKS_PER_STEP;
     let guard = 0;
     while (SG.clock && SG.clock.next <= now + 2 && guard++ < 64) {
-      send([0xF8]); if (SG.follower) SG.follower.feed([0xF8], SG.clock.next);
+      SG.clock.per = per; send([0xF8]);
+      const f = SG.follower, at = SG.clock.next + solo.d;       // the follower counts when the TD-3 does
+      if (solo.d > 0.2) setTimeout(() => { if (f && SG.follower === f) f.feed([0xF8], at); }, solo.d); else if (f) f.feed([0xF8], at);
       if (SG.clock) SG.clock.next += per;       // the song may just have ended
     }
   }, 4);
@@ -3820,6 +3862,7 @@ const HELP = {
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
   '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
   '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
+  '.swg': ['Swing', 'Every second 16th comes later: 50 % = straight, about 57 % light, 66 % like triplets. Double click = 50 %. One value for the editor, the song and the Librarian. On Ext. out the notes swing, its clock stays straight. The TD-3 swings through its clock, so it needs clock source MIDI USB. Triplet patterns stay straight.'],
   '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. While it runs, Stop stops the TD-3 at once and Play starts it on the next 1. Off: Play and BPM here. The port is chosen under Config, Ext. in.'],
   '#playBtn': ['Play', 'Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
