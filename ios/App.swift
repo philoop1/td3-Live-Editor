@@ -274,6 +274,8 @@ final class StayAwake {
     private var lastTry = Date.distantPast
     private var timer: Timer?
     private(set) var on = false
+    private(set) var trouble = "-"
+    var state: String { "\(on ? "on" : "off") \(engine.isRunning ? "running" : "stopped") \(trouble)" }
 
     init() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
@@ -288,9 +290,11 @@ final class StayAwake {
         for name in [AVAudioSession.interruptionNotification, .AVAudioEngineConfigurationChange,
                      AVAudioSession.mediaServicesWereResetNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                guard let self = self, self.on else { return }
-                self.lastTry = .distantPast
-                self.start()
+                // a little later, and only if it really stopped: starting can itself change the configuration
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard let self = self, self.on, !self.engine.isRunning else { return }
+                    self.start()
+                }
             }
         }
     }
@@ -313,7 +317,7 @@ final class StayAwake {
             player.scheduleBuffer(buffer, at: nil, options: .loops)
             player.play()
             on = true
-        } catch { NSLog("stay awake: %@", error.localizedDescription) }
+        } catch { trouble = "error \((error as NSError).code)"; NSLog("stay awake: %@", error.localizedDescription) }
         if timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.check() }
         }
@@ -353,7 +357,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
     private let awake = StayAwake()
     private let mayStayAwake = !ProcessInfo.processInfo.arguments.contains("-asleep")     // self-test: how it was before
-    private var sent = 0
+    private var sent = 0, beats = 0
     private var web: WKWebView!
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
@@ -368,7 +372,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         let config = WKWebViewConfiguration()
         // Sound keeps the app alive, but the page runs in a process of its own that has to go on too.
         // There is no public setting for that.
-        if mayStayAwake, config.responds(to: NSSelectorFromString("_setAlwaysRunsAtForegroundPriority:")) {
+        if mayStayAwake, !ProcessInfo.processInfo.arguments.contains("-soundonly"), config.responds(to: NSSelectorFromString("_setAlwaysRunsAtForegroundPriority:")) {
             config.setValue(true, forKey: "alwaysRunsAtForegroundPriority")
         }
         config.setURLSchemeHandler(PageFiles(), forURLScheme: "td3app")
@@ -395,6 +399,15 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         midi.onPorts = { [weak self] in self?.sendPorts() }
         midi.onMessage = { [weak self] uid, time, bytes in self?.received(uid, time, bytes) }
         web.load(URLRequest(url: start))
+        if selftest {
+            // whether the app itself goes on, and whether the page does
+            Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                guard let self = self else { return }
+                self.beats += 1
+                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state)"
+                    .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
+            }
+        }
     }
 
     // MARK: app -> page
@@ -446,10 +459,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
             if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
                 if mayStayAwake { awake.use() }
-                if selftest {
-                    sent += 1
-                    try? "\(sent) \(awake.on)".write(to: documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
-                }
+                sent += 1
             }
             midi.send(uid, bytes, at: (o["at"] as? NSNumber)?.doubleValue, now: (o["now"] as? NSNumber)?.doubleValue)
         case "clear": midi.clear(uid)

@@ -14,22 +14,30 @@ xcrun simctl launch "$DEV" $ID -selftest
 DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
 for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
-# Another app in front for 75 s: do the notes go on? The second run is without StayAwake, for comparison.
-count() { cut -d' ' -f1 "$DOCS/sent.txt" 2>/dev/null || echo 0; }
+# Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
+# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake.
 background() {
-  sleep 3
+  local name="$1" a=0 b=0 line all="" i
+  sleep 3; line="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"; all="front: $line"
   xcrun simctl launch "$DEV" com.apple.Preferences >/dev/null
-  sleep 45; local a; a=$(count)
-  sleep 30; echo $(( $(count) - a ))
+  for i in 1 2 3 4 5 6; do
+    sleep 10; line="$(cat "$DOCS/sent.txt" 2>/dev/null || echo 0)"; all="$all | ${i}0 s: $line"
+    [ $i = 3 ] && a="${line%% *}"; b="${line%% *}"
+  done
+  NOTES=$((b - a))
+  echo "::notice title=Background $name::$NOTES of 300 notes. $all. Crashes: $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -c TD3 || true)"
 }
-KEPT=$(background); echo "state: $(cat "$DOCS/sent.txt")"
-xcrun simctl terminate "$DEV" $ID || true
-rm -f "$DOCS/selftest.json.old"; mv "$DOCS/selftest.json" "$DOCS/selftest.json.old"; rm -f "$DOCS/sent.txt"
-xcrun simctl launch "$DEV" $ID -selftest -asleep
-for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
-BEFORE=$(background)
-mv "$DOCS/selftest.json.old" "$DOCS/selftest.json"
-echo "::notice title=Background::notes in 30 s behind another app: $KEPT of 300, without StayAwake $BEFORE"
+again() {
+  xcrun simctl terminate "$DEV" $ID || true
+  rm -f "$DOCS/again.json"; mv "$DOCS/selftest.json" "$DOCS/again.json"; rm -f "$DOCS/sent.txt"
+  xcrun simctl launch "$DEV" $ID -selftest "$1"
+  for _ in $(seq 40); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
+}
+background "as it is"; KEPT=$NOTES
+cp "$DOCS/selftest.json" "$DOCS/first.json"
+again -soundonly; background "sound only"
+again -asleep; background "without StayAwake"
+mv "$DOCS/first.json" "$DOCS/selftest.json"
 xcrun simctl shutdown "$DEV" || true
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
