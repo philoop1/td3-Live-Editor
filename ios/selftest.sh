@@ -15,7 +15,7 @@ DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
 for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
 # Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
-# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page.
+# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page, zoom.
 background() {
   local name="$1" a=0 b=0 line all="" i
   sleep 3; line="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"; all="front: $line"
@@ -34,12 +34,18 @@ again() {
   for _ in $(seq 40); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
 background "as it is"; KEPT=$NOTES
+# Back in front: the page, zoomed in behind the other app, must be at its normal size
+AWAY="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
+xcrun simctl launch "$DEV" $ID >/dev/null; sleep 5
+BACK="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
+echo "::notice title=Zoom::behind another app ${AWAY##* }, in front again ${BACK##* }"
 cp "$DOCS/selftest.json" "$DOCS/first.json"
 again -soundonly; background "sound only"
 again -asleep; background "without StayAwake"
 mv "$DOCS/first.json" "$DOCS/selftest.json"
 xcrun simctl shutdown "$DEV" || true
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
+[ "${AWAY##* }" = 1.5 ] && [ "${BACK##* }" = 1.0 ] || { echo "::error title=Zoom::the page does not go back to its normal size"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
 import json, os, sys
 docs = os.environ['DOCS']

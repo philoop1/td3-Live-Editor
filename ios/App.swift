@@ -404,21 +404,33 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(true) }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(false) }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.normalSize()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.normalSize() }       // the page may still settle in its window
+        }
         if selftest {
             // whether the app itself goes on, and whether the page does
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
                 self.beats += 1
-                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers)"
+                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers) \(self.web.scrollView.zoomScale)"
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
         }
+    }
+
+    /// The four- or five-finger gesture that changes apps can also reach the page, as a pinch: it zooms in on the way out.
+    /// Back in front the page is at its normal size again.
+    private func normalSize() {
+        let s = web.scrollView
+        if s.zoomScale > 1 { s.setZoomScale(1, animated: false) }
     }
 
     /// Behind another app the page is put to sleep although the app itself goes on. Every call into it wakes it
     /// for as long as the call takes, so while it plays it gets one after the other.
     private func background(_ on: Bool) {
         pulse?.cancel(); pulse = nil; waitingSince = nil
+        if on, selftest { web.scrollView.setZoomScale(1.5, animated: false) }       // must be gone in front again
         guard on, mayStayAwake else { return }
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         t.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(2))
