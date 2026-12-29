@@ -1,12 +1,13 @@
 // iPad app: Web MIDI, saving and clipboard for the page (web/v2), which stays as it is.
 // Injected before the page's scripts; the other side is App.swift.
-//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now} {cmd:'clear', id}
+//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first} {cmd:'clear', id}
 //                {cmd:'save', name, b64} {cmd:'copy', text}
 //   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
 //                __td3.saved(ok, text)
 (function () {
   function post(o) { window.webkit.messageHandlers.td3.postMessage(o); }
   var access = { sysexEnabled: true, onstatechange: null, inputs: new Map(), outputs: new Map() };
+  var filled = -1;        // up to here (this page's clock) the app has played while the page was asleep
   var ready, started = new Promise(function (r) { ready = r; }), asked = false;
 
   function port(type, p) {
@@ -16,10 +17,14 @@
     else {
       o.send = function (data, t) {
         var m = { cmd: 'send', id: o.id, d: Array.prototype.slice.call(data) };
-        if (t) { m.at = t; m.now = performance.now(); }
+        if (data[0] === 0xFA || data[0] === 0xFC) filled = -1;
+        if (t) {
+          if (t < filled - 4) return;                             // the app has played it, see keeper.js
+          m.at = t; m.now = performance.now(); if (data.first) m.first = true;
+        }
         post(m);
       };
-      o.clear = function () { post({ cmd: 'clear', id: o.id }); };
+      o.clear = function () { filled = -1; post({ cmd: 'clear', id: o.id }); };
     }
     return o;
   }
@@ -59,7 +64,7 @@
         if (p && p.onmidimessage) p.onmidimessage({ data: Uint8Array.from(m.slice(2)), timeStamp: now - m[1], target: p });
       }
     },
-    tick: function () { return 0; },      // keeps the page awake in the background, see App.swift
+    tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
   navigator.requestMIDIAccess = function () {

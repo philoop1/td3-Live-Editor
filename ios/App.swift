@@ -2,6 +2,7 @@
 // Web MIDI calls (bridge.js) and downloads saved to the app's folder in the Files app.
 import AVFoundation
 import CoreMIDI
+import JavaScriptCore
 import UIKit
 import WebKit
 
@@ -104,7 +105,7 @@ final class Midi {
     private static let appsInID: Int32 = 0x5444_3301, appsOutID: Int32 = 0x5444_3302
     private static let appsName = "Other iPad apps"          // for the page, which takes any "TD-3" for the device
     private let later = Later()
-    private var pageOffset: Double?                          // host time minus the page's clock, ms
+    private(set) var pageOffset: Double?                          // host time minus the page's clock, ms
 
     static let ticksPerMs: Double = {
         var info = mach_timebase_info_data_t()
@@ -324,11 +325,43 @@ final class StayAwake {
     }
 
     private func check() {
-        if Date().timeIntervalSince(lastUse) < 30 { return }
+        if Date().timeIntervalSince(lastUse) < 30 {
+            if !engine.isRunning { start() }
+            return
+        }
         timer?.invalidate(); timer = nil
         player.stop(); engine.stop(); on = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
+}
+
+/// The app plays the pattern on by itself while the page is asleep: keeper.js, outside the page. Main thread only.
+final class Keeper {
+    private let js: JSValue?
+    private let context = JSContext()
+    init() {
+        if let url = Bundle.main.url(forResource: "keeper", withExtension: "js"), let code = try? String(contentsOf: url, encoding: .utf8) {
+            context?.evaluateScript(code)
+        }
+        js = context?.evaluateScript("keeper")
+    }
+    private func call(_ name: String, _ arguments: [Any] = []) -> JSValue? { js?.invokeMethod(name, withArguments: arguments) }
+    private func list(_ value: JSValue?) -> [(uid: Int32, bytes: [UInt8], at: Double?)] {
+        (value?.toArray() ?? []).compactMap { item in
+            guard let e = item as? [Any], e.count > 1, let id = Int32(e[0] as? String ?? ""), let b = e[1] as? [NSNumber] else { return nil }
+            return (id, b.map { UInt8(truncating: $0) }, e.count > 2 ? (e[2] as? NSNumber)?.doubleValue : nil)
+        }
+    }
+    /// False: the app has played it already.
+    func page(_ uid: Int32, _ bytes: [UInt8], at: Double?, first: Bool, now: Double) -> Bool {
+        guard let r = call("page", [String(uid), bytes.map { Int($0) }, at.map { $0 as Any } ?? NSNull(), first, now]), r.isBoolean else { return true }
+        return r.toBool()
+    }
+    func tick(_ now: Double) -> [(uid: Int32, bytes: [UInt8], at: Double?)] { list(call("tick", [now])) }
+    func end() -> [(uid: Int32, bytes: [UInt8], at: Double?)] { list(call("end")) }
+    func clear() { _ = call("clear") }
+    var filled: Double { call("filled")?.toDouble() ?? -1 }
+    var rounds: Int { Int(call("rounds")?.toInt32() ?? 0) }
 }
 
 // MARK: - Page
@@ -360,6 +393,10 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private var sent = 0, beats = 0, answers = 0
     private var pulse: DispatchSourceTimer?
     private var waitingSince: Date?
+    private let keeper = Keeper()
+    private let sleepy = ProcessInfo.processInfo.arguments.contains("-sleepy")            // self-test: nothing wakes the page
+    private var pageEnded = false
+    private var away: (since: Date, last: Date, gap: Double, rounds: Int, answers: Int)?   // for background.txt
     private var web: WKWebView!
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
@@ -374,11 +411,12 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         let config = WKWebViewConfiguration()
         // Sound keeps the app alive, but the page runs in a process of its own that has to go on too.
         // There is no public setting for that.
-        if mayStayAwake, !ProcessInfo.processInfo.arguments.contains("-soundonly"), config.responds(to: NSSelectorFromString("_setAlwaysRunsAtForegroundPriority:")) {
+        if mayStayAwake, !sleepy, !ProcessInfo.processInfo.arguments.contains("-soundonly"), config.responds(to: NSSelectorFromString("_setAlwaysRunsAtForegroundPriority:")) {
             config.setValue(true, forKey: "alwaysRunsAtForegroundPriority")
         }
         config.setURLSchemeHandler(PageFiles(), forURLScheme: "td3app")
         config.userContentController.add(self, name: "td3")
+        if sleepy { config.userContentController.addUserScript(WKUserScript(source: "window.__play = true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         for name in selftest ? ["bridge", "selftest"] : ["bridge"] {
             if let url = Bundle.main.url(forResource: name, withExtension: "js"),
                let js = try? String(contentsOf: url, encoding: .utf8) {
@@ -428,23 +466,62 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
 
     /// Behind another app the page is put to sleep although the app itself goes on. Every call into it wakes it
     /// for as long as the call takes, so while it plays it gets one after the other.
+    /// Where that does not help the keeper plays on.
     private func background(_ on: Bool) {
+        if !on {
+            note()
+            if pageEnded { for e in keeper.end() { midi.send(e.uid, e.bytes, at: nil, now: nil) } }
+            pageEnded = false
+            let old = pulse           // the page needs a moment to wake up
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self = self, let old = old, self.pulse === old else { return }
+                old.cancel(); self.pulse = nil; self.waitingSince = nil
+            }
+            return
+        }
         pulse?.cancel(); pulse = nil; waitingSince = nil
-        if on, selftest { web.scrollView.setZoomScale(1.5, animated: false) }       // must be gone in front again
-        guard on, mayStayAwake else { return }
+        away = (Date(), Date(), 0, keeper.rounds, answers)
+        if selftest { web.scrollView.setZoomScale(1.5, animated: false) }       // must be gone in front again
+        guard mayStayAwake else { return }
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         t.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(2))
         t.setEventHandler { [weak self] in
-            guard let self = self, self.awake.on else { return }
+            guard let self = self else { return }
+            self.keep()
+            guard self.awake.on, !self.sleepy else { return }
             if let since = self.waitingSince, Date().timeIntervalSince(since) < 1 { return }
             self.waitingSince = Date()
-            self.web.evaluateJavaScript("window.__td3 ? __td3.tick() : 0") { [weak self] _, _ in
+            self.web.evaluateJavaScript("window.__td3 ? __td3.tick(\(self.keeper.filled)) : 0") { [weak self] _, _ in
                 self?.waitingSince = nil
                 self?.answers += 1
             }
         }
         pulse = t
         t.resume()
+    }
+
+    private func keep() {
+        if let a = away { away!.gap = max(a.gap, Date().timeIntervalSince(a.last)); away!.last = Date() }
+        guard let offset = midi.pageOffset else { return }
+        let now = Midi.nowMs() - offset
+        for e in keeper.tick(now) {
+            if let b = e.bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 { awake.use(); sent += 1 }
+            midi.send(e.uid, e.bytes, at: e.at, now: now)
+        }
+    }
+
+    /// background.txt in the app's folder: how it went behind the other app, one line each time.
+    private func note() {
+        guard let a = away else { return }
+        away = nil
+        let seconds = Date().timeIntervalSince(a.since)
+        if seconds < 5 { return }
+        let file = documents.appendingPathComponent("background.txt")
+        var lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        let gap = String(format: "%.1f", max(a.gap, Date().timeIntervalSince(a.last)))
+        lines.append("\(ISO8601DateFormatter().string(from: Date())) away \(Int(seconds)) s, page answered \(answers - a.answers) times, "
+            + "app played \(keeper.rounds - a.rounds) rounds itself, longest pause of the app \(gap) s, sound \(awake.state)\(pageEnded ? ", page ended" : "")")
+        try? lines.suffix(100).joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 
     // MARK: app -> page
@@ -494,12 +571,14 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "start": midi.start(selftest: selftest)
         case "send":
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
+            let at = (o["at"] as? NSNumber)?.doubleValue, now = (o["now"] as? NSNumber)?.doubleValue
+            guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0) else { break }
             if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
                 if mayStayAwake { awake.use() }
                 sent += 1
             }
-            midi.send(uid, bytes, at: (o["at"] as? NSNumber)?.doubleValue, now: (o["now"] as? NSNumber)?.doubleValue)
-        case "clear": midi.clear(uid)
+            midi.send(uid, bytes, at: at, now: now)
+        case "clear": keeper.clear(); midi.clear(uid)
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
         case "testclock": if selftest { midi.testClock() }
@@ -579,7 +658,10 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         } else { decisionHandler(.allow) }
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { web.load(URLRequest(url: start)) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageEnded = pulse != nil && away != nil
+        web.load(URLRequest(url: start))
+    }
 }
 
 @main

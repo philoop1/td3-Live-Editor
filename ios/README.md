@@ -24,3 +24,8 @@ project needed). `selftest.*` run the app in GitHub's simulator against a made-u
 
 Since 0.3.2 the app also calls into its page 50 times a second while it plays behind another app, because iPadOS
 puts the page to sleep there even though the app itself goes on. The self-test counts the notes that still arrive.
+
+Since 0.3.4 the app no longer depends on that: `keeper.js` runs in the app itself, remembers the round of the pattern
+that plays and repeats it in time while the page is asleep (`node ios/keeper.test.js`). It holds for Play in the editor.
+Auto Mutate then waits, and songs and Ext sync still need the page. `background.txt` in the app's folder says for each
+time behind another app whether the page or the app itself paused.

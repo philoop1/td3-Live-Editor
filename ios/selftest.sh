@@ -42,8 +42,16 @@ echo "::notice title=Zoom::behind another app ${AWAY##* }, in front again ${BACK
 cp "$DOCS/selftest.json" "$DOCS/first.json"
 again -soundonly; background "sound only"
 again -asleep; background "without StayAwake"
+# Nothing wakes the page: the app has to play the pattern on by itself (keeper.js), as much as it does in front
+again -sleepy; sleep 3
+F="$(cut -d' ' -f1 "$DOCS/sent.txt")"; sleep 10; FRONT=$(( $(cut -d' ' -f1 "$DOCS/sent.txt") - F ))
+background "page asleep, the app plays"; ASLEEP=$NOTES
+B="$(cut -d' ' -f1 "$DOCS/sent.txt")"; xcrun simctl launch "$DEV" $ID >/dev/null; sleep 10
+AGAIN=$(( $(cut -d' ' -f1 "$DOCS/sent.txt") - B ))
+echo "::notice title=Keeper::10 s in front $FRONT, 30 s behind another app $ASLEEP, 10 s in front again $AGAIN. $(tail -1 "$DOCS/background.txt" 2>/dev/null)"
 mv "$DOCS/first.json" "$DOCS/selftest.json"
 xcrun simctl shutdown "$DEV" || true
+[ "$FRONT" -gt 100 ] && [ $((ASLEEP * 10)) -gt $((FRONT * 27)) ] && [ $((ASLEEP * 10)) -lt $((FRONT * 33)) ] && [ $((AGAIN * 10)) -lt $((FRONT * 14)) ] && [ $((AGAIN * 10)) -gt $((FRONT * 8)) ] || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 [ "${AWAY##* }" = 1.5 ] && [ "${BACK##* }" = 1.0 ] || { echo "::error title=Zoom::the page does not go back to its normal size"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
