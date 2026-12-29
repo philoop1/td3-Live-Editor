@@ -11,7 +11,7 @@ else SDK=iphoneos; TARGET=arm64-apple-ios15.4; APP="$OUT/Payload/TD3Editor.app";
 rm -rf "$OUT"; mkdir -p "$APP/web/v2"
 
 xcrun -sdk $SDK swiftc -swift-version 5 -parse-as-library -O -target "$TARGET" \
-  -framework UIKit -framework WebKit -framework CoreMIDI App.swift -o "$APP/TD3Editor"
+  -framework UIKit -framework AVFoundation -framework WebKit -framework CoreMIDI App.swift -o "$APP/TD3Editor"
 cp Info.plist "$APP/"
 cp ../LICENSE bridge.js "$APP/"
 cp ../web/*.js "$APP/web/"

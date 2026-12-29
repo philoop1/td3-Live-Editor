@@ -32,5 +32,8 @@
       await wait(1000);
     } catch (e) { errors.push('test: ' + e.message); }
     window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });
+    // ten notes a second from now on: selftest.sh counts them while another app is in front
+    var out = Array.from((await navigator.requestMIDIAccess()).outputs.values()).find(function (o) { return o.name === 'Other iPad apps'; });
+    if (out) setInterval(function () { out.send([0x90, 36, 1], performance.now() + 50); out.send([0x80, 36, 0], performance.now() + 80); }, 100);
   });
 })();

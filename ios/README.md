@@ -13,7 +13,9 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
 - **Ableton over Wi-Fi:** with the app *Link to MIDI* on the same iPad. Open TD-3 Editor first, then Link to MIDI:
   switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Ext. in = *Other
   iPad apps*, and *Clock source* = MIDI USB. If only the clock comes and no start, press Play in the editor.
-  TD-3 Editor must stay in front: iPadOS stops the page of an app in the background.
+  Keep TD-3 Editor in front while it only waits for the start.
+- **Background:** while it sends notes or a clock the app goes on behind other apps. 30 seconds after the last one
+  iPadOS may stop it. Then open it once.
 - **Ext. out:** *Other iPad apps* there = apps that listen to the MIDI input "TD-3 Editor" get the clock (and notes).
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
 

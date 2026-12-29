@@ -1,5 +1,6 @@
 // TD-3 Editor for the iPad: the web app (web/v2) in a web view, with CoreMIDI behind the page's
 // Web MIDI calls (bridge.js) and downloads saved to the app's folder in the Files app.
+import AVFoundation
 import CoreMIDI
 import UIKit
 import WebKit
@@ -261,6 +262,71 @@ final class FakeTD3 {
     }
 }
 
+// MARK: - Background
+
+/// iPadOS stops an app in the background unless it plays sound, and the sequencer with it. So the app plays
+/// something inaudible while it sends notes or a clock, mixed with the sound of the other apps.
+final class StayAwake {
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private var buffer: AVAudioPCMBuffer?
+    private var lastUse = Date.distantPast
+    private var lastTry = Date.distantPast
+    private var timer: Timer?
+    private(set) var on = false
+
+    init() {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        if let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100), let x = b.floatChannelData?[0] {
+            b.frameLength = 44100
+            for i in 0..<44100 { x[i] = i & 1 == 0 ? 0.00001 : -0.00001 }     // -100 dB
+            buffer = b
+        }
+        let center = NotificationCenter.default
+        for name in [AVAudioSession.interruptionNotification, .AVAudioEngineConfigurationChange,
+                     AVAudioSession.mediaServicesWereResetNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, self.on else { return }
+                self.lastTry = .distantPast
+                self.start()
+            }
+        }
+    }
+
+    /// With every note and clock that goes out (main thread).
+    func use() {
+        lastUse = Date()
+        if !on || !engine.isRunning { start() }
+    }
+
+    private func start() {
+        guard let buffer = buffer, Date().timeIntervalSince(lastTry) > 1 else { return }
+        lastTry = Date()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, options: [.mixWithOthers])
+            try session.setActive(true)
+            try engine.start()
+            player.stop()
+            player.scheduleBuffer(buffer, at: nil, options: .loops)
+            player.play()
+            on = true
+        } catch { NSLog("stay awake: %@", error.localizedDescription) }
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.check() }
+        }
+    }
+
+    private func check() {
+        if Date().timeIntervalSince(lastUse) < 30 { return }
+        timer?.invalidate(); timer = nil
+        player.stop(); engine.stop(); on = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
 // MARK: - Page
 
 /// Serves the web folder of the app as td3app://local/… (a fixed address, so the page keeps its settings).
@@ -285,6 +351,9 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
 final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     private let midi = Midi()
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
+    private let awake = StayAwake()
+    private let mayStayAwake = !ProcessInfo.processInfo.arguments.contains("-asleep")     // self-test: how it was before
+    private var sent = 0
     private var web: WKWebView!
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
@@ -297,6 +366,11 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0x11 / 255, green: 0x14 / 255, blue: 0x1B / 255, alpha: 1)
         let config = WKWebViewConfiguration()
+        // Sound keeps the app alive, but the page runs in a process of its own that has to go on too.
+        // There is no public setting for that.
+        if mayStayAwake, config.responds(to: NSSelectorFromString("_setAlwaysRunsAtForegroundPriority:")) {
+            config.setValue(true, forKey: "alwaysRunsAtForegroundPriority")
+        }
         config.setURLSchemeHandler(PageFiles(), forURLScheme: "td3app")
         config.userContentController.add(self, name: "td3")
         for name in selftest ? ["bridge", "selftest"] : ["bridge"] {
@@ -370,6 +444,13 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "start": midi.start(selftest: selftest)
         case "send":
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
+            if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
+                if mayStayAwake { awake.use() }
+                if selftest {
+                    sent += 1
+                    try? "\(sent) \(awake.on)".write(to: documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
+                }
+            }
             midi.send(uid, bytes, at: (o["at"] as? NSNumber)?.doubleValue, now: (o["now"] as? NSNumber)?.doubleValue)
         case "clear": midi.clear(uid)
         case "copy": UIPasteboard.general.string = o["text"] as? String
