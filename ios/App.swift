@@ -357,7 +357,9 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
     private let awake = StayAwake()
     private let mayStayAwake = !ProcessInfo.processInfo.arguments.contains("-asleep")     // self-test: how it was before
-    private var sent = 0, beats = 0
+    private var sent = 0, beats = 0, answers = 0
+    private var pulse: DispatchSourceTimer?
+    private var waitingSince: Date?
     private var web: WKWebView!
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
@@ -399,15 +401,38 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         midi.onPorts = { [weak self] in self?.sendPorts() }
         midi.onMessage = { [weak self] uid, time, bytes in self?.received(uid, time, bytes) }
         web.load(URLRequest(url: start))
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(true) }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(false) }
         if selftest {
             // whether the app itself goes on, and whether the page does
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
                 self.beats += 1
-                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state)"
+                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers)"
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
         }
+    }
+
+    /// Behind another app the page is put to sleep although the app itself goes on. Every call into it wakes it
+    /// for as long as the call takes, so while it plays it gets one after the other.
+    private func background(_ on: Bool) {
+        pulse?.cancel(); pulse = nil; waitingSince = nil
+        guard on, mayStayAwake else { return }
+        let t = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
+        t.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(2))
+        t.setEventHandler { [weak self] in
+            guard let self = self, self.awake.on else { return }
+            if let since = self.waitingSince, Date().timeIntervalSince(since) < 1 { return }
+            self.waitingSince = Date()
+            self.web.evaluateJavaScript("window.__td3 ? __td3.tick() : 0") { [weak self] _, _ in
+                self?.waitingSince = nil
+                self?.answers += 1
+            }
+        }
+        pulse = t
+        t.resume()
     }
 
     // MARK: app -> page

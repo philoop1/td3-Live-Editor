@@ -15,7 +15,7 @@ DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
 for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
 # Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
-# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake.
+# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page.
 background() {
   local name="$1" a=0 b=0 line all="" i
   sleep 3; line="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"; all="front: $line"

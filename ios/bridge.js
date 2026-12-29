@@ -59,6 +59,7 @@
         if (p && p.onmidimessage) p.onmidimessage({ data: Uint8Array.from(m.slice(2)), timeStamp: now - m[1], target: p });
       }
     },
+    tick: function () { return 0; },      // keeps the page awake in the background, see App.swift
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
   navigator.requestMIDIAccess = function () {
