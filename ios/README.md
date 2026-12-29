@@ -21,3 +21,6 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
 
 Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
 project needed). `selftest.*` run the app in GitHub's simulator against a made-up TD-3.
+
+Since 0.3.2 the app also calls into its page 50 times a second while it plays behind another app, because iPadOS
+puts the page to sleep there even though the app itself goes on. The self-test counts the notes that still arrive.
