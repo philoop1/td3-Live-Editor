@@ -67,6 +67,18 @@ test('shares follow the chances', () => {
 test('a slide always leads into another pitch', () => {
   many({ mode: 'new', slides: 100, ties: 30, rests: 30 }, {}, q => q.steps.forEach((s, i) => { if (s.slide) { const n = q.steps[(i + 1) % 16]; assert.strictEqual(n.mode, 'note'); assert.notStrictEqual(n.note, s.note); } }));
 });
+test('note repeat: 0 as before, 100 always one pitch, not always the same one', () => {
+  const pitches = q => new Set(q.steps.filter(s => s.mode === 'note').map(s => s.note)), seen = new Set();
+  many({ mode: 'new', notes: 100, range: 12, repeat: 100 }, {}, q => { const n = pitches(q); assert.ok(n.size <= 1); n.forEach(x => seen.add(x)); assert.ok(!q.steps.some(s => s.slide)); });
+  assert.ok(seen.size > 5);
+  const same = repeat => { let a = 0, b = 0; many({ mode: 'new', notes: 100, range: 12, rests: 0, ties: 0, repeat }, {}, q => q.steps.forEach((s, i) => { if (i) { b++; if (s.note === q.steps[i - 1].note) a++; } })); return a / b; };
+  assert.ok(same(0) < .1); assert.ok(Math.abs(same(50) - .52) < .06, 'half');
+  let p = base(); for (let i = 0; i < 600; i++) p = TD3.normalize(mutate(p, { change: 30, repeat: 100, on: Object.assign({}, off, { notes: true }) }, { root: 0, lo: 24, hi: 60 }, base()));
+  assert.strictEqual(pitches(p).size, 1);
+});
+test('mutate: change off holds the pattern', () => {
+  assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
+});
 test('broken settings and presets', () => {
   const c = clean({ change: 'x', range: 99, rests: -5, on: null }); assert.strictEqual(c.range, 24); assert.strictEqual(c.rests, 0); assert.strictEqual(c.change, 10); assert.ok(c.on.ties);
   for (const p of PRESETS) assert.deepStrictEqual(clean(p.o), p.o);
