@@ -41,6 +41,17 @@
         dumps.forEach((d, k) => { if (d) { sets[s].slots[to + k] = at(Array.from(d), to + k); n++; } });
         return n;
       },
+      // dumps one after another into the first free places (nothing there, or isFree(dump) = an empty pattern);
+      // returns the places, null = not enough room and nothing done. A set without a name gets `name`.
+      add(s, dumps, isFree, name) {
+        const S = sets[s].slots, to = [];
+        for (let i = 0; i < N && to.length < dumps.length; i++) if (!S[i] || isFree && isFree(S[i])) to.push(i);
+        if (!dumps.length || to.length < dumps.length) return null;
+        const all = new Array(N).fill(null); to.forEach((i, k) => { all[i] = dumps[k]; });
+        const fresh = !S.some(Boolean);
+        this.put(s, 0, all); if (fresh) { sets[s].name = name || ''; sets[s].src = ''; }
+        return to;
+      },
       // where the patterns idx of a drag land, grabbed at `from` and dropped at `to`; null = does not fit
       targets(idx, from, to) { const o = idx.map(i => i + to - from); return o.every(i => i >= 0 && i < N) ? o : null; },
       // kind: copy, swap, move. Returns the number of patterns, 0 = nothing done

@@ -51,6 +51,15 @@ test('put loads a saved part into its new place, gaps leave the old pattern, und
   assert.deepStrictEqual([24, 25, 26].map(i => val(l, 0, i)), [99, was, 98]); own(l); assert.deepStrictEqual(l.changes(0), [24, 26]);
   assert.strictEqual(l.put(0, 63, [dump(0, 1), dump(1, 1)]), 0); l.undo(); assert.deepStrictEqual(l.changes(0), []);
 });
+test('add fills the first free places, overwrites nothing, all or none', () => {
+  const l = Library(); assert.deepStrictEqual(l.add(1, [dump(0, 5)], null, 'mine'), [0]); assert.strictEqual(l.sets[1].name, 'mine');
+  l.put(1, 2, [dump(0, 6)]); assert.deepStrictEqual(l.add(1, [dump(0, 7), dump(0, 8)], null, 'other'), [1, 3]);
+  assert.deepStrictEqual([0, 1, 2, 3].map(i => val(l, 1, i)), [5, 7, 6, 8]); own(l); assert.strictEqual(l.sets[1].name, 'mine');
+  l.undo(); assert.deepStrictEqual(l.filled(1), [0, 2]);
+  const f = mk(), was = JSON.stringify(f.pack()); f.put(1, 0, [...Array(64).keys()].map(i => dump(i, 1))); const full = JSON.stringify(f.pack());
+  assert.strictEqual(f.add(1, [dump(0, 9)]), null); assert.strictEqual(JSON.stringify(f.pack()), full); f.undo(); assert.strictEqual(JSON.stringify(f.pack()), was);
+  f.put(1, 0, [...Array(64).keys()].map(i => dump(i, i === 20 ? 2 : 1))); assert.deepStrictEqual(f.add(1, [dump(0, 9)], d => d[10] === 2), [20]);
+});
 test('survives a reload', () => {
   const l = mk(); l.apply('move', 0, [3], 1, [9]); const m = Library(); assert.ok(m.unpack(JSON.parse(JSON.stringify(l.pack()))));
   const plain = x => x.sets.map(s => [s.name, s.src, s.slots, s.base]); assert.deepStrictEqual(plain(m), plain(l)); assert.deepStrictEqual(m.changes(1), [9]); assert.ok(!m.unpack({})); assert.ok(!m.unpack(null));

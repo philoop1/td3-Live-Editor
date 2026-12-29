@@ -300,6 +300,7 @@
         <span id="info"></span>
         <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <button id="takeBtn" title="Reads the pattern the TD-3 is playing, finds its slot and switches writing on at 100 %">↓ Take</button>
+        <button id="toLib" style="min-width:112px" title="Copies this pattern into the right set of the Librarian, into its first empty place. Nothing there is overwritten, the TD-3 is not touched">→ Librarian</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
       </div>
     </div>
@@ -374,6 +375,7 @@
       <button id="libRedo" disabled title="Does the undone step again">Redo</button>
       <button id="libNone" disabled title="Nothing marked any more (Escape)">Unmark</button>
       <button id="libPlay" title="Plays the marked patterns one after another, over and over. ▶ on a pattern plays just that one">▶ Play</button>
+      <button id="libEdit" disabled title="Opens the marked pattern (one) in the editor, in place of the pattern there; Undo in the editor brings that one back">→ Editor</button>
       <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
       <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
       <label title="Also on the TD-3: the pattern goes into this slot, what it held is saved first and comes back on Stop. The TD-3 must play this slot, clock source MIDI USB"><input id="libTd" type="checkbox"> TD-3, slot</label><select id="libSlot" title="The slot for listening on the TD-3 (the same one as for the Song)"></select>
@@ -2784,9 +2786,37 @@ function renderLib() {
     return h + '</div>';
   }).join('');
   $('libUndo').disabled = LB.busy || !LIB.canUndo(); $('libRedo').disabled = LB.busy || !LIB.canRedo(); $('libNone').disabled = !LB.mk;
+  $('libEdit').disabled = LB.busy || !libOne();
   libPlayMark();
   if (LB.busy) $('libSets').querySelectorAll('button').forEach(b => { b.disabled = true; });
 }
+// editor -> right set: into the first places that are empty (or hold an empty pattern)
+let toLibT = null;
+$('toLib').onclick = () => {
+  const say = (t, ok) => {
+    const b = $('toLib'); b.textContent = t; b.classList.toggle('on', ok); clearTimeout(toLibT);
+    toLibT = setTimeout(() => { b.textContent = '→ Librarian'; b.classList.remove('on'); }, 2200);
+  };
+  if (LB.busy) { say('Librarian is busy', false); return; }
+  if (!S.chain && S.edit.length > 16) { say('longer than one pattern', false); return; }
+  const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(S.edit, sl.off, sl.len)) : [S.edit];
+  const dumps = pats.map(p => Array.from(TD3.encodeDump(TD3.normalize(TD3.clonePattern(p)), 0, 0, S.codec, [0, 0])));
+  const empty = d => { const p = TD3.decodeDump(d, S.codec).pattern; return p.steps.slice(0, p.length).every(s => s.mode === 'rest'); };
+  if (dumps.every(empty)) { say('pattern is empty', false); return; }
+  const at = LIB.add(1, dumps, empty, 'From the editor');
+  if (!at) { say('right set is full', false); return; }
+  LB.mk = null; libChanged();
+  say('✓ ' + at.map(i => slotName(i >> 4, i & 15)).join(', '), true);
+};
+// the marked pattern -> editor, like any other change there: Undo, and with Auto-write also onto the TD-3
+$('libEdit').onclick = () => {
+  const d = libOne(); if (!d || LB.busy) return;
+  if (S.chain) { libSay('the editor shows linked patterns: open a single one there first'); return; }
+  const p = TD3.normalize(TD3.clonePattern(TD3.decodeDump(d, S.codec).pattern));
+  libStop(); showView('editor');
+  S.edit = p; S.sel.clear(); changed();
+};
+function libOne() { return LB.mk && LB.mk.set.size === 1 ? LIB.sets[LB.mk.s].slots[[...LB.mk.set][0]] : null; }
 function libUndoRedo(dir) {
   if (LB.busy || !(dir < 0 ? LIB.undo() : LIB.redo())) return;
   LB.mk = null; libChanged(); libSay(dir < 0 ? 'undone (nothing written to the TD-3)' : 'done again');
@@ -3838,6 +3868,8 @@ const HELP = {
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabLib': ['Librarian', 'Two full sets of 64 patterns side by side. Move patterns or whole banks between them, then write the result to the TD-3.'],
+  '#toLib': ['→ Librarian', 'Copies this pattern into the right set of the Librarian, into its first empty place (from bank I, 1 A on). The button shows where it went. Nothing there is overwritten, the TD-3 is not touched.'],
+  '#libEdit': ['→ Editor', 'Opens the marked pattern in the editor, in place of the pattern there (Undo in the editor brings it back). With Auto-write it also goes into the slot that is open in the editor.'],
   '#libPlay': ['Play', 'Plays the marked patterns one after another, over and over: on Ext. out (Config), and on the TD-3 if ticked. ▶ on a pattern plays just that one; another ▶ meanwhile changes over when the bar is done.'],
   'label:has(> #libBpm)': ['BPM', 'The tempo for listening. While Ext sync is on and the other program runs, that one gives it.'],
   'label:has(> #libTd)': ['TD-3, slot', 'Listen on the TD-3: the pattern is written into the slot beside it, what the slot held is saved first and written back on Stop. The TD-3 must play this slot, with clock source MIDI USB.'],
