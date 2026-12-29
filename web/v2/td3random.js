@@ -110,14 +110,19 @@
   }
 
   // home: the pattern the morphing started from. The number of rests, ties, slides and accents swings
-  // around what it has, so the character stays; `back` % of the changes bring a step back to it.
+  // around what it has, so the character stays; a slider above 50 moves that aim up, at 100 to as many as
+  // possible (rests: three quarters, so that something is left to hear). `back` % of the changes bring a step back to it.
   function mutate(p, opts, env, home) {
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
     const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, L), used = new Set();
     if (!o.on.change) return q;
     const H = home && home.length === L ? home.steps : p.steps;
     const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
-    const more = is => rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (ks.filter(k => is(st[k])).length - ks.filter(k => is(H[k])).length)));
+    const more = (key, is) => {
+      const now = ks.filter(k => is(st[k])).length, was = ks.filter(k => is(H[k])).length, most = ks.length * (key === 'rests' ? .75 : 1);
+      const aim = was + Math.max(0, o[key] - 50) / 50 * Math.max(0, most - was);
+      return rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (now - aim)));
+    };
     const tieNext = k => st[(k + 1) % L].mode === 'tie';
     const at = (list, fn) => { if (!list.length) return false; const k = pick(list); used.add(k); return fn(st[k], k) !== false; };
     const toNote = (s, k) => { const b = before(st, L, k); s.mode = 'note'; s.note = b != null && again() ? onScale(b) : (rootOn(k) ? toRoot : near)(b == null ? onScale(36 + (env.root || 0)) : b); s.accent = s.slide = false; };
@@ -129,14 +134,14 @@
           else if (isRoot(s.note)) { used.delete(k); return false; }     // it has its root already: another try
           else s.note = toRoot(s.note);
         }),
-      rests: () => more(s => s.mode === 'rest')
+      rests: () => more('rests', s => s.mode === 'rest')
         ? at(free((s, k) => s.mode !== 'rest' && !tieNext(k)), s => { s.mode = 'rest'; s.note = null; s.accent = s.slide = false; })
         : at(free(s => s.mode === 'rest'), toNote),
-      ties: () => more(s => s.mode === 'tie')
+      ties: () => more('ties', s => s.mode === 'tie')
         ? at(free((s, k) => k > 0 && s.mode === 'note' && st[k - 1].mode !== 'rest'), s => { s.mode = 'tie'; s.accent = s.slide = false; })
         : at(free(s => s.mode === 'tie'), toNote),
-      slides: () => { const on = more(s => s.slide); return at(free((s, k) => on ? !s.slide && canSlide(st, L, k) : s.slide), s => { s.slide = on; }); },
-      accents: () => { const on = more(s => s.mode === 'note' && s.accent); return at(free(s => s.mode === 'note' && !!s.accent !== on), s => { s.accent = on; }); },
+      slides: () => { const on = more('slides', s => s.slide); return at(free((s, k) => on ? !s.slide && canSlide(st, L, k) : s.slide), s => { s.slide = on; }); },
+      accents: () => { const on = more('accents', s => s.mode === 'note' && s.accent); return at(free(s => s.mode === 'note' && !!s.accent !== on), s => { s.accent = on; }); },
     };
     const W = KEYS.filter(k => o.on[k] && o[k] > 0), sum = W.reduce((a, k) => a + o[k], 0);
     const same = (a, b) => a.mode === b.mode && (a.mode === 'rest' || (a.note === b.note || a.mode === 'tie') && !!a.accent === !!b.accent && !!a.slide === !!b.slide);

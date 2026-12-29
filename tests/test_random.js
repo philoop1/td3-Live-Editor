@@ -90,6 +90,11 @@ test('mutate: root pulls the pattern to the root, within the range', () => {
 test('older settings: what notes left out becomes the root', () => {
   const c = clean({ notes: 70, range: 9 }, 'new'); assert.strictEqual(c.root, 30); assert.strictEqual(c.notes, 100); assert.deepStrictEqual(clean(c), c);
 });
+test('mutate: up to 50 as many ties as at the start, above that more, long notes at 100', () => {
+  const ties = v => { const a = morph({ change: 20, ties: v }, {}, 600).slice(200).map(x => x[1].steps.filter(s => s.mode === 'tie').length); return a.reduce((x, y) => x + y) / a.length; };
+  const a = ties(50), b = ties(75), c = ties(100); assert.ok(a < 3 && b > a + 1 && c > b + 1, [a, b, c].join(' '));
+});
+test('mutate: rests at 100 leave something to hear', () => assert.ok(morph({ change: 20, rests: 100 }, {}, 600).every(x => x[1].steps.some(s => s.mode === 'note'))));
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });
