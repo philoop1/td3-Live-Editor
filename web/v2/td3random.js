@@ -3,19 +3,22 @@
 //  mutate() changes only a few steps, one small thing each, so that a pattern morphs with every call;
 //           the same numbers are weights there: what changes more often than what.
 // A property that is switched off stays as it is; range off = any note, back off = never back,
+// root: how likely a new note is the root (any octave within the range), more likely on the 1 and on the beats;
 // repeat off = no pitch is repeated on purpose, change off = mutate() leaves the pattern alone.
 (function (root) {
   const KEYS = ['notes', 'rests', 'ties', 'slides', 'accents'];
-  const SWITCHES = ['change', 'back', 'range', 'repeat', ...KEYS];     // what has an on / off of its own
+  const SWITCHES = ['change', 'back', 'root', 'range', 'repeat', ...KEYS];     // what has an on / off of its own
   const DEFAULTS = {
-    new: { change: 10, back: 0, range: 7, repeat: 0, notes: 80, rests: 20, ties: 10, slides: 20, accents: 25 },
-    mutate: { change: 10, back: 0, range: 5, repeat: 0, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 },
+    new: { change: 10, back: 0, root: 20, range: 7, repeat: 0, notes: 100, rests: 20, ties: 10, slides: 20, accents: 25 },
+    mutate: { change: 10, back: 0, root: 20, range: 5, repeat: 0, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 },
   };
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   function clean(o, mode) {        // stored settings may be old or broken
     o = o && typeof o === 'object' ? o : {};
     const m = (mode || o.mode) === 'mutate' ? 'mutate' : 'new', D = DEFAULTS[m];
-    const r = { mode: m, change: num(o.change, 1, 100, D.change), back: num(o.back, 0, 100, D.back), range: num(o.range, 1, 24, D.range), repeat: num(o.repeat, 0, 100, D.repeat), on: {} };
+    // older settings of the randomizer have no root: what `notes` left out was the root
+    if (m === 'new' && o.root === undefined && o.notes !== undefined) o = Object.assign({}, o, { root: 100 - num(o.notes, 0, 100, 100), notes: 100 });
+    const r = { mode: m, change: num(o.change, 1, 100, D.change), back: num(o.back, 0, 100, D.back), root: num(o.root, 0, 100, D.root), range: num(o.range, 1, 24, D.range), repeat: num(o.repeat, 0, 100, D.repeat), on: {} };
     for (const k of KEYS) r[k] = num(o[k], 0, 100, D[k]);
     for (const k of SWITCHES) r.on[k] = !(o.on && o.on[k] === false);
     return r;
@@ -23,11 +26,11 @@
   const only = (...ks) => Object.fromEntries(KEYS.map(k => [k, ks.includes(k)]));
   const P = (name, o) => ({ name, o: clean(o) });
   const PRESETS = [
-    P('New notes, same groove', { mode: 'new', range: 7, notes: 80, on: only('notes') }),
-    P('Acid', { mode: 'new', range: 12, notes: 60, rests: 15, ties: 5, slides: 35, accents: 35 }),
-    P('Sparse', { mode: 'new', range: 7, notes: 50, rests: 55, ties: 10, slides: 10, accents: 25 }),
-    P('Long notes', { mode: 'new', range: 7, notes: 70, rests: 15, ties: 50, slides: 30, accents: 15 }),
-    P('Wild', { mode: 'new', range: 24, notes: 100, rests: 20, ties: 10, slides: 40, accents: 45 }),
+    P('New notes, same groove', { mode: 'new', range: 7, root: 20, notes: 100, on: only('notes') }),
+    P('Acid', { mode: 'new', range: 12, root: 40, notes: 100, rests: 15, ties: 5, slides: 35, accents: 35 }),
+    P('Sparse', { mode: 'new', range: 7, root: 50, notes: 100, rests: 55, ties: 10, slides: 10, accents: 25 }),
+    P('Long notes', { mode: 'new', range: 7, root: 30, notes: 100, rests: 15, ties: 50, slides: 30, accents: 15 }),
+    P('Wild', { mode: 'new', range: 24, root: 5, notes: 100, rests: 20, ties: 10, slides: 40, accents: 45 }),
     P('Slow drift', { mode: 'mutate', change: 6, range: 3, notes: 60, rests: 15, ties: 10, slides: 20, accents: 20 }),
     P('Melody only', { mode: 'mutate', change: 12, range: 5, notes: 100, on: only('notes') }),
     P('Groove only', { mode: 'mutate', change: 12, rests: 40, ties: 25, slides: 40, accents: 50, on: only('rests', 'ties', 'slides', 'accents') }),
@@ -36,19 +39,31 @@
   ];
 
   // env: { ks: steps that may change (all when missing), root 0-11, steps: scale in semitones or null,
-  // lo, hi: note limits, rnd: random source }
+  // lo, hi: note limits, beat: steps per quarter (4, triplets 3), rnd: random source }
   function tools(o, env) {
     const rnd = env.rnd || Math.random;
     const fits = n => !env.steps || env.steps.includes((((n - env.root) % 12) + 12) % 12);
     const onScale = n => { for (let d = 0; d < 12; d++) for (const x of [n - d, n + d]) if (x >= env.lo && x <= env.hi && fits(x)) return x; return n; };
     const pick = a => a[Math.floor(rnd() * a.length)];
-    const near = from => {          // another note of the scale within the range
+    const within = (from, self) => { // the notes of the scale within the range
       const c = [], far = o.on.range ? o.range : 127;
-      for (let n = Math.max(env.lo, from - far); n <= Math.min(env.hi, from + far); n++) if (n !== from && fits(n)) c.push(n);
-      return c.length ? pick(c) : onScale(from);
+      for (let n = Math.max(env.lo, from - far); n <= Math.min(env.hi, from + far); n++) if ((self || n !== from) && fits(n)) c.push(n);
+      return c;
     };
+    const near = (from, self) => { const c = within(from, self); return c.length ? pick(c) : onScale(from); };
+    const isRoot = n => (((n - (env.root || 0)) % 12) + 12) % 12 === 0, hasRoot = fits(env.root || 0);
+    // a root within the range; when none is in reach, as far towards the nearest one as the range allows
+    const toRoot = from => {
+      const c = within(from, true), r = c.filter(isRoot);
+      if (r.length) return pick(r);
+      const roots = []; for (let n = env.lo; n <= env.hi; n++) if (isRoot(n)) roots.push(n);
+      const d = n => Math.min(...roots.map(x => Math.abs(x - n)));
+      return c.length && roots.length ? c.reduce((a, b) => d(b) < d(a) ? b : a) : onScale(from);
+    };
+    // the mean over a bar is about o.root; 0 and 100 are exact
+    const rootOn = k => o.on.root && o.root > 0 && hasRoot && rnd() < 1 - Math.pow(1 - o.root / 100, k % (4 * (env.beat || 4)) === 0 ? 2 : k % (env.beat || 4) ? .85 : 1.4);
     const hit = pc => rnd() * 100 < pc;
-    return { rnd, pick, near, onScale, hit, again: () => o.on.repeat && o.repeat > 0 && hit(o.repeat) };   // again: take the pitch of the note before
+    return { rnd, pick, near, onScale, hit, isRoot, toRoot, rootOn, again: () => o.on.repeat && o.repeat > 0 && hit(o.repeat) };   // again: take the pitch of the note before
   }
   const steps = (env, L) => (env.ks || [...Array(L).keys()]).filter(k => k >= 0 && k < L).sort((a, b) => a - b);
   // the note that sounds on step i (a tie holds the one before), null = rest
@@ -60,7 +75,7 @@
   // p is not changed; the caller normalizes the result
   function roll(p, opts, env) {
     const o = clean(opts, 'new'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
-    const { hit, near, onScale, again } = tools(o, env), centre = onScale(36 + (env.root || 0));
+    const { hit, pick, near, onScale, again, toRoot, rootOn } = tools(o, env), centre = onScale(36 + (env.root || 0));
     const touched = new Set(steps(env, L));
     let last = before(st, L, 0);
     // the pitch to repeat: from a note that stays, or one rolled in this round, never from one still to be rolled
@@ -78,7 +93,7 @@
         s.mode = to;
         if (to === 'rest') { s.note = null; s.accent = s.slide = false; }
         else if (to === 'note') {
-          if (o.on.notes) s.note = heard != null && again() ? onScale(heard) : hit(o.notes) ? near(centre) : centre;
+          if (o.on.notes) { if (was !== 'note' || s.note == null || hit(o.notes)) s.note = heard != null && again() ? onScale(heard) : rootOn(i) ? pick([centre, toRoot(centre)]) : near(centre, true); }
           else if (was === 'rest' || s.note == null) s.note = last == null ? centre : last;
           if (o.on.accents) s.accent = hit(o.accents);
         }
@@ -98,18 +113,22 @@
   // around what it has, so the character stays; `back` % of the changes bring a step back to it.
   function mutate(p, opts, env, home) {
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
-    const { rnd, hit, pick, near, onScale, again } = tools(o, env), ks = steps(env, L), used = new Set();
+    const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, L), used = new Set();
     if (!o.on.change) return q;
     const H = home && home.length === L ? home.steps : p.steps;
     const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
     const more = is => rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (ks.filter(k => is(st[k])).length - ks.filter(k => is(H[k])).length)));
     const tieNext = k => st[(k + 1) % L].mode === 'tie';
-    const at = (list, fn) => { if (!list.length) return false; const k = pick(list); used.add(k); fn(st[k], k); return true; };
-    const toNote = (s, k) => { const b = before(st, L, k); s.mode = 'note'; s.note = b != null && again() ? onScale(b) : near(b == null ? onScale(36 + (env.root || 0)) : b); s.accent = s.slide = false; };
+    const at = (list, fn) => { if (!list.length) return false; const k = pick(list); used.add(k); return fn(st[k], k) !== false; };
+    const toNote = (s, k) => { const b = before(st, L, k); s.mode = 'note'; s.note = b != null && again() ? onScale(b) : (rootOn(k) ? toRoot : near)(b == null ? onScale(36 + (env.root || 0)) : b); s.accent = s.slide = false; };
     const DO = {
       notes: () => again()
         ? at(free((s, k) => s.mode === 'note' && s.note !== onScale(before(st, L, k))), (s, k) => { s.note = onScale(before(st, L, k)); })
-        : at(free(s => s.mode === 'note'), s => { s.note = near(s.note); }),
+        : at(free(s => s.mode === 'note'), (s, k) => {
+          if (!rootOn(k)) s.note = near(s.note);
+          else if (isRoot(s.note)) { used.delete(k); return false; }     // it has its root already: another try
+          else s.note = toRoot(s.note);
+        }),
       rests: () => more(s => s.mode === 'rest')
         ? at(free((s, k) => s.mode !== 'rest' && !tieNext(k)), s => { s.mode = 'rest'; s.note = null; s.accent = s.slide = false; })
         : at(free(s => s.mode === 'rest'), toNote),

@@ -76,6 +76,20 @@ test('note repeat: 0 as before, 100 always one pitch, not always the same one', 
   let p = base(); for (let i = 0; i < 600; i++) p = TD3.normalize(mutate(p, { change: 30, repeat: 100, on: Object.assign({}, off, { notes: true }) }, { root: 0, lo: 24, hi: 60 }, base()));
   assert.strictEqual(pitches(p).size, 1);
 });
+test('root: comes as often as set, more on the 1, octaves within the range', () => {
+  const run = (root, x) => { let n = 0, r = 0, one = 0, runs = 0; many(Object.assign({ mode: 'new', notes: 100, range: 12, rests: 0, ties: 0, root }, x), { root: 2 }, q => { runs++; q.steps.forEach((s, i) => { n++; if ((s.note - 2) % 12 === 0) { r++; if (!i) one++; } }); }); return [r / n, one / runs]; };
+  assert.ok(Math.abs(run(0)[0] - .12) < .02); assert.strictEqual(run(100)[0], 1);
+  const [all, one] = run(30); assert.ok(Math.abs(all - .38) < .03, 'all ' + all); assert.ok(one > all + .1, 'on the 1 ' + one);
+  const oct = new Set(); many({ mode: 'new', notes: 100, range: 12, root: 100 }, {}, q => q.steps.forEach(s => { if (s.mode === 'note') oct.add(s.note); })); assert.deepStrictEqual([...oct].sort(), [24, 36, 48]);
+});
+test('root: a scale without it gets none', () => many({ mode: 'new', notes: 100, root: 100 }, { steps: [2, 5, 7] }, q => q.steps.forEach(s => assert.ok(s.mode !== 'note' || [2, 5, 7].includes(s.note % 12)))));
+test('mutate: root pulls the pattern to the root, within the range', () => {
+  const share = root => { let r = 0, n = 0; morph({ change: 20, range: 3, root, on: Object.assign({}, off, { notes: true }) }, {}, 600).slice(100).forEach(([a, b]) => b.steps.forEach((s, i) => { if (s.mode === 'note') { n++; if (s.note % 12 === 0) r++; assert.ok(Math.abs(s.note - a.steps[i].note) <= 3); } })); return r / n; };
+  const a = share(0), b = share(50); assert.ok(a < .15, 'none ' + a); assert.ok(b > .3, 'half ' + b); assert.ok(share(100) > .95);
+});
+test('older settings: what notes left out becomes the root', () => {
+  const c = clean({ notes: 70, range: 9 }, 'new'); assert.strictEqual(c.root, 30); assert.strictEqual(c.notes, 100); assert.deepStrictEqual(clean(c), c);
+});
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });
