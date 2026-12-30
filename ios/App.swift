@@ -102,7 +102,8 @@ final class Midi {
     // the app's own ports: other iPad apps (Link to MIDI, AUM) see "TD-3 Editor" and send to it or listen to it
     private var appsIn = MIDIEndpointRef()
     private var appsOut = MIDIEndpointRef()
-    private static let appsInID: Int32 = 0x5444_3301, appsOutID: Int32 = 0x5444_3302
+    private var appsSync = MIDIEndpointRef()                  // "TD-3 Editor Sync": the clock alone, for a drum machine
+    private static let appsInID: Int32 = 0x5444_3301, appsOutID: Int32 = 0x5444_3302, appsSyncID: Int32 = 0x5444_3303
     private static let appsName = "Other iPad apps"          // for the page, which takes any "TD-3" for the device
     private let later = Later()
     private(set) var pageOffset: Double?                          // host time minus the page's clock, ms
@@ -146,7 +147,9 @@ final class Midi {
         let b = MIDISourceCreate(client, "TD-3 Editor" as CFString, &appsOut)
         if a == noErr { MIDIObjectSetIntegerProperty(appsIn, kMIDIPropertyUniqueID, Midi.appsInID) } else { appsIn = 0 }
         if b == noErr { MIDIObjectSetIntegerProperty(appsOut, kMIDIPropertyUniqueID, Midi.appsOutID) } else { appsOut = 0 }
-        if a != noErr || b != noErr { NSLog("app ports: destination %d, source %d", a, b) }
+        let c = MIDISourceCreate(client, "TD-3 Editor Sync" as CFString, &appsSync)
+        if c == noErr { MIDIObjectSetIntegerProperty(appsSync, kMIDIPropertyUniqueID, Midi.appsSyncID) } else { appsSync = 0 }
+        if a != noErr || b != noErr || c != noErr { NSLog("app ports: destination %d, source %d, sync %d", a, b, c) }
     }
 
     static func nowMs() -> Double { Double(mach_absolute_time()) / ticksPerMs }
@@ -185,7 +188,7 @@ final class Midi {
 
     private func refresh(force: Bool = false) {
         // the own ports are not devices: the page gets them the other way round, as one input and one output
-        var ins = (0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.filter { $0 != appsOut }.compactMap { Midi.port($0) }
+        var ins = (0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.filter { $0 != appsOut && $0 != appsSync }.compactMap { Midi.port($0) }
         var outs = (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }.filter { $0 != appsIn }.compactMap { Midi.port($0) }
         for p in ins where !inputs.contains(where: { $0.uid == p.uid && $0.ref == p.ref }) {
             lock.lock(); parsers[p.uid] = MidiParser(); lock.unlock()
@@ -193,6 +196,7 @@ final class Midi {
         }
         if appsIn != 0 { ins.append(Port(uid: Midi.appsInID, name: Midi.appsName, ref: appsIn)) }
         if appsOut != 0 { outs.append(Port(uid: Midi.appsOutID, name: Midi.appsName, ref: appsOut)) }
+        if appsSync != 0 { outs.append(Port(uid: Midi.appsSyncID, name: Midi.appsName + ": sync", ref: appsSync)) }
         let changed = ins.map(\.uid) != inputs.map(\.uid) || outs.map(\.uid) != outputs.map(\.uid)
         inputs = ins; outputs = outs
         if changed || force { onPorts?() }
@@ -219,8 +223,8 @@ final class Midi {
             let due = at + pageOffset!
             if due > host { time = UInt64(due * Midi.ticksPerMs) }
         }
-        if uid == Midi.appsOutID {
-            let source = appsOut
+        if uid == Midi.appsOutID || uid == Midi.appsSyncID {
+            let source = p.ref
             let go = { Midi.withPacket(bytes, time: mach_absolute_time()) { _ = MIDIReceived(source, $0) } }
             later.at(time, go)
             return
@@ -229,7 +233,7 @@ final class Midi {
     }
 
     func clear(_ uid: Int32) {
-        if uid == Midi.appsOutID { later.clear(); return }
+        if uid == Midi.appsOutID || uid == Midi.appsSyncID { later.clear(); return }
         if let p = outputs.first(where: { $0.uid == uid }) { MIDIFlushOutput(p.ref) }
     }
 }
@@ -353,8 +357,8 @@ final class Keeper {
         }
     }
     /// False: the app has played it already.
-    func page(_ uid: Int32, _ bytes: [UInt8], at: Double?, first: Bool, now: Double) -> Bool {
-        guard let r = call("page", [String(uid), bytes.map { Int($0) }, at.map { $0 as Any } ?? NSNull(), first, now]), r.isBoolean else { return true }
+    func page(_ uid: Int32, _ bytes: [UInt8], at: Double?, first: Bool, now: Double, mute: Bool) -> Bool {
+        guard let r = call("page", [String(uid), bytes.map { Int($0) }, at.map { $0 as Any } ?? NSNull(), first, now, mute]), r.isBoolean else { return true }
         return r.toBool()
     }
     func tick(_ now: Double) -> [(uid: Int32, bytes: [UInt8], at: Double?)] { list(call("tick", [now])) }
@@ -646,7 +650,8 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "send":
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
             let at = (o["at"] as? NSNumber)?.doubleValue, now = (o["now"] as? NSNumber)?.doubleValue
-            guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0) else { break }
+            let mute = o["mute"] as? Bool ?? false      // only the beat for the keeper, nothing goes out
+            guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0, mute: mute), !mute else { break }
             if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
                 if mayStayAwake { awake.use() }
                 sent += 1

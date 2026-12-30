@@ -892,7 +892,7 @@
     $('tcConnHint').textContent = v ? '' : !out
       ? 'Nothing was sent: no MIDI output. This browser has no MIDI access (see the pill at the top) or no Out is chosen under MIDI at the top of this tab. Open the page in Chrome or Edge, allow MIDI + SysEx, pick the TD-3 as In and Out.'
       : `No reply from the TD-3 (Out: ${out ? out.name : 'none'} · In: ${inp ? inp.name : 'none'}). ` +
-      'Check In and Out under MIDI at the top of this tab (both the TD-3), and close everything else that uses the TD-3 (SynthTribe, the rv0 flasher page, Ableton/the plugin, another tab with this app) – on Windows only one program can have it. Then open this tab again. ' +
+      'Check TD-3 under Outputs and Input at the top of this tab (both the TD-3), and close everything else that uses the TD-3 (SynthTribe, the rv0 flasher page, Ableton/the plugin, another tab with this app) – on Windows only one program can have it. Then open this tab again. ' +
       'If the TD-3 is still in update mode after flashing, it does not answer either.';
   }
   function renderGlobals() {

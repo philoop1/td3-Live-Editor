@@ -10,14 +10,15 @@ const code = [cut('let player = null;', '// Clock, start and stop'), cut('functi
 const fresh = () => { const f = root + '/ios/keeper.js'; delete require.cache[require.resolve(f)]; return require(f); };
 let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-function run({ pattern, bpm, swing, td3, sleeps, until, stopAt }) {
+function run({ pattern, bpm, swing, td3, clock = true, sync = false, sleeps, until, stopAt }) {
   const keeper = fresh(), sent = [];
   let time = 1000, timer = null, dropped = 0;
   const go = (id, b, at) => sent.push([at == null ? time : Math.max(at, time), id, ...b]);
   const port = id => ({ id, send(d, t) { if (keeper.page(id, Array.from(d), t == null ? null : t, !!d.first, time)) go(id, d, t); else dropped++; },
+    silent(d, t) { if (t != null) keeper.page(id, Array.from(d), t, !!d.first, time, true); },
     clear() { keeper.clear(); for (let i = sent.length; i--;) if (sent[i][1] === id && sent[i][0] > time) sent.splice(i, 1); } });
-  const S = { output: td3 ? port('td3') : null, syncOut: port('apps'), edit: pattern, channel: 0, outNotes: new Map(), mode: '' };
-  const el = { bpm: { value: bpm }, syncOutNotes: { checked: true } };
+  const S = { output: td3 ? port('td3') : null, syncOut: port('apps'), clockOut: sync ? port('sync') : null, edit: pattern, channel: 0, outNotes: new Map(), mode: '' };
+  const el = { bpm: { value: bpm }, syncOutClk: { checked: clock } };
   const $ = id => el[id] || (el[id] = { classList: { add() {}, remove() {} } });
   const page = new Function('S', '$', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'setInterval', 'clearInterval', 'exact', 'draw', 'sgTdStopped', 'syncNotesOff',
     code + '\nreturn { startPlay, stopPlay };')(S, $, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => time },
@@ -48,13 +49,17 @@ for (let i = 0; i < 400; i++) {
     s.mode = r < 0.65 ? 'note' : r < 0.8 ? 'tie' : 'rest'; s.note = 36 + Math.floor(rnd() * 12); s.accent = rnd() < 0.3; s.slide = rnd() < 0.35;
   }
   if (rnd() < 0.2) p.steps[length - 1].mode = 'note';
-  const o = { pattern: TD3.normalize(p), bpm: 60 + Math.floor(rnd() * 180), swing: rnd() < 0.5 || length % 2 ? 50 : 50 + Math.floor(rnd() * 25), td3: rnd() < 0.5, until: 90000 };
+  const o = { pattern: TD3.normalize(p), bpm: 60 + Math.floor(rnd() * 180), swing: rnd() < 0.5 || length % 2 ? 50 : 50 + Math.floor(rnd() * 25), td3: rnd() < 0.5, clock: rnd() < 0.6, sync: rnd() < 0.4, until: 90000 };
   if (p.triplet) o.swing = 50;
   const round = length * TD3.stepTicks(p) * 2500 / o.bpm, sleeps = [];
   for (let t = 1500 + 2 * round + rnd() * 5000; t < 85000;) { const e = t + rnd() * rnd() * 40000; sleeps.push([t, e]); t = e + 300 + rnd() * 6000; }
   const plain = run({ ...o, sleeps: [] }), slept = run({ ...o, sleeps });
+  // who gets what: Sync the clock and no notes, Notes the clock only if wanted
+  const got = (id, st) => slept.list.some(e => e[1] === id && (st === 0xF8 ? e[2] === st : (e[2] & 0xF0) === st));
+  assert.strictEqual(got('apps', 0xF8), o.clock, 'clock on the notes port'); assert.strictEqual(got('sync', 0xF8), o.sync, 'clock on the sync port');
+  assert(!got('sync', 0x90) && !got('sync', 0x80), 'notes on the sync port');
   assert.strictEqual(plain.rounds, 0, 'the keeper plays although the page is awake');
-  worst = Math.max(worst, same(plain.list, slept.list, `run ${i}, ${JSON.stringify({ length, bpm: o.bpm, swing: o.swing, td3: o.td3, triplet: p.triplet })}`));
+  worst = Math.max(worst, same(plain.list, slept.list, `run ${i}, ${JSON.stringify({ length, bpm: o.bpm, swing: o.swing, td3: o.td3, clock: o.clock, sync: o.sync, triplet: p.triplet })}`));
   played += slept.rounds; runs++;
 }
 // Asleep from the first round on: every note still ends. Stop ends everything.

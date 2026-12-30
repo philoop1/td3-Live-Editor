@@ -11,12 +11,14 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
   Developer Mode (Settings > Privacy & Security, iPadOS 16+).
 - **Connect:** Lightning iPads need Apple's USB camera adapter. The app picks the TD-3 by itself (Config tab).
 - **Ableton over Wi-Fi:** with the app *Link to MIDI* on the same iPad. Open TD-3 Editor first, then Link to MIDI:
-  switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Ext. in = *Other
+  switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Tempo > External sync, From = *Other
   iPad apps*, and *Clock source* = MIDI USB. If only the clock comes and no start, press Play in the editor.
   Keep TD-3 Editor in front while it only waits for the start.
 - **Background:** while it sends notes or a clock the app goes on behind other apps. 30 seconds after the last one
   iPadOS may stop it. Then open it once.
-- **Ext. out:** *Other iPad apps* there = apps that listen to the MIDI input "TD-3 Editor" get the clock (and notes).
+- **Other apps** (Config > Outputs): *Other iPad apps* under Notes = apps that listen to the MIDI input "TD-3 Editor" get the
+  notes (and the clock). *Other iPad apps: sync* under Sync = a drum machine app that listens to "TD-3 Editor Sync" gets
+  start, stop and clock, no notes.
 - **Zoom:** with two fingers. Editor, Patterns, Config and Librarian each keep their own, also after a change of apps.
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
 
@@ -28,7 +30,7 @@ puts the page to sleep there even though the app itself goes on. The self-test c
 
 Since 0.3.4 the app no longer depends on that: `keeper.js` runs in the app itself, remembers the round of the pattern
 that plays and repeats it in time while the page is asleep (`node ios/keeper.test.js`). It holds for Play in the editor.
-Auto Mutate then waits, and songs and Ext sync still need the page. `background.txt` in the app's folder says for each
+Auto Mutate then waits, and songs and External sync still need the page. `background.txt` in the app's folder says for each
 time behind another app whether the page or the app itself paused.
 The self-test also runs once with nothing that wakes the page (`-sleepy`) and compares the notes behind another app
 with those in front.

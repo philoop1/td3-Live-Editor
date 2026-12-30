@@ -60,22 +60,25 @@ every time.
 ## Start and stop from Ableton (v2)
 
 Make a port in loopMIDI. In Live (Settings → Link, Tempo & MIDI) switch **Sync** on for it under *Output
-Ports*. In the app: Config → MIDI → **Ext. in** = that port, and *Clock source* = MIDI USB. Live's start,
+Ports*. In the app: Config → Tempo → **External sync**, **From** = that port, and *Clock source* = MIDI USB. Live's start,
 stop and tempo now go through the app to the TD-3. Started in the middle of a bar, the TD-3 comes in at
 the next one. The app evens the clock out and sends it on 20 ms later; *MIDI Clock Sync Delay* = −20 ms for this port in
 Live corrects it. Next to the port: how uneven the clock comes in, and how long the page kept it waiting
 (above 20 ms ticks are late) and how late they left. Keep the app visible and open in one tab only.
 
-**Ext sync** in the editor switches it on and off; while it is on, BPM shows the real tempo.
+**Internal** beside it goes back to the app's own BPM; with External sync the real tempo is shown there.
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
-**Swing** (beside Play in the editor, Song and Librarian; one value): every second 16th comes later,
+**Swing** (Config → Tempo, and beside Play in Song and Librarian; one value): every second 16th comes later,
 50 % = straight, 66 % = like triplets. The TD-3 swings because the app shifts its clock ticks, so it needs *Clock source* =
-MIDI USB; this works with Ext sync too. On Ext. out the notes swing and the clock stays straight. Triplet patterns stay straight.
+MIDI USB; this works with External sync too. On the Notes output the notes swing; the clock there and on Sync stays straight. Triplet patterns stay straight.
 
-**Ext. out** (Config → MIDI) is for another synth or program: it gets the same start, stop and clock as the TD-3.
-With **Notes** the app also plays the editor's pattern there, on the channel **Ch** beside it, with or without a TD-3.
-When the TD-3 runs on its own clock or plays a song, the TD-3's own notes go out instead.
+Config → **Outputs** has two more ports beside the TD-3:
+
+- **Notes** for another synth or program: the app plays the editor's pattern there, on the channel beside it, with or
+  without a TD-3. When the TD-3 runs on its own clock or plays a song, the TD-3's own notes go out instead. With **Clock**
+  ticked it gets start, stop and clock too.
+- **Sync** for a drum machine: the same start, stop and clock as the TD-3, no notes.
 
 ## Librarian (v2)
 
@@ -86,7 +89,7 @@ copy, swap or move. Nothing reaches the TD-3 before **↑ Write to TD-3**: it co
 TD-3, asks, writes only the patterns that differ and reads them back.
 
 **▶** on a pattern plays it over and over, **▶ Play** (or the space bar) the marked ones one after another; another ▶ meanwhile
-changes over when the bar is done. It sounds on **Ext. out** (Config), and with **TD-3, slot** ticked on the TD-3: the
+changes over when the bar is done. It sounds on the **Notes** output (Config), and with **TD-3, slot** ticked on the TD-3: the
 app writes the pattern into that slot and puts the old one back on Stop. The TD-3 must play that slot, clock source MIDI USB.
 
 **→ Librarian** in the editor (beside Take) copies the pattern into the right set, into the first empty
@@ -139,7 +142,7 @@ and moves don't derail the playing step).
   position exactly. Set the TD-3 to external / MIDI clock.
 
 **Without a TD-3** (none chosen, or it does not answer) the app is the sequencer: **▶ Play** plays the song on
-**Ext. out** (Config → MIDI, with **Notes** on), at the BPM or, with **Ext sync** on, from the next 1 of the other
+the **Notes** output (Config), at the BPM or, with **External sync**, from the next 1 of the other
 program. Nothing is written to any slot.
 
 A fresh start (clock after a pause, or the app's own start) begins at the first step. Every song

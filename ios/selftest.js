@@ -23,6 +23,7 @@
         if (o) { s.value = o.value; s.dispatchEvent(new Event('change')); } return !!o;
       };
       r.syncPorts = pick('syncSel') && pick('syncOutSel');
+      r.syncOnly = Array.from(document.getElementById('clockOutSel').options).some(function (x) { return x.textContent === 'Other iPad apps: sync'; });
       window.webkit.messageHandlers.td3.postMessage({ cmd: 'testclock' });
       await wait(3000);
       r.bpm = S.sync ? S.sync.tempo.bpm(performance.now()) : null; r.running = !!(S.sync && S.sync.in.run);
@@ -66,7 +67,7 @@
       var x = document.getElementById('syncSel'); x.value = ''; x.dispatchEvent(new Event('change'));
       S.edit = TD3.emptyPattern(16);
       S.edit.steps.forEach(function (s, i) { s.mode = 'note'; s.note = 36 + i; });
-      document.getElementById('syncOutNotes').checked = true; document.getElementById('bpm').value = 120;
+      document.getElementById('bpm').value = 120;
       if (!player) startPlay();
       return;
     }

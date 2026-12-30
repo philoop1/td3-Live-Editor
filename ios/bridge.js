@@ -1,6 +1,6 @@
 // iPad app: Web MIDI, saving and clipboard for the page (web/v2), which stays as it is.
 // Injected before the page's scripts; the other side is App.swift.
-//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first} {cmd:'clear', id}
+//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first, mute} {cmd:'clear', id}
 //                {cmd:'save', name, b64} {cmd:'copy', text}
 //   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
 //                __td3.saved(ok, text)
@@ -15,8 +15,11 @@
       open: function () { return Promise.resolve(o); }, close: function () { return Promise.resolve(o); } };
     if (type === 'input') o.onmidimessage = null;
     else {
-      o.send = function (data, t) {
+      o.syncOnly = p.name === 'Other iPad apps: sync';          // the app's own second port, see createAppPorts in App.swift
+      o.silent = function (data, t) { if (t) o.send(data, t, true); };      // only for keeper.js: the beat of notes that go out without a clock
+      o.send = function (data, t, mute) {
         var m = { cmd: 'send', id: o.id, d: Array.prototype.slice.call(data) };
+        if (mute) m.mute = true;
         if (data[0] === 0xFA || data[0] === 0xFC) filled = -1;
         if (t) {
           if (t < filled - 4) return;                             // the app has played it, see keeper.js

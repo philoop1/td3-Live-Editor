@@ -194,7 +194,7 @@
     // the song's Timing and BPM: the plugin's "Takt" menu sets them
     + ' label:has(> #sgMode), label:has(> #sgBpm),'
     // In / Out: the plugin has one TD-3 port (Config: "TD-3 port"), the page's selects only show "TD-3 (VST)"
-    + ' label:has(> #inSel), label:has(> #outSel),'
+    + ' #inSel, #outSel,'
     // "Save diagnosis" is for troubleshooting in the browser; not needed in the plugin
     + ' #diagBtn,'
     // the page's status texts (fetch / write / save, overview) are shown in the plugin's bottom bar
@@ -279,10 +279,9 @@
     port.onchange = function () { sendConfig({ port: port.value }); };
     portOut.onchange = function () { sendConfig({ port: portOut.value }); };
     var tip = 'The TD-3 of this instance - its MIDI in and out go together. For two TD-3s: two instances on two tracks.';
-    var inCh = byId('inChSel') && byId('inChSel').closest('label');
-    midi.insertBefore(el('label', { title: tip }, ['In ', port]), inCh || midi.firstChild);
-    var outCh = byId('chSel') && byId('chSel').closest('label');
-    midi.insertBefore(el('label', { title: tip }, ['Out ', portOut]), outCh || null);
+    port.title = portOut.title = tip;
+    byId('inSel').parentNode.insertBefore(port, byId('inSel'));
+    byId('outSel').parentNode.insertBefore(portOut, byId('outSel'));
     var tm = el('select', { id: 'vstTiming' }, [el('option', { value: 'trigger', text: 'Trigger' }), el('option', { value: 'ableton', text: 'Clock from Live' }), el('option', { value: 'td3', text: 'Clock from the TD-3' })]);
     tm.onchange = function () { sendConfig({ timing: tm.value }); };
     timing.appendChild(el('label', { title: 'Trigger: the TD-3 runs from its trigger input, the app follows its notes. Clock from Live: Live sends MIDI clock to the TD-3 (set it to MIDI sync) and to the app. Clock from the TD-3: the TD-3 runs on its own and the app follows its MIDI clock.' }, ['Timing ', tm]));
@@ -290,8 +289,8 @@
     cc.onchange = function () { var v = Math.max(0, Math.min(127, parseInt(cc.value, 10) || 0)); sendConfig({ cc: v }); };
     var learn = el('button', { id: 'vstLearn', text: 'Learn' });
     learn.onclick = function () { sendConfig({ learn: !learn.classList.contains('on') }); };
-    var view = byId('configView');
-    view.appendChild(el('h2', { style: 'margin-top:16px', text: 'Length 12 / 16 by CC' }));
+    var view = byId('configView').appendChild(el('div', { className: 'panel' }));
+    view.appendChild(el('h2', { text: 'Length 12 / 16 by CC' }));
     view.appendChild(el('div', { className: 'row' }, [
       el('label', { title: 'CC number on this track that switches the running slot: value >= 64 -> 12 steps, < 64 -> 16 (e.g. Groove Lines: CC 85)' }, ['CC ', cc]),
       learn,

@@ -30,8 +30,8 @@ var keeper = (function () {
   }
 
   return {
-    // The page sends something. at: when it is due, null = now. False: it has been played already.
-    page: function (id, b, at, first, now) {
+    // The page sends something. at: when it is due, null = now. mute: only the beat, nothing goes out. False: it has been played already.
+    page: function (id, b, at, first, now, mute) {
       if (b[0] === 0xFA || b[0] === 0xFC) { reset(); return true; }
       if (at == null) return true;
       if (skip) {
@@ -41,7 +41,7 @@ var keeper = (function () {
       if (first && (!cur || id === cur.id)) cur = { id: id, t0: at, ev: [], ticks: [], closed: false };
       if (!cur) return true;
       cur.heard = now;
-      cur.ev.push({ id: id, b: b, off: at - cur.t0 });
+      cur.ev.push({ id: id, b: b, off: at - cur.t0, mute: !!mute });
       if (b[0] === 0xF8 && id === cur.id) cur.ticks.push(at - cur.t0);
       return true;
     },
@@ -56,7 +56,7 @@ var keeper = (function () {
       if (behind > 0) cur.t0 += behind * dur;                      // the app itself was asleep: on with the beat, not with all it missed
       while (now >= cur.t0 + dur - 100) {
         cur.t0 += dur; rounds++;
-        for (var i = 0; i < cur.ev.length; i++) out.push([cur.ev[i].id, cur.ev[i].b, cur.t0 + cur.ev[i].off]);
+        for (var i = 0; i < cur.ev.length; i++) if (!cur.ev[i].mute) out.push([cur.ev[i].id, cur.ev[i].b, cur.t0 + cur.ev[i].off]);
       }
       filled = cur.t0 + dur; skip = true;
       return out;
@@ -65,6 +65,7 @@ var keeper = (function () {
     end: function () {
       var out = [], seen = {};
       (cur ? cur.ev : []).forEach(function (e) {
+        if (e.mute) return;
         var note = (e.b[0] & 0xF0) === 0x90, b = note ? [0x80 | e.b[0] & 15, e.b[1], 0] : e.b[0] === 0xF8 ? [0xFC] : null;
         if (b && !seen[e.id + ' ' + b]) { seen[e.id + ' ' + b] = true; out.push([e.id, b]); }
       });

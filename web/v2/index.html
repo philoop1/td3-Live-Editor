@@ -109,7 +109,19 @@
   .libBank .lbG, .libBank .lbS { display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font-weight: 600; font-size: 13px; cursor: grab; }
   .libBank .lbG { grid-row: span 2; }
   .libBank .tile { padding: 1px 2px 2px; cursor: grab; }
-  #playBtn, #libPlay, #sgArm { min-width: 84px; }   /* the swing beside it stays in place when the text changes */
+  #playBtn, #libPlay, #sgArm { min-width: 84px; }   /* what is beside it stays in place when the text changes */
+  #scaleBtn { font-weight: 600; display: inline-flex; gap: 6px; max-width: 290px; }
+  #scaleName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Config: tempo and ports, big enough for a finger */
+  #cfgTempo, #cfgMidi { font-size: 16px; }
+  #cfgTempo button, #cfgTempo select, #cfgTempo input[type=number], #cfgMidi select { min-height: 44px; padding: 6px 12px; }
+  #cfgTempo .swg { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
+  #cfgTempo .swg input { flex: 1; height: 32px; }
+  .cfgG { display: grid; grid-template-columns: 110px minmax(0, 1fr) 96px 70px; gap: 10px 14px; align-items: center; max-width: 760px; }
+  .cfgG select { width: 100%; min-width: 0; }
+  .cfgG small { display: block; color: var(--dim); font-size: 12px; }
+  .cfgG input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--note); }
+  @media (max-width: 560px) { .cfgG { grid-template-columns: 62px minmax(0, 1fr) 72px 48px; gap: 10px 8px; } }
   .swg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .swg input { width: 80px; padding: 0; accent-color: var(--note); }
   .swg b { min-width: 2.7em; font-weight: 500; }
@@ -254,7 +266,7 @@
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #extBtn.on, #mutAuto.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #mutAuto.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -311,18 +323,15 @@
 
   <div class="panel" id="editPanel">
     <div class="row" id="playRow">
-      <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the BPM; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
-      <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
-      <label>BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:70px"></label>
-      <button id="extBtn" title="External sync: start, stop and tempo come from the port chosen under Config → Ext. in (Ableton through loopMIDI). BPM then shows the real tempo.">Ext sync</button>
+      <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the tempo set under Config; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
+      <button id="scaleBtn" title="The scale that is on. Click: choose root, mother scale and mode; the marked notes (or all) move onto it"><span id="scaleName">Chromatic</span> <span id="scaleArr">▾</span></button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
-        <button id="scaleBtn" title="Pulls the marked notes (or all) onto a scale: root, mother scale, mode">Scale ▾</button>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
-        <button id="rotL" title="Rotate left: step 2 becomes step 1">◀ Rotate</button>
-        <button id="rotR" title="Rotate right: the last step becomes step 1">Rotate ▶</button>
+        <button id="rotL" title="Rotate left: step 2 becomes step 1" aria-label="Rotate left">←</button>
+        <button id="rotR" title="Rotate right: the last step becomes step 1" aria-label="Rotate right">→</button>
       </span>
       <div id="rndBox" hidden>
         <div class="scRow"><span class="scName">Presets</span><span id="rnPresets" class="scBtns"></span>
@@ -377,7 +386,7 @@
       <button id="libPlay" title="Plays the marked patterns one after another, over and over. ▶ on a pattern plays just that one">▶ Play</button>
       <button id="libEdit" disabled title="Opens the marked pattern (one) in the editor, in place of the pattern there; Undo in the editor brings that one back">→ Editor</button>
       <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
-      <label title="Tempo here. With Ext sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
+      <label title="Tempo here. With External sync the other program gives it, while it runs">BPM <input id="libBpm" type="number" min="40" max="300" style="width:62px"></label>
       <label title="Also on the TD-3: the pattern goes into this slot, what it held is saved first and comes back on Stop. The TD-3 must play this slot, clock source MIDI USB"><input id="libTd" type="checkbox"> TD-3, slot</label><select id="libSlot" title="The slot for listening on the TD-3 (the same one as for the Song)"></select>
     </div>
     <span id="libState" class="muted"></span>
@@ -416,19 +425,36 @@
   <p class="muted">+ on a tile of the chosen group or drag it here = add a bar (dropped on a bar = insert before it) · − / + = transpose · × = remove · click the name = open in the editor</p>
   <div id="tkBars"></div>
 </div>
-<div id="configView" class="panel" hidden>
-  <h2>MIDI</h2>
-  <div class="row" id="cfgMidi">
-    <label title="The TD-3">TD-3 in <select id="inSel"></select></label>
-    <label title="MIDI channel of the notes from the TD-3 (All = any channel)">Ch <select id="inChSel"></select></label>
-    <label title="The TD-3">TD-3 out <select id="outSel"></select></label>
-    <label title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to the TD-3">Ext. in <select id="syncSel"></select></label>
-    <label title="Another synth or program: it gets the same start, stop and clock as the TD-3, with Notes also the notes">Ext. out <select id="syncOutSel"></select></label>
-    <label title="The app plays the pattern in the editor on Ext. out, with or without a TD-3"><input id="syncOutNotes" type="checkbox"> Notes</label>
-    <label title="MIDI channel of the notes on Ext. out">Ch <select id="chSel"></select></label>
-    <span id="syncState" class="muted"></span>
+<div id="configView" hidden>
+  <div class="panel" id="cfgTempo">
+    <h2>Tempo</h2>
+    <div class="row">
+      <button id="tempoInt" title="Play and the tempo here">Internal</button>
+      <button id="tempoExt" title="Start, stop and tempo come from another program or device">External sync</button>
+      <label id="bpmWrap">BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:90px"></label>
+      <label id="syncWrap" title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to all outputs">From <select id="syncSel"></select></label>
+      <span id="syncState" class="muted"></span>
+    </div>
+    <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
   </div>
-  <p id="midiHint" class="warn" hidden></p>
+  <div id="cfgMidi">
+    <div class="panel">
+      <h2>Outputs</h2>
+      <div class="cfgG">
+        <span></span><span class="muted">Port</span><span class="muted">Channel</span><span class="muted">Clock</span>
+        <span>TD-3<small>hardware</small></span><select id="outSel" aria-label="TD-3 out" title="The TD-3"></select><span class="muted">–</span><span class="muted">always</span>
+        <span>Notes<small>synth</small></span><select id="syncOutSel" aria-label="Notes out" title="Another synth or program: it gets the notes of the pattern in the editor, with or without a TD-3"></select><select id="chSel" aria-label="Channel of the notes" title="MIDI channel of the notes"></select><input id="syncOutClk" type="checkbox" aria-label="Clock to the notes port" title="Start, stop and clock go to this port too">
+        <span>Sync<small>drums</small></span><select id="clockOutSel" aria-label="Sync out" title="A drum machine: it gets start, stop and clock, no notes"></select><span class="muted">no notes</span><span class="muted">always</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Input</h2>
+      <div class="cfgG">
+        <span>TD-3<small>hardware</small></span><select id="inSel" aria-label="TD-3 in" title="The TD-3"></select><select id="inChSel" aria-label="Channel of the notes from the TD-3" title="MIDI channel of the notes from the TD-3 (All = any channel)"></select><span></span>
+      </div>
+      <p id="midiHint" class="warn" hidden></p>
+    </div>
+  </div>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
 <div id="fwView" class="panel" hidden></div>
@@ -1123,7 +1149,7 @@ const SC = { root: 0, fam: null, mode: null, cust: null, base: null, last: null 
 }
 const SC_NOTES = [...Array(12).keys()].map(i => TD3.noteName(24 + i).replace(/\d+$/, ''));
 const SC_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-function scSave() { const m = SC.mode; save('td3.scale', { root: SC.root, cust: SC.cust, key: m ? TD3SCALE.FAMILIES[m.f].key : null, g: m ? m.g : 0, d: m ? m.d : 0 }); }
+function scSave() { const m = SC.mode; save('td3.scale', { root: SC.root, cust: SC.cust, key: m ? TD3SCALE.FAMILIES[m.f].key : null, g: m ? m.g : 0, d: m ? m.d : 0 }); scName(); }
 function scTargets() {
   const L = S.edit.length, notes = k => k < L && S.edit.steps[k].mode === 'note';
   const ks = [...S.sel].filter(notes).sort((a, b) => a - b);
@@ -1142,6 +1168,8 @@ function scPut(noteOf) {
 }
 // the scale that is on: { root, steps, name }, null = off
 function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
+function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; }
+scName();
 function scToggle(i) {          // a click on note i: in or out of the scale, heard at once
   const x = (i - SC.root + 12) % 12, on = scOn(), st = on ? on.steps : SC_NOTES.map((_, k) => k);
   const next = st.includes(x) ? st.filter(y => y !== x) : [...st, x].sort((a, b) => a - b);
@@ -1192,7 +1220,7 @@ function scOff() {                // back to the original notes, unless somethin
 $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
   if (open) rnOpen(null);        // one box at a time: Scale, Randomize or Mutate
-  $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleBtn').textContent = open ? 'Scale ▴' : 'Scale ▾';
+  $('scaleBox').hidden = !open; $('scaleBtn').classList.toggle('on', open); $('scaleArr').textContent = open ? '▴' : '▾';
   if (open) { SC.fam = SC.mode ? SC.mode.f : null; scRender(); $('scaleBox').scrollIntoView({ block: 'nearest' }); }
 };
 
@@ -1701,7 +1729,7 @@ function bindPorts() {
   const ids = (S.input ? S.input.id : '') + '|' + (S.output ? S.output.id : '');
   if (ids !== S.boundIds) { S.boundIds = ids; if (window.TD3CFG && TD3CFG.portsChanged) TD3CFG.portsChanged(); }
 }
-// Ext. in: MIDI clock, start and stop of another program (Ableton through loopMIDI) go on to the TD-3.
+// External sync: MIDI clock, start and stop of another program (Ableton through loopMIDI) go on to the TD-3.
 // Only this page can use the TD-3's port while it is open, so the other program cannot send there itself.
 // The ticks come in unevenly (the sender's audio blocks, a busy page): they are evened out and everything
 // leaves a fixed 20 ms later, so a page that is busy for a moment does not make a tick late.
@@ -1719,18 +1747,32 @@ function syncPorts() {
   if (hit) sel.value = hit.id;
   else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
 }
-// Ext. out: a second output with the clock, start and stop the TD-3 gets (or gives), and its notes if wanted
-S.syncOut = null; S.outNotes = new Map();
-function syncOutPorts() {
-  const sel = $('syncOutSel'), want = load('td3.syncOut'), src = S.midi.inputs.get($('syncSel').value);
+// Two more outputs beside the TD-3: Notes (S.syncOut) for a synth, with start, stop and clock if wanted,
+// and Sync (S.clockOut) for a drum machine: start, stop and clock only.
+S.syncOut = S.clockOut = null; S.outNotes = new Map();
+// up to 0.3.6 there was one, with a switch for the notes: without them it was a sync output
+if (!load('td3.syncOutNotes')) {
+  const p = load('td3.syncOut');
+  if (p) { save('td3.clockOut', p); save('td3.syncOut', null); }
+  save('td3.syncOutNotes', true);
+}
+function outPort(sel, key, fits) {
+  const want = load(key), src = S.midi.inputs.get($('syncSel').value);
   sel.innerHTML = '<option value="">off</option>';
   // back into the port the clock comes from would be a loop (on the iPad the two directions are apart)
-  const l = [...S.midi.outputs.values()].filter(p => p.id !== $('outSel').value && (window.__td3 || !src || p.name !== src.name));
+  const l = [...S.midi.outputs.values()].filter(p => p.id !== $('outSel').value && (window.__td3 || !src || p.name !== src.name) && fits(p));
   for (const p of l) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
   const hit = want && (l.find(p => p.id === want.id) || l.find(p => p.name === want.name));
   if (hit) sel.value = hit.id;
   else if (want) { const o = document.createElement('option'); o.value = ''; o.textContent = want.name + ' (not there)'; sel.appendChild(o); sel.selectedIndex = sel.options.length - 1; }
-  const port = hit || null;
+  return hit || null;
+}
+function syncOutPorts() {
+  const port = outPort($('syncOutSel'), 'td3.syncOut', p => !p.syncOnly), clock = outPort($('clockOutSel'), 'td3.clockOut', () => true);
+  if (S.clockOut !== clock) {
+    const old = S.clockOut; S.clockOut = clock;
+    if (old && old !== port) try { old.send([0xFC]); } catch (e) { /* port gone */ }      // do not leave it running
+  }
   if (S.syncOut !== port) { syncNotesOff(); S.syncOut = port; }
 }
 function syncNotesOff(t) {
@@ -1752,8 +1794,15 @@ $('syncOutSel').onchange = () => {
   const p = S.midi.outputs.get($('syncOutSel').value);
   save('td3.syncOut', p ? { id: p.id, name: p.name } : null); syncOutPorts();
 };
-$('syncOutNotes').checked = !!load('td3.syncOutNotes');
-$('syncOutNotes').onchange = () => { save('td3.syncOutNotes', $('syncOutNotes').checked); syncNotesOff(); };
+$('clockOutSel').onchange = () => {
+  const p = S.midi.outputs.get($('clockOutSel').value);
+  save('td3.clockOut', p ? { id: p.id, name: p.name } : null); syncOutPorts();
+};
+$('syncOutClk').checked = load('td3.syncOutClk') !== false;
+$('syncOutClk').onchange = () => {
+  const on = $('syncOutClk').checked; save('td3.syncOutClk', on);
+  if (!on && S.syncOut && S.syncOut !== S.clockOut) S.syncOut.send([0xFC]);
+};
 function syncBind() {
   syncOutPorts();
   const port = load('td3.syncOff') ? null : S.midi.inputs.get($('syncSel').value) || null;
@@ -1788,8 +1837,7 @@ function onSync(e) {
 function syncShow() {
   const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
   if (y && y.in.free && !y.tempo.alive(performance.now()) && y.in.td !== 'wait') for (const m of y.in.feed([0xFC])) send(m);   // a clock without start / stop is gone
-  // the editor: the button, and BPM = the real tempo while the sync is on, the own one after it
-  $('extBtn').classList.toggle('on', !!y);
+  // BPM = the real tempo while the sync is on, the own one after it
   if (y && S.ownBpm == null) S.ownBpm = f.value;
   if (!y && S.ownBpm != null) { f.value = S.ownBpm; S.ownBpm = null; }
   // the Play button: while the other program runs it stops the TD-3, or starts it on the next 1
@@ -1798,22 +1846,30 @@ function syncShow() {
     $('playBtn').textContent = td === 'play' ? '■ Stop' : td === 'wait' ? (b ? '… on 1' : '… waits') : '▶ Play'; $('playBtn').classList.toggle('on', td !== 'stop');
   }
   f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
-  $('syncState').textContent = !y ? ($('syncSel').value ? 'Ext. in: off (Ext sync in the editor)' : '') : 'Ext. in: ' + (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  const want = load('td3.syncIn');
+  $('syncState').textContent = !S.ext ? '' : !y ? (want ? `“${want.name}” is not there` : 'choose the port') + ': Play uses the BPM here'
+    : (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
+  $('tempoInt').classList.toggle('on', !S.ext); $('tempoExt').classList.toggle('on', S.ext);
+  $('tempoInt').setAttribute('aria-pressed', !S.ext); $('tempoExt').setAttribute('aria-pressed', S.ext);
+  $('bpmWrap').hidden = !!y; $('syncWrap').hidden = !S.ext;
 }
 setInterval(() => { if (S.sync) syncShow(); }, 500);
-$('extBtn').onclick = () => {
-  if (!S.sync && !(S.midi && $('syncSel').value)) {        // nothing to switch on yet
-    const want = load('td3.syncIn');
-    alert(want ? `The port “${want.name}” is not there. Start loopMIDI, or choose another port under Config → Ext. in.` : 'Choose the port first: Config → Ext. in (Ableton: a loopMIDI port with Sync on).');
-    showView('config'); return;
-  }
-  save('td3.syncOff', !!S.sync); syncBind();
+S.ext = !load('td3.syncOff') && !!load('td3.syncIn');          // External sync is chosen, its port may be missing
+for (const [id, on] of [['tempoInt', false], ['tempoExt', true]]) $(id).onclick = () => {
+  S.ext = on; save('td3.syncOff', !on);
+  if (S.midi) syncBind(); else syncShow();
+};
+$('bpm').value = load('td3.bpm') || 128;
+$('bpm').onchange = () => {
+  if (S.sync) return;
+  $('bpm').value = Math.min(300, Math.max(40, Number($('bpm').value) || 128)); save('td3.bpm', Number($('bpm').value));
 };
 $('syncSel').onchange = () => {
   const p = S.midi.inputs.get($('syncSel').value);
-  save('td3.syncIn', p ? { id: p.id, name: p.name } : null); save('td3.syncOff', false);
+  S.ext = true; save('td3.syncIn', p ? { id: p.id, name: p.name } : null); save('td3.syncOff', false);
   syncPorts(); syncBind();
 };
+setTimeout(syncShow, 0);
 // raw log of everything except clock (clock is counted), for the diagnosis file
 const rawLog = []; let clockCount = 0;
 function onMidi(e) {
@@ -1822,10 +1878,10 @@ function onMidi(e) {
   else { rawLog.push([Math.round(e.timeStamp), clockCount, hex(d)]); if (rawLog.length > 4000) rawLog.splice(0, 1000); }
   if (d[0] === 0xF0) return onSysex(d);
   if (d[0] === 0xFC) sgTdStopped();
-  if (S.syncOut) {
-    if ((d[0] & 0xE0) === 0x80) { if ($('syncOutNotes').checked && (solo.n < 0 || soloSong())) syncOutNote(d); }   // while the app gives the clock it plays the notes itself
+  if (S.syncOut || S.clockOut) {
+    if ((d[0] & 0xE0) === 0x80) { if (S.syncOut && (solo.n < 0 || soloSong())) syncOutNote(d); }   // while the app gives the clock it plays the notes itself
     // the TD-3 runs on its own clock: that one goes out (else send() has sent it already)
-    else if (d[0] >= 0xF8 && d[0] <= 0xFC && !player && !SG.clock && !(S.sync && S.sync.in.run)) S.syncOut.send(Array.from(d));
+    else if (d[0] >= 0xF8 && d[0] <= 0xFC && !player && !SG.clock && !(S.sync && S.sync.in.run)) extClock(Array.from(d));
   }
   if ((d[0] & 0xE0) === 0x80 && S.inCh >= 0 && (d[0] & 15) !== S.inCh) return;   // notes on another channel
   if (d[0] === 0xF8) { if (!S.lastClockT || e.timeStamp - S.lastClockT > 1000) noteClock.reset(); S.lastClockT = e.timeStamp; }
@@ -1862,7 +1918,7 @@ if (navigator.requestMIDIAccess) {
 function midiShutdown() {
   if (S.unloading) return;
   S.unloading = true;
-  try { if (player) stopPlay(); syncOff(); syncNotesOff(); S.syncOut = null; } catch (e) {}
+  try { if (player) stopPlay(); syncOff(); syncNotesOff(); S.syncOut = S.clockOut = null; } catch (e) {}
   try {
     if (S.midi) {
       S.midi.onstatechange = null;
@@ -1914,12 +1970,19 @@ function midiOut(data, t) {
   if (data[0] === 0xFC) sgTdStopped();
   if (data[0] === 0xFA || data[0] === 0xFC) { exact.q = exact.q.filter(m => !m.port); solo.sw = solo.d = 0; }
   if (S.output && data[0] !== 0xF8) S.output.send(data, t);
-  if (S.syncOut && data[0] >= 0xF8) S.syncOut.send(data, t);
+  if (data[0] >= 0xF8) extClock(data, t);
   soloStep(data, t);
   if (S.output && data[0] === 0xF8) outLater(S.output, data, t);
 }
-// Swing: the TD-3 gets its clock ticks shifted, so that its steps swing; on Ext. out the notes swing and the clock
-// stays straight. A swung tick is never early, so it works with the clock of another program too.
+// start, stop and clock for the other two outputs; the same port chosen for both gets them once
+function extClock(data, t) {
+  const to = S.syncOut, ck = S.clockOut;
+  if (to && (to === ck || $('syncOutClk').checked)) to.send(data, t);
+  else if (to && to.silent) to.silent(data, t);           // iPad: keeper.js needs the beat of the notes
+  if (ck && ck !== to) ck.send(data, t);
+}
+// Swing: the TD-3 gets its clock ticks shifted, so that its steps swing; on the Notes output the notes
+// swing, the clock there and on the Sync output stays straight. A swung tick is never early, so it works with the clock of another program too.
 const SW = { v: Math.min(75, Math.max(50, Number(load('td3.swing')) || 50)) };
 function swingShow() { document.querySelectorAll('.swg').forEach(l => { l.querySelector('input').value = SW.v; l.querySelector('b').textContent = SW.v + ' %'; }); }
 document.querySelectorAll('.swg input').forEach(i => {
@@ -1939,7 +2002,7 @@ function outLater(port, data, t) {
   if (!exact.worker) { if (data[0] < 0xF8) solo.last = Math.max(solo.last, at); port.send(data, at); return; }
   exactPut({ data, t: at, port });
 }
-// With Notes on the app plays the editor's pattern itself on Ext. out, to the clock it sends or passes on.
+// The app plays the editor's pattern itself on the Notes output, to the clock it sends or passes on.
 // Only in a song on the TD-3 the notes come from there: the editor then shows another pattern.
 // Without a TD-3 nothing comes back: the play head follows this clock too
 const soloSong = () => !!(S.output && SG.mode !== 'solo' && (SG.follower || SG.later));
@@ -1962,7 +2025,7 @@ function soloStep(d, t) {
   const i = Math.floor(solo.n / st), start = solo.n++ % st === 0;
   if (sg) { if (start) sg.head(i, t); } else soloHead(i);
   for (const o of solo.off) o.left--;
-  if (start && S.syncOut && ($('syncOutNotes').checked || sg && sg.lib) && !soloSong()) {
+  if (start && S.syncOut && !soloSong()) {
     // the step after the last one is the first of what comes next: slides and ties go on over the border
     const nx = i + 1 < p.length ? p.steps[i + 1] : ((sg ? sg.peek() : p) || TD3.emptyPattern(16)).steps[0];
     const r = TD3.stepVoice(solo.v, p.steps[i], nx);
@@ -1997,7 +2060,7 @@ $('playBtn').onclick = () => {
   else if (S.sync && !SG.clock) {
     const y = S.sync; y.last = Math.max(y.last, performance.now());
     for (const m of y.in.toggle()) send(m, y.last);
-    if (y.in.td === 'wait' && !y.tempo.bpm(performance.now())) $('sysState').textContent = `Ext sync: waits for the clock from “${y.port.name}”. To play without it, switch Ext sync off.`;
+    if (y.in.td === 'wait' && !y.tempo.bpm(performance.now())) $('sysState').textContent = `External sync: waits for the clock from “${y.port.name}”. To play without it: Config → Tempo → Internal.`;
     syncShow();
   } else { if (SG.mode === 'solo') sgStop(); startPlay(); }
 };
@@ -2033,7 +2096,7 @@ function stopPlay() {
   if (!player) return;
   clearInterval(player.timer);
   if (S.output && S.output.clear) S.output.clear();
-  if (S.syncOut && S.syncOut.clear) S.syncOut.clear();
+  for (const p of [S.syncOut, S.clockOut]) if (p && p.clear) p.clear();
   exact.q.length = 0;
   send([0xFC]);
   player = null; S.playPos = -1;
@@ -2875,7 +2938,7 @@ function libWrite(s) {
     libSay(bad.length ? `not stored on the TD-3: ${bad.map(i => slotName(i >> 4, i & 15)).join(', ')}` : `${diff.length} pattern${diff.length > 1 ? 's' : ''} written and checked ` + new Date().toLocaleTimeString());
   });
 }
-// ---- listening: the pattern goes to Ext. out, and if wanted into one slot of the TD-3 (given back on Stop)
+// ---- listening: the pattern goes to the Notes output, and if wanted into one slot of the TD-3 (given back on Stop)
 for (let i = 0; i < 64; i++) { const o = document.createElement('option'); o.value = i; o.textContent = slotName(i >> 4, i & 15); $('libSlot').appendChild(o); }
 $('libBpm').value = load('td3.libBpm') || 128; $('libBpm').onchange = () => save('td3.libBpm', Number($('libBpm').value));
 $('libTd').checked = !!load('td3.libTd'); $('libTd').onchange = () => { save('td3.libTd', $('libTd').checked); libStop(); };
@@ -2925,8 +2988,8 @@ async function libPlay(items) {
   if (LB.busy) return;
   if (SG.follower) { libSay('stop the song first'); return; }
   const td = $('libTd').checked;
-  if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on Ext. out'); return; }
-  if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → Ext. out, or tick “TD-3, slot”'); return; }
+  if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on the Notes output'); return; }
+  if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → Outputs → Notes, or tick “TD-3, slot”'); return; }
   if (player) stopPlay();
   if (td) {
     LB.busy = true;
@@ -3201,7 +3264,7 @@ const sgNoTd = () => !S.output || !S.input;
 function sgModeUi() {
   const m = $('sgMode').value;
   const solo = sgNoTd(), unused = !solo && (m === 'clock' || m === 'ram');
-  $('sgHelp').textContent = solo ? 'No TD-3 chosen: ▶ Play plays the song itself, on Ext. out (Config, with Notes on) – at the BPM here, or with Ext sync from the next 1 of the other program.' : SG_HELP[m];
+  $('sgHelp').textContent = solo ? 'No TD-3 chosen: ▶ Play plays the song itself, on the Notes output (Config) – at the BPM here, or with External sync from the next 1 of the other program.' : SG_HELP[m];
   // not used with TD-3 clock / RAM: dashed border (readable, no dimming)
   $('sgBpm').style.borderStyle = unused ? 'dashed' : '';
   $('sgBpm').title = unused ? 'Not used in this timing mode (the TD-3 sets the tempo)' : '';
@@ -3580,7 +3643,7 @@ async function sgArm() {
     }
   } catch (e) {
     sgState(e.message, 'bad');
-    if (e.message === 'no reply' && await sgAsk('The TD-3 does not answer. Play the song without it, on Ext. out?', 'Play')) sgSolo();
+    if (e.message === 'no reply' && await sgAsk('The TD-3 does not answer. Play the song without it, on the Notes output?', 'Play')) sgSolo();
     return;
   }
   if (ovIsCur(slot.g, slot.p)) { $('autoWrite').checked = false; $('sysState').textContent = 'the editor slot is the song slot now – open it again before editing'; }
@@ -3614,8 +3677,8 @@ async function sgArm() {
   sgLog(`ready (${$('sgMode').selectedOptions[0].textContent}): step 1 written to ${name} – play it looping, ${how}`, 'wr');
   renderSongList();
 }
-// Without a TD-3 the app is the sequencer: soloStep plays the song on Ext. out, to the clock of
-// Ext sync or an own one at the BPM. This object stands in for the follower.
+// Without a TD-3 the app is the sequencer: soloStep plays the song on the Notes output, to the clock of
+// External sync or an own one at the BPM. This object stands in for the follower.
 function sgSolo() {
   if (!SG.song.length) { sgAsk('The song is empty – drag patterns from the overview into it first.', null); return; }
   if (player) stopPlay();
@@ -3645,9 +3708,8 @@ function sgSolo() {
   };
   SG.mode = 'solo'; solo.n = -1; solo.off = []; syncNotesOff();      // the editor's pattern ends, the song waits for its start
   sgBtn();
-  if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → Ext. out, and Notes', 'bad');
-  else if (!$('syncOutNotes').checked) sgLog('nothing to hear yet: switch Notes on under Config, beside Ext. out', 'bad');
-  if (S.sync) { sgState('waits for the start', 'good'); sgLog(`ready, without a TD-3: starts with ${S.sync.port.name} (Ext sync)`, 'wr'); }
+  if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → Outputs → Notes', 'bad');
+  if (S.sync) { sgState('waits for the start', 'good'); sgLog(`ready, without a TD-3: starts with ${S.sync.port.name} (External sync)`, 'wr'); }
   else sgLog(`the app plays the song${S.syncOut ? ' on ' + S.syncOut.name : ''}, ${$('sgBpm').value} BPM`, 'wr');
   soloRun(!!S.sync, sgMsps);
   renderSongList();
@@ -3672,7 +3734,7 @@ function sgSoloStop(t) {
   const y = S.sync;
   if (SG.clock) { clearInterval(SG.clock.timer); SG.clock = null; }
   else if (y && y.in.td !== 'stop') y.in.toggle();
-  if (t == null) for (const p of [S.output, S.syncOut]) if (p && p.clear) p.clear();
+  if (t == null) for (const p of [S.output, S.syncOut, S.clockOut]) if (p && p.clear) p.clear();
   exact.q.length = 0;
   midiOut([0xFC], t); syncShow();
 }
@@ -3857,21 +3919,25 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 // dotted outline. Keys are CSS selectors (checked from the element under the pointer upwards).
 const HELP = {
   '#helpBtn': ['Help', 'On: point at anything to see what it does. Click again to switch it off.'],
-  'label:has(> #inSel)': ['TD-3 in', 'The MIDI input the TD-3 is connected to.'],
-  'label:has(> #inChSel)': ['In channel', 'Only notes on this channel are read (All = any channel).'],
-  'label:has(> #syncSel)': ['Ext. in', 'Start, stop and tempo from another program, for example Ableton: make a port in loopMIDI, switch Sync on for it under Output Ports in Live, choose it here. The TD-3 must take its clock from USB.'],
-  'label:has(> #syncOutSel)': ['Ext. out', 'Another synth or program, not the TD-3: it gets the same start, stop and clock as the TD-3. If the TD-3 runs on its own clock, that clock.'],
-  'label:has(> #syncOutNotes)': ['Notes', 'The app plays the pattern in the editor on Ext. out while Play or Ext sync runs, with or without a TD-3. If the TD-3 runs on its own clock, or plays a song, its own notes go out.'],
-  'label:has(> #outSel)': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
-  'label:has(> #chSel)': ['Channel of the notes', 'The MIDI channel of the notes on Ext. out. The other synth must listen to the same one.'],
+  '#inSel': ['TD-3 in', 'The MIDI input the TD-3 is connected to.'],
+  '#inChSel': ['In channel', 'Only notes on this channel are read (All = any channel).'],
+  'label:has(> #syncSel)': ['From', 'Start, stop and tempo from another program, for example Ableton: make a port in loopMIDI, switch Sync on for it under Output Ports in Live, choose it here. The TD-3 must take its clock from USB.'],
+  '#syncOutSel': ['Notes', 'Another synth or program, not the TD-3: the app plays the pattern in the editor on it while Play or External sync runs, with or without a TD-3. If the TD-3 runs on its own clock, or plays a song, its own notes go out.'],
+  '#syncOutClk': ['Clock', 'On: this port gets start, stop and clock as well as the notes.'],
+  '#clockOutSel': ['Sync', 'A drum machine or another device that shall run along: start, stop and clock, no notes. The clock stays straight, also with Swing.'],
+  '#tempoInt': ['Internal', 'Play in the editor starts and stops, at the BPM here.'],
+  '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
+  'label:has(> #bpm)': ['BPM', 'The tempo of Play in the editor.'],
+  '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
+  '#chSel': ['Channel of the notes', 'The MIDI channel of the notes on the Notes output. The other synth must listen to the same one.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],
   '#tabLib': ['Librarian', 'Two full sets of 64 patterns side by side. Move patterns or whole banks between them, then write the result to the TD-3.'],
   '#toLib': ['→ Librarian', 'Copies this pattern into the right set of the Librarian, into its first empty place (from bank I, 1 A on). The button shows where it went. Nothing there is overwritten, the TD-3 is not touched.'],
   '#libEdit': ['→ Editor', 'Opens the marked pattern in the editor, in place of the pattern there (Undo in the editor brings it back). With Auto-write it also goes into the slot that is open in the editor.'],
-  '#libPlay': ['Play', 'Plays the marked patterns one after another, over and over: on Ext. out (Config), and on the TD-3 if ticked. ▶ on a pattern plays just that one; another ▶ meanwhile changes over when the bar is done.'],
-  'label:has(> #libBpm)': ['BPM', 'The tempo for listening. While Ext sync is on and the other program runs, that one gives it.'],
+  '#libPlay': ['Play', 'Plays the marked patterns one after another, over and over: on the Notes output (Config), and on the TD-3 if ticked. ▶ on a pattern plays just that one; another ▶ meanwhile changes over when the bar is done.'],
+  'label:has(> #libBpm)': ['BPM', 'The tempo for listening. While External sync is on and the other program runs, that one gives it.'],
   'label:has(> #libTd)': ['TD-3, slot', 'Listen on the TD-3: the pattern is written into the slot beside it, what the slot held is saved first and written back on Stop. The TD-3 must play this slot, with clock source MIDI USB.'],
   '#libSlot': ['Slot', 'The slot for listening on the TD-3, the same one as for the Song.'],
   '#libSets .lpv': ['▶', 'Listen to this pattern, over and over. Again = stop.'],
@@ -3926,15 +3992,14 @@ const HELP = {
   '#fetchBtn': ['Fetch', 'Reads the chosen slot from the TD-3 into the editor.'],
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
-  '#scaleBtn': ['Scale', 'Choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. A click on a mother scale only shows its modes, the scale you hear stays until you choose one. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click Scale again to close the menu.'],
+  '#scaleBtn': ['Scale', 'Shows the scale that is on, Chromatic = all twelve notes. Click: choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. A click on a mother scale only shows its modes, the scale you hear stays until you choose one. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click it again to close the menu.'],
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
-  '#rotL': ['◀ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
-  '#rotR': ['Rotate ▶', 'Shifts all steps right: the last step becomes step 1.'],
-  '.swg': ['Swing', 'Every second 16th comes later: 50 % = straight, about 57 % light, 66 % like triplets. Double click = 50 %. One value for the editor, the song and the Librarian. On Ext. out the notes swing, its clock stays straight. The TD-3 swings through its clock, so it needs clock source MIDI USB. Triplet patterns stay straight.'],
-  '#extBtn': ['Ext sync', 'On: another program (Ableton) starts and stops the TD-3 and gives the tempo, BPM shows the real one. While it runs, Stop stops the TD-3 at once and Play starts it on the next 1. Off: Play and BPM here. The port is chosen under Config, Ext. in.'],
-  '#playBtn': ['Play', 'Space bar = Play / Stop. Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the BPM. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
+  '#rotL': ['← Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
+  '#rotR': ['Rotate →', 'Shifts all steps right: the last step becomes step 1.'],
+  '.swg': ['Swing', 'Every second 16th comes later: 50 % = straight, about 57 % light, 66 % like triplets. Double click = 50 %. One value for the editor, the song and the Librarian. On the Notes output the notes swing; the clock there and on Sync stays straight. The TD-3 swings through its clock, so it needs clock source MIDI USB. Triplet patterns stay straight.'],
+  '#playBtn': ['Play', 'Space bar = Play / Stop. Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the tempo set under Config. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with the name and folder you choose.'],
@@ -3948,7 +4013,7 @@ const HELP = {
   'label:has(> #sgMode)': ['Timing', 'How the song player knows where the TD-3 is (the editor itself follows the TD-3 through its memory automatically with plus and the Live switch on). TD-3 clock: from its MIDI clock. Trigger: from its notes alone. App clock: the app sends Start and clock when you arm a song (TD-3 on sync source USB). TD-3 RAM (plus): the app reads the playing step straight from the TD-3 memory, works with any sync source, needs the plus firmware. None of them starts the TD-3 by itself; the Play button in the editor does that.'],
   'label:has(> #sgBpm)': ['BPM', 'Tempo for App clock and for a song without a TD-3, start tempo for Trigger.'],
   'label:has(> #sgLoop)': ['Loop song', 'After the last step the song starts again.'],
-  '#sgArm': ['Play', 'Space bar = Play / Stop. With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on Ext. out. While it waits or plays: stop, and the slot gets its old pattern back. After the end of a song that happens by itself once the TD-3 stops.'],
+  '#sgArm': ['Play', 'Space bar = Play / Stop. With a TD-3: saves the slot, writes song step 1 into it and follows the TD-3 from then on. Without a TD-3 the app plays the song itself on the Notes output. While it waits or plays: stop, and the slot gets its old pattern back. After the end of a song that happens by itself once the TD-3 stops.'],
   '#sgState': ['Song state', 'What the player waits for, and which step plays.'],
   '#sgClear': ['Clear song', 'Removes all steps from the song.'],
   '#sgSaveBtn': ['Save song', 'Saves the song as a .json file, each step with its whole pattern.'],
