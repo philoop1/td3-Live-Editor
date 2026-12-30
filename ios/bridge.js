@@ -46,6 +46,7 @@
     setTimeout(function () { el.remove(); }, 4000);
   }
   var offset = null;      // the page's clock minus the host's, from the quickest delivery so far
+  var zoomed = function () {};      // the app has set the zoom of the view, see below
   window.__td3 = {
     ports: function (o) {
       var a = sync(access.inputs, 'input', o.inputs), b = sync(access.outputs, 'output', o.outputs);
@@ -65,7 +66,8 @@
       }
     },
     tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
-    zoomed: function (v) { window.__zoom = v; },      // self-test
+    zoomed: function (v) { zoomed(v); },
+    testzoomed: function (v) { window.__zoom = v; },      // self-test
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
   navigator.requestMIDIAccess = function () {
@@ -99,8 +101,31 @@
     var tabs = ['tabEditor', 'tabOver', 'tabConfig', 'tabLib'].map(function (id) { return document.getElementById(id); }).filter(Boolean), shown = '';
     function view() {
       var on = tabs.find(function (t) { return t.classList.contains('on'); });
-      if (on && on.id !== shown) { shown = on.id; post({ cmd: 'view', name: shown }); }
+      if (!on || on.id === shown) return;
+      var first = !shown;
+      if (!first) scales[shown] = scale() > 1.01 ? scale() : 1;
+      var name = shown = on.id;
+      post({ cmd: 'view', name: name });
+      if (first) return;
+      // The view changes at once, its zoom a little later: out of sight until both fit. Not needed where both are at normal size.
+      if (scales[name] !== 1 || scale() > 1.01) {
+        document.body.style.opacity = '0';
+        clearTimeout(cover); cover = setTimeout(uncover, 500);
+      }
+      requestAnimationFrame(function () { requestAnimationFrame(function () { if (shown === name) post({ cmd: 'settle' }); }); });
     }
+    var scales = {}, cover = 0;
+    function scale() { return window.visualViewport ? visualViewport.scale : 1; }
+    function uncover() { clearTimeout(cover); document.body.style.opacity = ''; }
+    zoomed = function (v) {
+      var name = shown, left = 15;
+      scales[name] = v > 1.01 ? v : 1;
+      (function look() {
+        if (shown !== name) return;
+        if (Math.abs(scale() - v) < 0.02 || --left < 0) requestAnimationFrame(function () { if (shown === name) uncover(); });
+        else requestAnimationFrame(look);
+      })();
+    };
     tabs.forEach(function (t) { new MutationObserver(view).observe(t, { attributes: true, attributeFilter: ['class'] }); });
     view();
     // the page's port hints talk about browsers

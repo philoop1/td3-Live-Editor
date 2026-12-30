@@ -393,7 +393,7 @@ final class Zooms {
     private let scroll: UIScrollView
     private var spots: [String: [Double]] = UserDefaults.standard.dictionary(forKey: "zooms") as? [String: [Double]] ?? [:]
     private var view = "", seen = Spot(), since = Date(), quiet = Date()
-    private var active = true
+    private var active = true, settled = false
 
     init(_ scroll: UIScrollView) {
         self.scroll = scroll
@@ -405,10 +405,19 @@ final class Zooms {
         if active, Date() > quiet, !view.isEmpty { keep(seen) }     // left at once after zooming: a tap on a tab is no gesture
         let started = view.isEmpty        // the page has only just loaded and needs longer
         view = name
-        restore(after: started ? 1.5 : 0.4)
+        settled = false
+        if started { restore(after: 1.5) } else { quiet = Date().addingTimeInterval(1); later(0.4) }
     }
-    func away() { active = false }
-    func back() { active = true; restore() }
+    /// The page has hidden the old view, so nobody sees the change. Returns the zoom the page waits for.
+    func settle() -> Double {
+        settled = true
+        if active { apply() }
+        return Double(scroll.zoomScale)
+    }
+    /// On the way out: no pinch any more, and the right zoom before iPadOS takes the picture it shows on the way back.
+    func away() { active = false; scroll.pinchGestureRecognizer?.isEnabled = false; apply() }
+    func hidden() { apply() }
+    func back() { active = true; settled = false; scroll.pinchGestureRecognizer?.isEnabled = true; restore() }
 
     private func look() {
         guard active, Date() > quiet, !view.isEmpty, !scroll.isZooming, !scroll.isZoomBouncing, !scroll.isTracking else { return }
@@ -426,9 +435,12 @@ final class Zooms {
     private func restore(after wait: Double = 0.4) {
         quiet = Date().addingTimeInterval(wait + 0.6)
         apply()
+        later(wait)
+    }
+    private func later(_ wait: Double) {
         let name = view
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in      // the page may still settle in its window
-            guard let self = self, self.view == name, self.active, !self.scroll.isZooming else { return }
+            guard let self = self, self.view == name, self.active, !self.settled, !self.scroll.isZooming else { return }
             self.apply()
         }
     }
@@ -525,6 +537,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     /// Where that does not help the keeper plays on.
     private func background(_ on: Bool) {
         if !on {
+            zooms.hidden()
             note()
             if pageEnded { for e in keeper.end() { midi.send(e.uid, e.bytes, at: nil, now: nil) } }
             pageEnded = false
@@ -537,7 +550,10 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         }
         pulse?.cancel(); pulse = nil; waitingSince = nil
         away = (Date(), Date(), 0, keeper.rounds, answers)
-        if selftest { web.scrollView.setZoomScale(1.5, animated: false) }       // must be gone in front again
+        if selftest { web.scrollView.setZoomScale(1.5, animated: false) }       // must be gone before the picture is taken
+        let pulled = web.scrollView.zoomScale
+        zooms.hidden()
+        if selftest { try? "\(pulled) \(web.scrollView.zoomScale)".write(to: documents.appendingPathComponent("zoom.txt"), atomically: true, encoding: .utf8) }
         guard mayStayAwake else { return }
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         t.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(2))
@@ -638,10 +654,11 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
         case "view": zooms.show(o["name"] as? String ?? "")
+        case "settle": call("zoomed", [zooms.settle()])
         case "testzoom":        // self-test: v = zoom like two fingers do, without it: how far is it zoomed
             if selftest {
                 if let v = o["v"] as? NSNumber { web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }
-                call("zoomed", [Double(web.scrollView.zoomScale)])
+                call("testzoomed", [Double(web.scrollView.zoomScale)])
             }
         case "testclock": if selftest { midi.testClock() }
         case "selftest":

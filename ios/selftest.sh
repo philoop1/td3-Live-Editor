@@ -34,11 +34,12 @@ again() {
   for _ in $(seq 40); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
 background "as it is"; KEPT=$NOTES
-# Back in front: the page, zoomed in behind the other app, must be as it was in front (selftest.js left the editor at 1.2)
+# The page, zoomed in on the way out, must be as it was before iPadOS takes its picture, and back in front (selftest.js left the editor at 1.2)
 AWAY="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
 xcrun simctl launch "$DEV" $ID >/dev/null; sleep 5
+PULLED="$(cat "$DOCS/zoom.txt" 2>/dev/null || echo none none)"
 BACK="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
-echo "::notice title=Zoom::behind another app ${AWAY##* }, in front again ${BACK##* }"
+echo "::notice title=Zoom::on the way out ${PULLED% *} -> ${PULLED#* }, behind another app ${AWAY##* }, in front again ${BACK##* }"
 cp "$DOCS/selftest.json" "$DOCS/first.json"
 again -soundonly; background "sound only"
 again -asleep; background "without StayAwake"
@@ -56,7 +57,7 @@ xcrun simctl shutdown "$DEV" || true
 even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
 even "$FRONT" && even "$ASLEEP" && even "$AGAIN" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
-[ "${AWAY##* }" = 1.5 ] && echo "${BACK##* }" | awk '{ exit !($1 > 1.15 && $1 < 1.25) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
+echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
 import json, os, sys
 docs = os.environ['DOCS']
