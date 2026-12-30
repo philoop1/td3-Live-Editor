@@ -37,6 +37,7 @@
       // everything for seconds. Then the round is repeated; the report shows whether the page alone stood or the app too.
       var stood = false;
       var go = async function (id) {
+        await zoom();               // the app's longest standstill counts from here
         var seen = [], t0 = performance.now(), last = t0, gap = 0, dark = 0;
         document.getElementById(id).click();
         while (performance.now() - t0 < 1500) {
@@ -44,22 +45,22 @@
           var now = performance.now(); gap = Math.max(gap, now - last); last = now;
           if (document.body.style.opacity === '0') dark = now - t0; else seen.push(visualViewport.scale);
         }
-        r.jump = Math.max(r.jump || 0, Math.max.apply(null, seen) - Math.min.apply(null, seen));
+        var jump = Math.max.apply(null, seen) - Math.min.apply(null, seen);
         var z = await zoom();
-        if (gap > 400) { stood = true; r.stood.push(id + ': page ' + Math.round(gap) + ' ms, app ' + Math.round(window.__stood * 1000) + ' ms'); }
-        else r.dark = Math.max(r.dark || 0, Math.round(dark));
+        if (gap > 400 || window.__stood > 1.4) { stood = true; r.jumpStood = Math.max(r.jumpStood || 0, jump); r.stood.push(id + ': page ' + Math.round(gap) + ' ms, app ' + Math.round(window.__stood * 1000) + ' ms'); }
+        else { r.jump = Math.max(r.jump || 0, jump); r.dark = Math.max(r.dark || 0, Math.round(dark)); }
         return z;
       };
       r.stood = [];
-      for (r.rounds = 1; r.rounds <= 4; r.rounds++) {
-        stood = false;
+      for (r.rounds = 1; r.rounds <= 6; r.rounds++) {
+        stood = false; r.dark = 0;
         r.zooms = [await go('tabEditor')]; await zoom(1.2);
         r.zooms.push(await go('tabOver')); await zoom(1.4);
         r.zooms.push(await go('tabEditor'), await go('tabConfig'), await go('tabOver'), await go('tabEditor'));
         // later rounds and runs start with what the one before left; a round that stood may have left the first two otherwise
         r.zoomOk = !stood && r.jump < 0.02 && r.dark > 0 && r.dark < 450 && r.zooms.slice(2).join() === '1.2,1,1.4,1.2'
           && [1, 1.2].indexOf(r.zooms[0]) >= 0 && [1, 1.4].indexOf(r.zooms[1]) >= 0;
-        if (r.zoomOk) break;      // the machine can stand still while a zoom is kept, too; a jump counts from every round
+        if (r.zoomOk) break;      // the machine can stand still while a zoom is kept, too; a jump counts from every change without a standstill
       }
     } catch (e) { errors.push('test: ' + e.message); }
     window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });

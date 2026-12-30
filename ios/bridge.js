@@ -113,13 +113,18 @@
       // The view changes at once, its zoom a little later: out of sight until both fit. Not needed where both are at normal size.
       if (scales[name] !== 1 || scale() > 1.01) {
         document.body.style.opacity = '0';
-        clearTimeout(cover); cover = setTimeout(uncover, 500);
+        covered(name, ++cover, 60);
       }
       requestAnimationFrame(function () { requestAnimationFrame(function () { if (shown === name) post({ cmd: 'settle' }); }); });
     }
     var scales = {}, cover = 0, asked = 0;
     function scale() { return window.visualViewport ? visualViewport.scale : 1; }
-    function uncover() { clearTimeout(cover); document.body.style.opacity = ''; }
+    function uncover() { cover++; document.body.style.opacity = ''; }
+    // In case the app never answers. Counted in pictures: after a standstill a clock would show the view too early.
+    function covered(name, mine, left) {
+      if (cover !== mine || shown !== name) return;
+      if (left) requestAnimationFrame(function () { covered(name, mine, left - 1); }); else uncover();
+    }
     zoomed = function (v) {
       var name = shown, left = 24, fits = 0;
       scales[name] = v > 1.01 ? v : 1;
