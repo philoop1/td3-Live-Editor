@@ -29,3 +29,5 @@ Since 0.3.4 the app no longer depends on that: `keeper.js` runs in the app itsel
 that plays and repeats it in time while the page is asleep (`node ios/keeper.test.js`). It holds for Play in the editor.
 Auto Mutate then waits, and songs and Ext sync still need the page. `background.txt` in the app's folder says for each
 time behind another app whether the page or the app itself paused.
+The self-test also runs once with nothing that wakes the page (`-sleepy`) and compares the notes behind another app
+with those in front.
