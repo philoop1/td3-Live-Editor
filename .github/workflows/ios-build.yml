@@ -11,11 +11,13 @@ permissions:
 jobs:
   ipad:
     runs-on: macos-15-intel     # the arm64 ones (macos-15) are often taken
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Test the keeper
-        run: node ios/keeper.test.js
+      - name: Test the keeper and the plug-in's sequencer
+        run: |
+          node ios/keeper.test.js
+          clang++ -std=c++17 -O2 ios/seq.cpp ios/seq.test.cpp -o seqtest && node ios/seq.test.js ./seqtest
       - name: Build the app
         run: |
           set -o pipefail
@@ -32,5 +34,5 @@ jobs:
         if: always()
         with:
           name: selftest-screenshot
-          path: ios/build/selftest.png
+          path: ios/build/*.png
           if-no-files-found: ignore

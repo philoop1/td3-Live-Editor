@@ -5,6 +5,9 @@
 //                {cmd:'link', now, n, on, bpm, zero}      Ableton Link: on or off, tempo, where the 1 is
 //   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
 //                __td3.saved(ok, text)
+// In the plug-in (Plugin.swift) window.__host = {port, state} is there before this file:
+//   page -> app: {cmd:'host', ticks, swing, notes, mute, page}  the pattern and what the page has to find again   {cmd:'press'}
+//   app -> page: __td3.link({… tick, playing, moving})
 (function () {
   function post(o) { window.webkit.messageHandlers.td3.postMessage(o); }
   var access = { sysexEnabled: true, onstatechange: null, inputs: new Map(), outputs: new Map() };
@@ -77,6 +80,18 @@
     testzoomed: function (v, stood) { window.__zoom = v; window.__stood = stood; },      // self-test
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
+  if (window.__host) {
+    var kept = window.__host.state || {}, port0 = JSON.stringify({ id: window.__host.port, name: 'Host' });
+    // the song or project of the host has its own pattern; the rest is shared by all of them
+    try {
+      Object.keys(kept).forEach(function (k) { if (k.indexOf('td3.') === 0) localStorage.setItem(k, kept[k]); });
+      localStorage.setItem('td3.syncOut', port0); localStorage.setItem('td3.syncOutNotes', 'true'); localStorage.setItem('td3.syncOff', 'true');
+      localStorage.removeItem('td3.clockOut');
+    } catch (e) {}
+    window.__td3.host = { state: null,
+      post: function (o) { post(Object.assign({ now: performance.now() }, o)); },
+      press: function () { post({ cmd: 'press' }); } };
+  }
   navigator.requestMIDIAccess = function () {
     if (!asked) { asked = true; post({ cmd: 'start' }); }
     return started;

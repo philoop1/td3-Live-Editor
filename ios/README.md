@@ -23,11 +23,19 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
 - **Other apps** (Config > MIDI): *Other iPad apps* under Notes = apps that listen to the MIDI input "TD-3 Editor" get the
   notes (and the clock). *Other iPad apps: sync* under Sync = a drum machine app that listens to "TD-3 Editor Sync" gets
   start, stop and clock, no notes.
+- **As a plug-in (AUv3), since 0.4.0:** in hosts like Audiobus, AUM or Loopy Pro the editor is a MIDI plug-in (type `aumi`),
+  listed under MIDI and not under instruments or effects. It makes no sound: put it in front of a synth or send its MIDI there. It plays
+  when the host plays, to the host's tempo and beat, also with its window closed. Play alone works too while the host stands
+  still. The host's project keeps the pattern. Settings, Librarian and saved sets are apart from those of the app. A TD-3 can be
+  read and written from there, but gets no clock from the plug-in. When installing with Sideloadly keep the app's extensions.
 - **Zoom:** with two fingers. Editor, Patterns, Config and Librarian each keep their own, also after a change of apps.
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
 
 Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
 project needed). `selftest.*` run the app in GitHub's simulator against a made-up TD-3.
+
+`Plugin.swift`, `Plugin.plist`: the plug-in. `seq.cpp`, `seq.h`: its sequencer, checked against the page's own player with
+`node ios/seq.test.js` and the compiled `seq.test.cpp`. `PluginTest.swift`: the self-test as a host.
 
 `link.cpp`, `link.h`: Ableton Link 3.1.3 (https://github.com/Ableton/link, Copyright Ableton AG, GPL v2 or later) with
 asio (Boost Software License). `build.sh` fetches both.

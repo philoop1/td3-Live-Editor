@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleExecutable</key><string>TD3Plugin</string>
+  <key>CFBundleIdentifier</key><string>com.philoop.td3editor.plugin</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>TD-3 Editor</string>
+  <key>CFBundleDisplayName</key><string>TD-3 Editor</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <!-- the versions come from Info.plist, see build.sh -->
+  <key>CFBundleShortVersionString</key><string>0</string>
+  <key>CFBundleVersion</key><string>0</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+  <key>MinimumOSVersion</key><string>15.4</string>
+  <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.AudioUnit-UI</string>
+    <key>NSExtensionPrincipalClass</key><string>TD3PluginController</string>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>AudioComponents</key>
+      <array>
+        <dict>
+          <!-- aumi: takes no sound and makes none, sends notes -->
+          <key>type</key><string>aumi</string>
+          <key>subtype</key><string>td3e</string>
+          <key>manufacturer</key><string>BrHz</string>
+          <key>name</key><string>Brainhertz: TD-3 Editor</string>
+          <key>description</key><string>TD-3 Editor</string>
+          <key>version</key><integer>262144</integer>
+          <key>sandboxSafe</key><true/>
+          <key>tags</key><array><string>MIDI</string><string>Sequencer</string></array>
+        </dict>
+      </array>
+    </dict>
+  </dict>
+</dict>
+</plist>

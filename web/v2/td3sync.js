@@ -98,6 +98,29 @@
     };
     return o;
   }
-  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay, Link };
+  // One round of a pattern as the app plays it over and over (iPad plug-in, ios/seq.cpp): [[tick, status, note, velocity], …],
+  // 24 ticks to a beat, not swung. The same notes as soloStep in index.html sends.
+  function loopNotes(TD3, p, channel) {
+    const st = TD3.stepTicks(p), len = p.length, v = { held: null, slide: false }, out = [];
+    let off = [], note = null;
+    const end = is => { off = off.filter(o => { if (!is(o)) return true; note(0x80, o.note, 0); return false; }); };
+    for (let n = 0; n < 3 * len * st; n++) {              // the third round: what the last one left over is in it
+      note = (s, k, vel) => { if (n >= 2 * len * st) out.push([n - 2 * len * st, s | channel & 15, k, vel]); };
+      for (const o of off) o.left--;
+      if (n % st === 0) {
+        const i = n / st % len, r = TD3.stepVoice(v, p.steps[i], p.steps[(i + 1) % len]);
+        if (r.on != null) {
+          end(o => o.note === r.on);
+          if (r.old != null && !r.slide) note(0x80, r.old, 0);
+          note(0x90, r.on, r.accent ? 127 : 80);
+          if (r.slide) off.push({ note: r.old, left: 1 });
+        }
+        if (r.gate) off.push({ note: r.off, left: Math.round(st / 2) });
+      }
+      end(o => o.left <= 0);
+    }
+    return { ticks: len * st, notes: out };
+  }
+  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SYNC;
 })(typeof window !== 'undefined' ? window : globalThis);

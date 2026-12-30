@@ -33,6 +33,23 @@ again() {
   xcrun simctl launch "$DEV" $ID -selftest "$1"
   for _ in $(seq 180); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
+# The app as a host of its own plug-in: does it play to the host's beat, with the window closed and open?
+xcrun simctl terminate "$DEV" $ID || true
+xcrun simctl launch "$DEV" $ID -selftest -plugin
+for _ in $(seq 90); do [ -f "$DOCS/plugin.json" ] && break; sleep 2; done
+xcrun simctl io "$DEV" screenshot build/plugin.png || true
+PLUG="$(cat "$DOCS/plugin.json" 2>/dev/null || echo '{}')"
+PLUGOK="$(PLUG="$PLUG" python3 - <<'PY'
+import json, os
+r = json.loads(os.environ['PLUG']); c, o, s = (r.get(k, {}) for k in ('closed', 'open', 'stopped'))
+# 8 s at 126 BPM: 17 beats with a note each
+print(int(not r.get('error') and all(16 <= x.get('on', 0) <= 18 and x.get('beside', 9) <= 1.01 and x.get('keys') == [40, 41, 42, 43] for x in (c, o)) and s.get('on') == 0 and r.get('pageNotes') == 4))
+PY
+)"
+echo "::$([ "$PLUGOK" = 1 ] && echo notice || echo error) title=Plug-in::$PLUG"
+rm -f "$DOCS/sent.txt"; mv "$DOCS/selftest.json" "$DOCS/front.json"
+xcrun simctl terminate "$DEV" $ID || true; xcrun simctl launch "$DEV" $ID -selftest
+for _ in $(seq 180); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 background "as it is"; KEPT=$NOTES
 # The page, zoomed in on the way out, must be as it was before iPadOS takes its picture, and back in front (selftest.js left the editor at 1.2)
 AWAY="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
@@ -63,6 +80,7 @@ print('::notice title=Views::zoom %s, visible jump %s (in a standstill %s), out 
 xcrun simctl shutdown "$DEV" || true
 even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
 even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
+[ "$PLUGOK" = 1 ] || exit 1
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'

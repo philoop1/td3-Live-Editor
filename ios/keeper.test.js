@@ -6,7 +6,7 @@ const root = path.join(__dirname, '..'), html = fs.readFileSync(root + '/web/v2/
 const TD3 = require(root + '/web/td3core.js'), TD3SYNC = require(root + '/web/v2/td3sync.js');
 const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert(i > 0 && j > i, a); return html.slice(i, j); };
 const code = [cut('let player = null;', '// Clock, start and stop'), cut('function midiOut(', '// Swing: the TD-3 gets'),
-  cut('function tickMs()', '$(\'playBtn\').onclick'), cut('function linkStart(', 'if (lkApp)'), cut('function startPlay()', '// ---------- SysEx')].join('\n');
+  cut('function tickMs()', '$(\'playBtn\').onclick'), cut('function linkStart(', 'if (HOST) {'), cut('function startPlay()', '// ---------- SysEx')].join('\n');
 const fresh = () => { const f = root + '/ios/keeper.js'; delete require.cache[require.resolve(f)]; return require(f); };
 let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 

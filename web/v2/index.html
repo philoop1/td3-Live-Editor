@@ -282,6 +282,10 @@
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
+  /* iPad plug-in: tempo and start belong to the host, the notes go to it */
+  .inHost :is(#tempoInt, #tempoExt, #tempoLink, #bpmWrap, #syncWrap, #midiHint, #fsBtn), .inHost label:has(> :is(#libBpm, #sgBpm)),
+  .inHost .cfgG > :is(:nth-child(4n), :nth-last-child(-n + 4)) { display: none !important; }
+  .inHost .cfgG { grid-template-columns: 110px minmax(0, 1fr) 96px; }
 </style>
 </head>
 <body>
@@ -536,6 +540,9 @@ try {
   };
 } catch (e) { /* the page's own timers */ }
 const $ = id => document.getElementById(id);
+// iPad plug-in: the app plays the editor's pattern itself, to the beat of the host (ios/seq.cpp). See hostPush below
+const HOST = window.__td3 && __td3.host || null;
+if (HOST) document.body.classList.add('inHost');
 // track builder state (Patterns tab); here so the overview can use it from the start
 const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
@@ -576,7 +583,7 @@ function fsOn() { return document.fullscreenElement || document.webkitFullscreen
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
-  const pos = player || !S.output && S.playPos >= 0 ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
+  const pos = player || (HOST || !S.output) && S.playPos >= 0 ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
   mutAutoStep(pos);
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
@@ -1753,7 +1760,7 @@ function fillPorts() {
 }
 // the MIDI pill shows only when something is wrong; the firmware pill next to it says that all is well
 function midiPill() {
-  $('midiState').hidden = !!(S.input && S.output);
+  $('midiState').hidden = !!(HOST || S.input && S.output);
   $('midiState').textContent = 'TD-3 not connected'; $('midiState').className = 'pill bad';
 }
 function bindPorts() {
@@ -1875,6 +1882,12 @@ function onSync(e) {
   if (out.length > 1) syncShow();                // the waiting TD-3 has started
 }
 function syncShow() {
+  if (HOST) {
+    const h = HOST.state, on = !!(h && h.playing);
+    $('playBtn').textContent = on ? '■ Stop' : '▶ Play'; $('playBtn').classList.toggle('on', on);
+    $('syncState').textContent = h ? `${h.bpm.toFixed(1)} BPM from the host · ${h.moving ? 'running' : 'stopped'}` : '';
+    return;
+  }
   const y = S.sync, b = y && y.tempo.bpm(performance.now()), f = $('bpm');
   if (y && y.in.free && !y.tempo.alive(performance.now()) && y.in.td !== 'wait') for (const m of y.in.feed([0xFC])) send(m);   // a clock without start / stop is gone
   // BPM = the real tempo while the sync is on, the own one after it
@@ -1914,7 +1927,27 @@ function linkStart(t) {
   LK.zero(t); linkTell({ zero: t });
   return { beat: 0, t };
 }
-if (lkApp) {
+if (HOST) {
+  // The host has the tempo and the beat, like Link with somebody else there; Play and Stop go to the app
+  LK = TD3SYNC.Link();
+  const keys = ['td3.scale', 'td3.swing', 'td3.outCh', 'td3.rnd'];
+  let told = '';
+  const hostPush = () => {
+    const page = { 'td3.edit': JSON.stringify(S.edit) };
+    for (const k of keys) { const v = localStorage.getItem(k); if (v != null) page[k] = v; }
+    const l = TD3SYNC.loopNotes(TD3, S.edit, S.channel);
+    const o = { cmd: 'host', mute: SG.mode === 'solo', ticks: l.ticks, swing: S.edit.triplet ? 0.5 : SW.v / 100, notes: l.notes, page };
+    const now = JSON.stringify(o); if (now === told) return;
+    told = now; HOST.post(o);
+  };
+  setTimeout(() => { hostPush(); setInterval(hostPush, 60); }, 0);
+  setInterval(() => {                             // the play head
+    const h = HOST.state, st = TD3.stepTicks(S.edit), t = h && h.tick + (performance.now() - h.t) * h.bpm / 2500;
+    const pos = h && h.playing && t >= 0 ? Math.floor(t / st) % S.edit.length : -1;
+    if (SG.mode !== 'solo' && pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+  }, 20);
+  lkApp.onlink = s => { HOST.state = s; LK.take(s); syncShow(); };
+} else if (lkApp) {
   $('tempoLink').hidden = false;
   lkApp.onlink = s => {
     if (!LK || !LK.take(s)) return;
@@ -1977,7 +2010,7 @@ function onMidi(e) {
   if (d[0] === 0xF0) return onSysex(d);
   if (d[0] === 0xFC) sgTdStopped();
   if (S.syncOut || S.clockOut) {
-    if ((d[0] & 0xE0) === 0x80) { if (S.syncOut && (solo.n < 0 || soloSong())) syncOutNote(d); }   // while the app gives the clock it plays the notes itself
+    if ((d[0] & 0xE0) === 0x80) { if (S.syncOut && (solo.n < 0 || soloSong()) && !(HOST && HOST.state && HOST.state.playing)) syncOutNote(d); }   // while the app gives the clock it plays the notes itself
     // the TD-3 runs on its own clock: that one goes out (else send() has sent it already)
     else if (d[0] >= 0xF8 && d[0] <= 0xFC && !player && !SG.clock && !(S.sync && S.sync.in.run)) extClock(Array.from(d));
   }
@@ -2155,6 +2188,7 @@ function exactPut(m) {
   exact.q.splice(i, 0, m); exactArm();
 }
 $('playBtn').onclick = () => {
+  if (HOST) { if (SG.mode === 'solo') sgStop(); HOST.press(); return; }
   if (player) stopPlay();
   else if (S.sync && !SG.clock) {
     const y = S.sync; y.last = Math.max(y.last, performance.now());
@@ -3142,7 +3176,7 @@ async function libPlay(items) {
   libPlayUi(); libPlayMark();
   const ext = !!(S.sync && S.sync.tempo.alive(performance.now()));
   if (ext) libSay('starts on the next 1 of the other program');
-  soloRun(ext, () => 60000 / (Number($('libBpm').value) || 128) / 4);
+  soloRun(ext, () => HOST ? sgMsps() : 60000 / (Number($('libBpm').value) || 128) / 4);
 }
 $('libSets').addEventListener('click', e => {
   const v = e.target.closest('.lpv');
@@ -3358,7 +3392,7 @@ for (let k = 0; k < 8; k++) { const o = document.createElement('option'); o.valu
   $('sgMode').value = (v => v === 'ram' ? 'notes' : v)(load('td3.songMode') || 'notes');
   $('sgBpm').value = load('td3.songBpm') || 128;
 }
-function sgMsps() { return 60000 / (Number($('sgBpm').value) || 128) / 4; }
+function sgMsps() { return 60000 / (HOST ? LK.bpm : Number($('sgBpm').value) || 128) / 4; }
 const SG_HELP = {
   clock: 'Timing from the TD-3’s MIDI clock. Play the slot looping, press ▶ Play, then start the TD-3 so it sends clock and notes.',
   notes: 'Timing from the notes alone – for a trigger setup where the TD-3 sends no clock. Set the BPM roughly; the app refines it from the playing. Play the slot looping, press ▶ Play, then start the TD-3.',
@@ -3835,7 +3869,7 @@ function soloRun(ext, ms) {
     if (y.in.td === 'stop') y.in.toggle();
     syncShow(); return;
   }
-  const c = SG.clock = { next: performance.now() + 50, per: ms() / TD3.TICKS_PER_STEP };
+  const c = SG.clock = { next: HOST && HOST.state && HOST.state.moving ? LK.bar(performance.now() + 50).t : performance.now() + 50, per: ms() / TD3.TICKS_PER_STEP };
   const tick = () => {
     const now = performance.now(); if (c.next < now - 500) c.next = now;     // the page was asleep
     while (SG.clock === c && c.next < now + 250) { c.per = ms() / TD3.TICKS_PER_STEP; send([0xF8], c.next); c.next += c.per; }

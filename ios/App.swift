@@ -106,7 +106,11 @@ final class Midi {
     private static let appsInID: Int32 = 0x5444_3301, appsOutID: Int32 = 0x5444_3302, appsSyncID: Int32 = 0x5444_3303
     private static let appsName = "Other iPad apps"          // for the page, which takes any "TD-3" for the device
     private let later = Later()
+    static let hostID: Int32 = 0x5444_3310                     // plug-in: notes to the host
+    var toHost: ((Int32, [UInt8], Double) -> Void)?           // instead of ports for other apps; host time in ms
     private(set) var pageOffset: Double?                          // host time minus the page's clock, ms
+
+    deinit { if client != 0 { MIDIClientDispose(client) } }
 
     static let ticksPerMs: Double = {
         var info = mach_timebase_info_data_t()
@@ -133,7 +137,7 @@ final class Midi {
                 parser.feed(bytes) { self.onMessage?(uid, time, $0) }
             }
         }
-        createAppPorts()
+        if toHost == nil { createAppPorts() }
         if selftest { fake = FakeTD3(client: client) }
         refresh(force: true)
     }
@@ -197,6 +201,7 @@ final class Midi {
         if appsIn != 0 { ins.append(Port(uid: Midi.appsInID, name: Midi.appsName, ref: appsIn)) }
         if appsOut != 0 { outs.append(Port(uid: Midi.appsOutID, name: Midi.appsName, ref: appsOut)) }
         if appsSync != 0 { outs.append(Port(uid: Midi.appsSyncID, name: Midi.appsName + ": sync", ref: appsSync)) }
+        if toHost != nil { outs.append(Port(uid: Midi.hostID, name: "Host", ref: 0)) }
         let changed = ins.map(\.uid) != inputs.map(\.uid) || outs.map(\.uid) != outputs.map(\.uid)
         inputs = ins; outputs = outs
         if changed || force { onPorts?() }
@@ -221,6 +226,7 @@ final class Midi {
             let host = Midi.nowMs(), due = at + heard(now, host)
             if due > host { time = UInt64(due * Midi.ticksPerMs) }
         }
+        if uid == Midi.hostID { toHost?(uid, bytes, time == 0 ? Midi.nowMs() : Double(time) / Midi.ticksPerMs); return }
         if uid == Midi.appsOutID || uid == Midi.appsSyncID {
             let source = p.ref
             let go = { Midi.withPacket(bytes, time: mach_absolute_time()) { _ = MIDIReceived(source, $0) } }
@@ -238,6 +244,7 @@ final class Midi {
     }
 
     func clear(_ uid: Int32) {
+        if uid == Midi.hostID { return }
         if uid == Midi.appsOutID || uid == Midi.appsSyncID { later.clear(); return }
         if let p = outputs.first(where: { $0.uid == uid }) { MIDIFlushOutput(p.ref) }
     }
@@ -476,7 +483,30 @@ final class Zooms: NSObject {
     }
 }
 
-final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+/// The web view keeps its handler for good, so it gets this instead of the controller itself.
+final class Mailbox: NSObject, WKScriptMessageHandler {
+    private weak var to: WKScriptMessageHandler?
+    init(_ to: WKScriptMessageHandler) { self.to = to }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        to?.userContentController(controller, didReceive: message)
+    }
+}
+
+/// The plug-in as the page sees it, see Plugin.swift.
+protocol PageHost: AnyObject {
+    var pageState: [String: String] { get }                  // what the page has to find again
+    func pattern(_ o: [String: Any])
+    func press()
+    func note(_ bytes: [UInt8], at host: Double)
+    func clearNotes()
+    var beat: TD3SeqState { get }
+}
+
+final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, UIDocumentPickerDelegate {
+    private weak var host: PageHost?
+    private let hosted: Bool
+    init(host: PageHost? = nil) { self.host = host; hosted = host != nil; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
     private let midi = Midi()
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
     private let awake = StayAwake()
@@ -509,15 +539,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             config.setValue(true, forKey: "alwaysRunsAtForegroundPriority")
         }
         config.setURLSchemeHandler(PageFiles(), forURLScheme: "td3app")
-        config.userContentController.add(self, name: "td3")
-        if sleepy { config.userContentController.addUserScript(WKUserScript(source: "window.__play = true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
-        for name in selftest ? ["bridge", "selftest"] : ["bridge"] {
-            if let url = Bundle.main.url(forResource: name, withExtension: "js"),
-               let js = try? String(contentsOf: url, encoding: .utf8) {
-                config.userContentController.addUserScript(
-                    WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            }
-        }
+        config.userContentController.add(Mailbox(self), name: "td3")
         web = WKWebView(frame: .zero, configuration: config)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -532,7 +554,14 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         ])
         midi.onPorts = { [weak self] in self?.sendPorts() }
         midi.onMessage = { [weak self] uid, time, bytes in self?.received(uid, time, bytes) }
-        web.load(URLRequest(url: start))
+        if hosted {
+            midi.toHost = { [weak self] _, bytes, time in self?.host?.note(bytes, at: time) }
+            linkTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+                if let self = self { self.hostState() } else { t.invalidate() }
+            }
+        }
+        loadPage()
+        if hosted { return }                                  // the host looks after the rest
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(true) }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(false) }
@@ -546,10 +575,33 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
                 guard let self = self else { return }
                 self.beats += 1
                 self.stood = max(self.stood, Date().timeIntervalSince(self.beat)); self.beat = Date()
-                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers) \(ProcessInfo.processInfo.systemUptime) \(self.web.scrollView.zoomScale)"
+                try? "\(self.sent) \(self.beats) \(self.front) \(self.awake.state) \(self.answers) \(ProcessInfo.processInfo.systemUptime) \(self.web.scrollView.zoomScale)"
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
         }
+    }
+
+    func loadPage() {
+        guard isViewLoaded else { return }
+        let scripts = web.configuration.userContentController
+        let add = { (js: String) in scripts.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+        scripts.removeAllUserScripts()
+        if hosted, let host = host {
+            let o: [String: Any] = ["port": String(Midi.hostID), "state": host.pageState]
+            if let d = try? JSONSerialization.data(withJSONObject: o), let s = String(data: d, encoding: .utf8) { add("window.__host = " + s) }
+        }
+        if sleepy { add("window.__play = true") }
+        for name in selftest && !hosted ? ["bridge", "selftest"] : ["bridge"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: "js"), let js = try? String(contentsOf: url, encoding: .utf8) { add(js) }
+        }
+        web.load(URLRequest(url: start))
+    }
+
+    private func hostState() {
+        guard let host = host, let offset = midi.pageOffset, view.window != nil else { return }
+        let s = host.beat
+        call("link", [["on": true, "peers": 1, "bpm": s.tempo > 1 ? s.tempo : 120, "beat": s.beat, "t": s.host - offset, "n": 0, "blocked": 0,
+                       "tick": s.tick, "playing": s.playing, "moving": s.moving] as [String: Any]])
     }
 
     /// Behind another app the page is put to sleep although the app itself goes on. Every call into it wakes it
@@ -695,14 +747,19 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             let bytes = (o["d"] as? [NSNumber] ?? []).map { UInt8(truncating: $0) }
             let at = (o["at"] as? NSNumber)?.doubleValue, now = (o["now"] as? NSNumber)?.doubleValue
             let mute = o["mute"] as? Bool ?? false      // only the beat for the keeper, nothing goes out
+            if hosted { midi.send(uid, bytes, at: at, now: now); break }
             guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0, mute: mute), !mute else { break }
             if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
                 if mayStayAwake { awake.use() }
                 sent += 1
             }
             midi.send(uid, bytes, at: at, now: now)
-        case "clear": keeper.clear(); midi.clear(uid)
-        case "link": linkCommand(o)
+        case "clear": if uid == Midi.hostID { host?.clearNotes() }; keeper.clear(); midi.clear(uid)
+        case "host":
+            if let now = (o["now"] as? NSNumber)?.doubleValue { midi.heard(now) }
+            host?.pattern(o)
+        case "press": host?.press()
+        case "link": if !hosted { linkCommand(o) }
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
         case "view": zooms.show(o["name"] as? String ?? "")
@@ -725,11 +782,29 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         }
     }
 
+#if PLUGIN
+    private let front = 0
+#else
+    private var front: Int { UIApplication.shared.applicationState.rawValue }
+#endif
     private var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+
+    /// The plug-in's own folder cannot be seen in the Files app: the user says where the file goes.
+    private func hand(_ name: String, _ data: Data) {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try data.write(to: file, options: .atomic) } catch { call("saved", [false, error.localizedDescription]); return }
+        let p = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+        p.delegate = self
+        present(p, animated: true)
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        call("saved", [true, urls.first?.lastPathComponent ?? ""])
+    }
 
     private func save(_ wanted: String, _ data: Data) {
         var name = wanted.components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
         if name.isEmpty || name.hasPrefix(".") { name = "TD-3" + name }
+        if hosted { hand(name, data); return }
         let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         var file = documents.appendingPathComponent(name), n = 2
         while FileManager.default.fileExists(atPath: file.path) {       // never over an older backup
@@ -780,7 +855,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = action.request.url { UIApplication.shared.open(url) }
+        if let url = action.request.url { open(url) }
         return nil
     }
 
@@ -788,17 +863,26 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         let scheme = action.request.url?.scheme ?? ""
         if scheme == "http" || scheme == "https" {
-            UIApplication.shared.open(action.request.url!)
+            open(action.request.url!)
             decisionHandler(.cancel)
         } else { decisionHandler(.allow) }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         pageEnded = pulse != nil && away != nil
-        web.load(URLRequest(url: start))
+        loadPage()
+    }
+
+    private func open(_ url: URL) {
+#if PLUGIN
+        extensionContext?.open(url)
+#else
+        UIApplication.shared.open(url)
+#endif
     }
 }
 
+#if !PLUGIN
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -807,8 +891,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         application.isIdleTimerDisabled = true      // the screen stays on while you play
         window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = PageController()
+        window?.rootViewController = ProcessInfo.processInfo.arguments.contains("-plugin") ? PluginTest() : PageController()
         window?.makeKeyAndVisible()
         return true
     }
 }
+#endif
