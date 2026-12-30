@@ -49,7 +49,7 @@ counted() { awk '{ print $1, $(NF - 1) }' "$DOCS/sent.txt"; }
 rate() { echo "$1 $2 $3 $4" | awk '{ printf "%d", ($3 - $1) / ($4 - $2) + 0.5 }'; }
 again -sleepy; sleep 3
 A="$(counted)"; sleep 10; B="$(counted)"; background "page asleep, the app plays"; C="$(counted)"
-xcrun simctl launch "$DEV" $ID >/dev/null; sleep 12; D="$(counted)"; sleep 10; E="$(counted)"
+xcrun simctl launch "$DEV" $ID >/dev/null; sleep 20; D="$(counted)"; sleep 25; E="$(counted)"
 FRONT=$(rate $A $B); ASLEEP=$(rate $B $C); AGAIN=$(rate $D $E)
 # The app sends a whole round (208 events) at a time, so a count can be one round early or late. From before to
 # after the other app that hardly matters: nothing may be missing and nothing may have been played twice.
