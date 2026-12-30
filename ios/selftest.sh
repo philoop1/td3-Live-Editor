@@ -15,7 +15,7 @@ DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
 for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
 # Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
-# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page, zoom.
+# A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page, clock, zoom.
 background() {
   local name="$1" a=0 b=0 line all="" i
   sleep 3; line="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"; all="front: $line"
@@ -43,15 +43,18 @@ cp "$DOCS/selftest.json" "$DOCS/first.json"
 again -soundonly; background "sound only"
 again -asleep; background "without StayAwake"
 # Nothing wakes the page: the app has to play the pattern on by itself (keeper.js), as much as it does in front
+# What counts is the rate by the app's own clock: 120 BPM on two outputs = 96 clock ticks and 8 notes a second.
+counted() { awk '{ print $1, $(NF - 1) }' "$DOCS/sent.txt"; }
+rate() { echo "$1 $2 $3 $4" | awk '{ printf "%d", ($3 - $1) / ($4 - $2) + 0.5 }'; }
 again -sleepy; sleep 3
-F="$(cut -d' ' -f1 "$DOCS/sent.txt")"; sleep 10; FRONT=$(( $(cut -d' ' -f1 "$DOCS/sent.txt") - F ))
-background "page asleep, the app plays"; ASLEEP=$NOTES
-B="$(cut -d' ' -f1 "$DOCS/sent.txt")"; xcrun simctl launch "$DEV" $ID >/dev/null; sleep 10
-AGAIN=$(( $(cut -d' ' -f1 "$DOCS/sent.txt") - B ))
-echo "::notice title=Keeper::10 s in front $FRONT, 30 s behind another app $ASLEEP, 10 s in front again $AGAIN. $(tail -1 "$DOCS/background.txt" 2>/dev/null)"
+A="$(counted)"; sleep 10; B="$(counted)"; background "page asleep, the app plays"; C="$(counted)"
+xcrun simctl launch "$DEV" $ID >/dev/null; sleep 12; D="$(counted)"
+FRONT=$(rate $A $B); ASLEEP=$(rate $B $C); AGAIN=$(rate $C $D)
+echo "::notice title=Keeper::a second in front $FRONT, behind another app $ASLEEP, in front again $AGAIN. $(tail -1 "$DOCS/background.txt" 2>/dev/null)"
 mv "$DOCS/first.json" "$DOCS/selftest.json"
 xcrun simctl shutdown "$DEV" || true
-[ "$FRONT" -gt 100 ] && [ $((ASLEEP * 10)) -gt $((FRONT * 27)) ] && [ $((ASLEEP * 10)) -lt $((FRONT * 33)) ] && [ $((AGAIN * 10)) -lt $((FRONT * 14)) ] && [ $((AGAIN * 10)) -gt $((FRONT * 8)) ] || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
+even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
+even "$FRONT" && even "$ASLEEP" && even "$AGAIN" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 [ "${AWAY##* }" = 1.5 ] && [ "${BACK##* }" = 1.0 ] || { echo "::error title=Zoom::the page does not go back to its normal size"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'

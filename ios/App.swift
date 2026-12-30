@@ -451,7 +451,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
                 self.beats += 1
-                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers) \(self.web.scrollView.zoomScale)"
+                try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers) \(ProcessInfo.processInfo.systemUptime) \(self.web.scrollView.zoomScale)"
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
         }
