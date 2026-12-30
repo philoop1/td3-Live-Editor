@@ -421,11 +421,13 @@ final class Zooms: NSObject {
         settled = false; touched = false; shownAt = Date()
         if started { restore(after: 1.5) } else { quiet = Date().addingTimeInterval(1); later(0.4) }
     }
-    /// The page has hidden the old view, so nobody sees the change. Returns the zoom the page waits for.
-    func settle() -> Double {
+    /// The page has hidden the old view, so nobody sees the change. Returns the zoom the page waits for, and
+    /// whether it was there already: a picture the page made before it knew the new zoom puts the old one back.
+    func settle() -> (Double, Bool) {
         settled = true
+        let before = scroll.zoomScale
         if active { apply() }
-        return Double(scroll.zoomScale)
+        return (Double(scroll.zoomScale), abs(scroll.zoomScale - before) < 0.01)
     }
     /// On the way out: no pinch any more, and the right zoom before iPadOS takes the picture it shows on the way back.
     func away() { active = false; scroll.pinchGestureRecognizer?.isEnabled = false; apply() }
@@ -704,7 +706,9 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
         case "view": zooms.show(o["name"] as? String ?? "")
-        case "settle": call("zoomed", [zooms.settle()])
+        case "settle":
+            let (zoom, kept) = zooms.settle()
+            call("zoomed", [zoom, kept] as [Any])
         case "testzoom":        // self-test: v = zoom like two fingers do, without it: how far is it zoomed
             if selftest {
                 if let v = o["v"] as? NSNumber { zooms.byHand(); web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }

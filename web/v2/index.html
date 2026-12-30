@@ -117,6 +117,11 @@
   #cfgTempo button, #cfgTempo select, #cfgTempo input[type=number], #cfgMidi select { min-height: 44px; padding: 6px 12px; }
   #cfgTempo .swg { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
   #cfgTempo .swg input { flex: 1; height: 32px; }
+  #bpmWrap:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
+  #bpm { width: 104px; text-align: center; touch-action: pinch-zoom; appearance: textfield; -moz-appearance: textfield; }
+  #bpm::-webkit-inner-spin-button { display: none; }
+  #bpmStep { display: inline-flex; flex-direction: column; gap: 4px; touch-action: pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #cfgTempo #bpmStep button { width: 60px; min-height: 30px; padding: 0; line-height: 1; touch-action: pinch-zoom; }
   .cfgG { display: grid; grid-template-columns: 110px minmax(0, 1fr) 96px 70px; gap: 10px 14px; align-items: center; max-width: 760px; }
   .cfgG select { width: 100%; min-width: 0; }
   .cfgG small { display: block; color: var(--dim); font-size: 12px; }
@@ -242,6 +247,13 @@
     button, select, input { min-height: 34px; }
     input[type=checkbox] { min-height: 0; width: 18px; height: 18px; vertical-align: middle; }   /* in line with its label */
     .cell button { min-height: 30px; font-size: 13px; }
+    /* sliders: the finger takes hold anywhere on them, see fingerSlide */
+    .rnRow, .swg { touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .rnRow input, .swg input { pointer-events: none; }
+    .rnRow { height: 60px; }
+    .rnRow input::-webkit-slider-thumb { height: 60px; }
+    .rnRow .rnLab { top: 0; height: 60px; } .rnRow output { top: 19px; }
+    .swg { min-height: 44px; }
   }
   /* phone: less padding, tighter cells */
   @media (max-width: 820px) {
@@ -432,29 +444,22 @@
       <button id="tempoInt" title="Play and the tempo here">Internal</button>
       <button id="tempoExt" title="Start, stop and tempo come from another program or device">External sync</button>
       <button id="tempoLink" title="Shares tempo and beat with other apps that have Ableton Link" hidden>Link</button>
-      <label id="bpmWrap">BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:90px"></label>
+      <span id="bpmWrap"><label for="bpm">BPM</label><input id="bpm" type="number" min="40" max="300" value="128"><span id="bpmStep"><button aria-label="Faster">▲</button><button aria-label="Slower">▼</button></span></span>
       <label id="syncWrap" title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to all outputs">From <select id="syncSel"></select></label>
       <span id="syncState" class="muted"></span>
     </div>
     <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
   </div>
-  <div id="cfgMidi">
-    <div class="panel">
-      <h2>Outputs</h2>
-      <div class="cfgG">
-        <span></span><span class="muted">Port</span><span class="muted">Channel</span><span class="muted">Clock</span>
-        <span>TD-3<small>hardware</small></span><select id="outSel" aria-label="TD-3 out" title="The TD-3"></select><span class="muted">–</span><span class="muted">always</span>
-        <span>Notes<small>synth</small></span><select id="syncOutSel" aria-label="Notes out" title="Another synth or program: it gets the notes of the pattern in the editor, with or without a TD-3"></select><select id="chSel" aria-label="Channel of the notes" title="MIDI channel of the notes"></select><input id="syncOutClk" type="checkbox" aria-label="Clock to the notes port" title="Start, stop and clock go to this port too">
-        <span>Sync<small>drums</small></span><select id="clockOutSel" aria-label="Sync out" title="A drum machine: it gets start, stop and clock, no notes"></select><span class="muted">no notes</span><span class="muted">always</span>
-      </div>
+  <div id="cfgMidi" class="panel">
+    <h2>MIDI</h2>
+    <div class="cfgG">
+      <span></span><span class="muted">Port</span><span class="muted">Channel</span><span class="muted">Clock</span>
+      <span>TD-3 out<small>hardware</small></span><select id="outSel" aria-label="TD-3 out" title="The TD-3"></select><span class="muted">–</span><span class="muted">always</span>
+      <span>TD-3 in<small>hardware</small></span><select id="inSel" aria-label="TD-3 in" title="The TD-3"></select><select id="inChSel" aria-label="Channel of the notes from the TD-3" title="MIDI channel of the notes from the TD-3 (All = any channel)"></select><span class="muted">–</span>
+      <span>Notes out<small>synth</small></span><select id="syncOutSel" aria-label="Notes out" title="Another synth or program: it gets the notes of the pattern in the editor, with or without a TD-3"></select><select id="chSel" aria-label="Channel of the notes" title="MIDI channel of the notes"></select><input id="syncOutClk" type="checkbox" aria-label="Clock to the notes port" title="Start, stop and clock go to this port too">
+      <span>Sync out<small>drums</small></span><select id="clockOutSel" aria-label="Sync out" title="A drum machine: it gets start, stop and clock, no notes"></select><span class="muted">no notes</span><span class="muted">always</span>
     </div>
-    <div class="panel">
-      <h2>Input</h2>
-      <div class="cfgG">
-        <span>TD-3<small>hardware</small></span><select id="inSel" aria-label="TD-3 in" title="The TD-3"></select><select id="inChSel" aria-label="Channel of the notes from the TD-3" title="MIDI channel of the notes from the TD-3 (All = any channel)"></select><span></span>
-      </div>
-      <p id="midiHint" class="warn" hidden></p>
-    </div>
+    <p id="midiHint" class="warn" hidden></p>
   </div>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
@@ -1269,6 +1274,38 @@ function rnRender() {
   }
   $('rnOrig').disabled = !rnValid();
 }
+// Sliders under a finger. Safari moves one only by its thumb, which is too small and at low values lies under the name.
+// Here the finger can start anywhere: the value goes along from where it is, slowly moved in finer steps. A tap
+// beside the name moves it one step towards the finger.
+function fingerSlide(box, sl) {
+  const coarse = matchMedia('(pointer: coarse)'), lo = Number(sl.min), hi = Number(sl.max);
+  let g = null, moved = false;
+  const put = v => { v = Math.min(hi, Math.max(lo, Math.round(v))); if (v !== Number(sl.value)) { sl.value = v; sl.dispatchEvent(new Event('input')); } };
+  box.addEventListener('pointerdown', ev => {
+    moved = false;
+    g = coarse.matches && ev.isPrimary && !sl.disabled ? { id: ev.pointerId, x0: ev.clientX, x: ev.clientX, v: Number(sl.value), on: false, name: !!ev.target.closest('button') } : null;
+  });
+  box.addEventListener('pointermove', ev => {
+    if (!g || ev.pointerId !== g.id) return;
+    if (!g.on) {
+      if (Math.abs(ev.clientX - g.x0) < 6) return;
+      g.on = moved = true; g.x = ev.clientX;
+      try { box.setPointerCapture(g.id); } catch (e) {}
+      return;
+    }
+    const d = ev.clientX - g.x; g.x = ev.clientX;
+    g.v = Math.min(hi, Math.max(lo, g.v + d * (Math.abs(d) < 2 ? 0.4 : 1) * (hi - lo) / Math.max(1, sl.getBoundingClientRect().width)));
+    put(g.v);
+  });
+  const end = ev => {
+    if (!g || ev.pointerId !== g.id) return;
+    const b = sl.getBoundingClientRect();
+    if (!g.on && !g.name && ev.type === 'pointerup' && ev.clientX >= b.left && ev.clientX <= b.right) put(Number(sl.value) + (ev.clientX < b.left + b.width * (sl.value - lo) / (hi - lo) ? -1 : 1));
+    g = null; sl.dispatchEvent(new Event('change'));
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  box.addEventListener('click', ev => { if (moved) { moved = false; ev.preventDefault(); ev.stopPropagation(); } }, true);     // a drag over the name does not switch it
+}
 for (const [k, name, lo, hi, , tip] of RN_ROWS) {
   const row = document.createElement('div'), sl = document.createElement('input'), sw = TD3RANDOM.SWITCHES.includes(k);
   const lab = document.createElement(sw ? 'button' : 'span');
@@ -1284,6 +1321,7 @@ for (const [k, name, lo, hi, , tip] of RN_ROWS) {
   sl.addEventListener('pointerdown', ev => { from = ev.clientX < mark() - 8 ? ev.clientX : null; });
   sl.addEventListener('click', ev => { if (from != null && Math.abs(ev.clientX - from) <= 3) set(lo); from = null; });
   row.append(sl, lab, document.createElement('output')); $('rnRows').append(row);
+  fingerSlide(row, sl);
 }
 function rnRoll(mode) {           // also with the box closed
   if (S.mode !== 'edit') return;
@@ -1897,6 +1935,33 @@ $('bpm').onchange = () => {
   if (LK) { LK.tempo(Number($('bpm').value), performance.now()); linkTell({ bpm: LK.bpm }); }
 };
 if (load('td3.link') && !S.ext) linkSet(true);
+// The BPM under a finger: up and down on the number or the arrows moves it, a tap on an arrow is one step, held it goes on.
+{
+  const f = $('bpm'), box = $('bpmStep');
+  const put = v => { v = Math.min(300, Math.max(40, Math.round(v))); if (!f.readOnly && v !== Number(f.value)) { f.value = v; f.onchange(); } };
+  let g = null, hold = null;
+  const still = () => { clearTimeout(hold); hold = null; };
+  const down = dir => ev => {
+    if (f.readOnly || !ev.isPrimary || ev.button || !dir && ev.pointerType === 'mouse') return;       // a mouse marks the text
+    still();
+    if (dir) {
+      put(Number(f.value) + dir);
+      const more = () => { put(Number(f.value) + dir); hold = setTimeout(more, 80); };
+      hold = setTimeout(more, 450);
+    }
+    g = { id: ev.pointerId, y: ev.clientY, v: Number(f.value), on: false };
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch (e) {}
+  };
+  const move = ev => {
+    if (!g || ev.pointerId !== g.id) return;
+    const d = g.y - ev.clientY;
+    if (!g.on) { if (Math.abs(d) < 8) return; g.on = true; g.y = ev.clientY; g.v = Number(f.value); still(); f.blur(); return; }
+    put(g.v + d / 5);
+  };
+  const up = ev => { if (g && ev.pointerId === g.id) { still(); if (g.on) ev.preventDefault(); g = null; } };
+  const listen = (el, dir) => { el.addEventListener('pointerdown', down(dir)); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
+  listen(f, 0); [...box.children].forEach((b, i) => { listen(b, i ? -1 : 1); b.onclick = ev => { if (!ev.detail) put(Number(f.value) + (i ? -1 : 1)); }; });    // detail 0: from the keyboard
+}
 $('syncSel').onchange = () => {
   const p = S.midi.inputs.get($('syncSel').value);
   S.ext = true; save('td3.syncIn', p ? { id: p.id, name: p.name } : null); save('td3.syncOff', false);
@@ -2024,6 +2089,7 @@ document.querySelectorAll('.swg input').forEach(i => {
   i.ondblclick = () => { SW.v = 50; swingShow(); save('td3.swing', 50); };
 });
 swingShow();
+document.querySelectorAll('.swg').forEach(l => fingerSlide(l, l.querySelector('input')));
 function tickMs() {
   if (SG.clock) return SG.clock.per || 0;
   return 2500 / (!player && S.sync && S.sync.tempo.bpm(performance.now()) || Number($('bpm').value) || 120);
@@ -3036,7 +3102,7 @@ async function libPlay(items) {
   if (SG.follower) { libSay('stop the song first'); return; }
   const td = $('libTd').checked;
   if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on the Notes output'); return; }
-  if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → Outputs → Notes, or tick “TD-3, slot”'); return; }
+  if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → MIDI → Notes out, or tick “TD-3, slot”'); return; }
   if (player) stopPlay();
   if (td) {
     LB.busy = true;
@@ -3755,7 +3821,7 @@ function sgSolo() {
   };
   SG.mode = 'solo'; solo.n = -1; solo.off = []; syncNotesOff();      // the editor's pattern ends, the song waits for its start
   sgBtn();
-  if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → Outputs → Notes', 'bad');
+  if (!S.syncOut) sgLog('nothing to hear yet: choose a synth under Config → MIDI → Notes out', 'bad');
   if (S.sync) { sgState('waits for the start', 'good'); sgLog(`ready, without a TD-3: starts with ${S.sync.port.name} (External sync)`, 'wr'); }
   else sgLog(`the app plays the song${S.syncOut ? ' on ' + S.syncOut.name : ''}, ${$('sgBpm').value} BPM`, 'wr');
   soloRun(!!S.sync, sgMsps);
@@ -3975,7 +4041,7 @@ const HELP = {
   '#tempoInt': ['Internal', 'Play in the editor starts and stops, at the BPM here.'],
   '#tempoLink': ['Link', 'Ableton Link: this app and others that have it share one tempo, also without a cable or MIDI. Play starts on the 1 they all have. Start and stop stay with each app.'],
   '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
-  'label:has(> #bpm)': ['BPM', 'The tempo of Play in the editor.'],
+  '#bpmWrap': ['BPM', 'The tempo of Play in the editor. With a finger: up and down on the number or the arrows. Tap an arrow = one step, hold it = on and on, tap the number = type.'],
   '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
   '#chSel': ['Channel of the notes', 'The MIDI channel of the notes on the Notes output. The other synth must listen to the same one.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],

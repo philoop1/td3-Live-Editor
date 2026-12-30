@@ -73,7 +73,7 @@ While Live runs, the Stop button stops only the TD-3, and Play starts it again o
 50 % = straight, 66 % = like triplets. The TD-3 swings because the app shifts its clock ticks, so it needs *Clock source* =
 MIDI USB; this works with External sync too. On the Notes output the notes swing; the clock there and on Sync stays straight. Triplet patterns stay straight.
 
-Config → **Outputs** has two more ports beside the TD-3:
+Config → **MIDI** has two more ports beside the TD-3:
 
 - **Notes** for another synth or program: the app plays the editor's pattern there, on the channel beside it, with or
   without a TD-3. When the TD-3 runs on its own clock or plays a song, the TD-3's own notes go out instead. With **Clock**

@@ -20,7 +20,7 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
   Then use *Link to MIDI*, see above.
 - **Background:** while it sends notes or a clock the app goes on behind other apps. 30 seconds after the last one
   iPadOS may stop it. Then open it once.
-- **Other apps** (Config > Outputs): *Other iPad apps* under Notes = apps that listen to the MIDI input "TD-3 Editor" get the
+- **Other apps** (Config > MIDI): *Other iPad apps* under Notes = apps that listen to the MIDI input "TD-3 Editor" get the
   notes (and the clock). *Other iPad apps: sync* under Sync = a drum machine app that listens to "TD-3 Editor Sync" gets
   start, stop and clock, no notes.
 - **Zoom:** with two fingers. Editor, Patterns, Config and Librarian each keep their own, also after a change of apps.

@@ -73,7 +73,7 @@
     link: function (s) { if (this.onlink) this.onlink(s); },
     linkTo: function (o) { post(Object.assign({ cmd: 'link', now: performance.now() }, o)); },
     tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
-    zoomed: function (v) { zoomed(v); },
+    zoomed: function (v, kept) { zoomed(v, kept); },
     testzoomed: function (v, stood) { window.__zoom = v; window.__stood = stood; },      // self-test
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
@@ -111,17 +111,17 @@
       if (!on || on.id === shown) return;
       var first = !shown;
       if (!first) scales[shown] = scale() > 1.01 ? scale() : 1;
-      var name = shown = on.id; asked = 0;
+      var name = shown = on.id; asked = 0; sure = '';
       post({ cmd: 'view', name: name });
       if (first) return;
       // The view changes at once, its zoom a little later: out of sight until both fit. Not needed where both are at normal size.
       if (scales[name] !== 1 || scale() > 1.01) {
         document.body.style.opacity = '0';
-        covered(name, ++cover, 60);
+        covered(name, ++cover, 90);
       }
       requestAnimationFrame(function () { requestAnimationFrame(function () { if (shown === name) post({ cmd: 'settle' }); }); });
     }
-    var scales = {}, cover = 0, asked = 0;
+    var scales = {}, cover = 0, asked = 0, sure = '';
     function scale() { return window.visualViewport ? visualViewport.scale : 1; }
     function uncover() { cover++; document.body.style.opacity = ''; }
     // In case the app never answers. Counted in pictures: after a standstill a clock would show the view too early.
@@ -129,16 +129,19 @@
       if (cover !== mine || shown !== name) return;
       if (left) requestAnimationFrame(function () { covered(name, mine, left - 1); }); else uncover();
     }
-    zoomed = function (v) {
+    // The zoom has arrived in the page: ask the app once more. The question reaches it after every picture from before,
+    // and those are what puts the old zoom back. Only if the zoom was still there then, it stays.
+    zoomed = function (v, kept) {
       var name = shown, left = 24, fits = 0;
       scales[name] = v > 1.01 ? v : 1;
+      if (sure === name && kept && Math.abs(scale() - v) < 0.02) { uncover(); return; }
       (function look() {
         if (shown !== name) return;
         fits = Math.abs(scale() - v) < 0.02 ? fits + 1 : 0;
-        if (fits > 2 || --left < 0) { uncover(); return; }
-        // WebKit may have put the new view back to normal size while laying it out: ask once more
-        if (!fits && left === 16 && asked < 2) { asked++; post({ cmd: 'settle' }); return; }
-        requestAnimationFrame(look);
+        if (fits < 3 && --left > 0) { requestAnimationFrame(look); return; }
+        if (++asked > 6) { uncover(); return; }
+        sure = fits < 3 ? '' : name;
+        post({ cmd: 'settle' });
       })();
     };
     tabs.forEach(function (t) { new MutationObserver(view).observe(t, { attributes: true, attributeFilter: ['class'] }); });
