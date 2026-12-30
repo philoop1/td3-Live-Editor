@@ -22,11 +22,13 @@ xcrun -sdk $SDK clang++ -std=c++17 -O2 -target "$TARGET" -c seq.cpp -o "$OUT/seq
 
 FRAMEWORKS=(-framework UIKit -framework AVFoundation -framework WebKit -framework CoreMIDI -framework JavaScriptCore -framework AudioToolbox -framework CoreAudioKit)
 xcrun -sdk $SDK swiftc -swift-version 5 -parse-as-library -O -target "$TARGET" \
-  "${FRAMEWORKS[@]}" -import-objc-header app.h App.swift PluginTest.swift "$OUT/link.o" "$OUT/seq.o" -lc++ -o "$APP/TD3Editor"
+  "${FRAMEWORKS[@]}" -import-objc-header app.h App.swift PluginTest.swift "$OUT/link.o" "$OUT/seq.o" -lc++ -o "$APP/TD3Editor" & FIRST=$!
 # the AUv3 plug-in: an app extension with the same page
 xcrun -sdk $SDK swiftc -swift-version 5 -parse-as-library -O -target "$TARGET" -application-extension -D PLUGIN -module-name TD3Plugin \
   "${FRAMEWORKS[@]}" -import-objc-header app.h App.swift Plugin.swift "$OUT/link.o" "$OUT/seq.o" -lc++ \
-  -Xlinker -e -Xlinker _NSExtensionMain -o "$PLUG/TD3Plugin"
+  -Xlinker -e -Xlinker _NSExtensionMain -o "$PLUG/TD3Plugin" & SECOND=$!
+# both to the end, so that the log has the errors of both
+BAD=0; wait $FIRST || BAD=1; wait $SECOND || BAD=1; [ $BAD = 0 ] || exit 1
 cp Info.plist "$APP/"; cp Plugin.plist "$PLUG/Info.plist"
 for k in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
   plutil -replace $k -string "$(plutil -extract $k raw Info.plist)" "$PLUG/Info.plist"

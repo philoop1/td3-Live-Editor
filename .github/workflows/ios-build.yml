@@ -22,7 +22,7 @@ jobs:
         run: |
           set -o pipefail
           bash ios/build.sh device 2>&1 | tee build.log || {
-            grep -E 'error:' build.log | head -8 | sed 's/^/::error title=Build::/'; exit 1; }
+            grep -E '^[^ ].*error:' build.log | sort -u | head -9 | sed 's/^/::error title=Build::/'; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: TD-3-Editor-iPad

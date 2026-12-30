@@ -77,8 +77,9 @@ final class PluginUnit: AUAudioUnit, PageHost {
             if let midi = w.midi {
                 for i in 0..<n {
                     var e = w.out[i]
+                    let at = AUEventSampleTime(t.mSampleTime) + AUEventSampleTime(e.frame)
                     withUnsafePointer(to: &e.b) { p in
-                        p.withMemoryRebound(to: UInt8.self, capacity: 3) { _ = midi(AUEventSampleTime(t.mSampleTime) + AUEventSampleTime(e.frame), 0, 3, $0) }
+                        p.withMemoryRebound(to: UInt8.self, capacity: 3) { _ = midi(at, 0, 3, $0) }
                     }
                 }
             }
@@ -113,7 +114,11 @@ final class PluginUnit: AUAudioUnit, PageHost {
     }
     private func take(_ o: [String: Any]) {
         guard let ticks = o["ticks"] as? Int, let list = o["notes"] as? [[Int]] else { return }
-        let notes: [TD3SeqNote] = list.compactMap { $0.count == 4 ? TD3SeqNote(tick: Int32(truncatingIfNeeded: $0[0]), b: (UInt8(truncatingIfNeeded: $0[1]), UInt8(truncatingIfNeeded: $0[2]), UInt8(truncatingIfNeeded: $0[3]))) : nil }
+        var notes: [TD3SeqNote] = []
+        for e in list where e.count == 4 {
+            let status = UInt8(truncatingIfNeeded: e[1]), key = UInt8(truncatingIfNeeded: e[2]), velocity = UInt8(truncatingIfNeeded: e[3])
+            notes.append(TD3SeqNote(tick: Int32(truncatingIfNeeded: e[0]), b: (status, key, velocity)))
+        }
         let swing = (o["swing"] as? NSNumber)?.doubleValue ?? 0.5
         td3_seq_pattern(wires.seq, Int32(truncatingIfNeeded: ticks), swing, notes, Int32(notes.count))
         saved = ["ticks": ticks, "swing": swing, "notes": list, "page": o["page"] as? [String: String] ?? [:]]

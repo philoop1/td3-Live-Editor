@@ -10,7 +10,11 @@ final class PluginTest: UIViewController {
     private let lock = NSLock()
     private var notes: [(sample: Int64, bytes: [UInt8])] = []
     private var sample = 0.0, beat = 0.0, bpm = 126.0, moving = true
-    private static let four = { (s: String) in s.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) } }
+    private static func four(_ s: String) -> UInt32 {
+        var n: UInt32 = 0
+        for b in s.utf8 { n = n << 8 | UInt32(b) }
+        return n
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -38,7 +42,8 @@ final class PluginTest: UIViewController {
         let begin = mach_absolute_time(), first = sample
         while sample - first < seconds * 48000 {
             var flags = AudioUnitRenderActionFlags(), t = AudioTimeStamp()
-            t.mSampleTime = sample; t.mHostTime = begin + UInt64((sample - first) / 48 * Midi.ticksPerMs); t.mFlags = [.sampleTimeValid, .hostTimeValid]
+            let gone: Double = (sample - first) / 48.0 * Midi.ticksPerMs
+            t.mSampleTime = sample; t.mHostTime = begin + UInt64(gone); t.mFlags = [.sampleTimeValid, .hostTimeValid]
             let status = block(&flags, &t, frames, 0, buffer.mutableAudioBufferList, nil)
             if status != noErr { report["status"] = Int(status); break }
             sample += Double(frames)
@@ -52,7 +57,8 @@ final class PluginTest: UIViewController {
         do {
             unit.musicalContextBlock = { [weak self] tempo, up, down, beat, offset, bar in
                 guard let self = self else { return false }
-                tempo?.pointee = self.bpm; up?.pointee = 4; down?.pointee = 4; beat?.pointee = self.beat; offset?.pointee = 0; bar?.pointee = (self.beat / 4).rounded(.down) * 4
+                tempo?.pointee = self.bpm; up?.pointee = 4; down?.pointee = 4; beat?.pointee = self.beat; offset?.pointee = 0
+                bar?.pointee = (self.beat / 4).rounded(.down) * 4
                 return true
             }
             unit.transportStateBlock = { [weak self] flags, position, _, _ in
@@ -68,10 +74,21 @@ final class PluginTest: UIViewController {
             try unit.outputBusses[0].setFormat(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!)
             unit.maximumFramesToRender = 512
             // a project from before, the window was never open: a note on every beat
-            let list = (0..<4).flatMap { [[$0 * 24, 0x90, 40 + $0, 100], [$0 * 24 + 12, 0x80, 40 + $0, 0]] }
-            let steps = (0..<16).map { ["mode": $0 % 4 == 0 ? "note" : "rest", "note": 40 + $0 / 4, "accent": false, "slide": false] as [String: Any] }
-            let edit = String(data: try JSONSerialization.data(withJSONObject: ["length": 16, "triplet": false, "steps": steps]), encoding: .utf8)!
-            let state = try JSONSerialization.data(withJSONObject: ["ticks": 96, "swing": 0.5, "notes": list, "page": ["td3.edit": edit, "td3.swing": "50"]])
+            var list: [[Int]] = [], steps: [[String: Any]] = []
+            for i in 0..<4 {
+                let key: Int = 40 + i, at: Int = i * 24
+                list.append([at, 0x90, key, 100])
+                list.append([at + 12, 0x80, key, 0])
+            }
+            for i in 0..<16 {
+                let mode: String = i % 4 == 0 ? "note" : "rest", key: Int = 40 + i / 4
+                steps.append(["mode": mode, "note": key, "accent": false, "slide": false])
+            }
+            let pattern: [String: Any] = ["length": 16, "triplet": false, "steps": steps]
+            let edit = String(data: try JSONSerialization.data(withJSONObject: pattern), encoding: .utf8)!
+            let page: [String: String] = ["td3.edit": edit, "td3.swing": "50"]
+            let whole: [String: Any] = ["ticks": 96, "swing": 0.5, "notes": list, "page": page]
+            let state = try JSONSerialization.data(withJSONObject: whole)
             var full = unit.fullState ?? [:]
             full["td3"] = String(data: state, encoding: .utf8)!
             unit.fullState = full
@@ -86,9 +103,13 @@ final class PluginTest: UIViewController {
     }
     /// How many notes there are and how far from the beat the worst one is, in samples.
     private func judge(_ l: [(sample: Int64, bytes: [UInt8])]) -> [String: Any] {
-        let on = l.filter { $0.bytes[0] & 0xF0 == 0x90 }, perBeat = 48000 * 60 / bpm
-        let off = on.map { e -> Double in let b = Double(e.sample) / perBeat; return abs(b - b.rounded()) * perBeat }.max() ?? -1
-        return ["on": on.count, "off": l.count - on.count, "beside": off, "keys": Array(Set(on.map { Int($0.bytes[1]) })).sorted()]
+        let perBeat: Double = 48000.0 * 60.0 / bpm
+        var on = 0, beside = -1.0, keys = Set<Int>()
+        for e in l where e.bytes.count == 3 && e.bytes[0] & 0xF0 == 0x90 {
+            let b = Double(e.sample) / perBeat
+            on += 1; beside = max(beside, abs(b - b.rounded()) * perBeat); keys.insert(Int(e.bytes[1]))
+        }
+        return ["on": on, "off": l.count - on, "beside": beside, "keys": keys.sorted()]
     }
     private func open(_ unit: AUAudioUnit) {
         unit.requestViewController { c in
