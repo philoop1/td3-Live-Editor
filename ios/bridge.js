@@ -67,7 +67,7 @@
     },
     tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
     zoomed: function (v) { zoomed(v); },
-    testzoomed: function (v) { window.__zoom = v; },      // self-test
+    testzoomed: function (v, stood) { window.__zoom = v; window.__stood = stood; },      // self-test
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
   navigator.requestMIDIAccess = function () {

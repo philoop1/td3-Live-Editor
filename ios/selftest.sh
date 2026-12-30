@@ -12,7 +12,7 @@ xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl install "$DEV" build/simulator/TD3Editor.app
 xcrun simctl launch "$DEV" $ID -selftest
 DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
-for _ in $(seq 60); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
+for _ in $(seq 120); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
 # Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
 # A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page, clock, zoom.
@@ -31,7 +31,7 @@ again() {
   xcrun simctl terminate "$DEV" $ID || true
   rm -f "$DOCS/again.json"; mv "$DOCS/selftest.json" "$DOCS/again.json"; rm -f "$DOCS/sent.txt"
   xcrun simctl launch "$DEV" $ID -selftest "$1"
-  for _ in $(seq 40); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
+  for _ in $(seq 80); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
 background "as it is"; KEPT=$NOTES
 # The page, zoomed in on the way out, must be as it was before iPadOS takes its picture, and back in front (selftest.js left the editor at 1.2)
@@ -59,7 +59,7 @@ mv "$DOCS/first.json" "$DOCS/selftest.json"
 python3 -c "
 import json, sys
 r = json.load(open(sys.argv[1]))
-print('::notice title=Views::zoom %s, visible jump %s, out of sight for at most %s ms, ok %s' % (r.get('zooms'), r.get('jump'), r.get('dark'), r.get('zoomOk')))" "$DOCS/selftest.json" || true
+print('::notice title=Views::zoom %s, visible jump %s, out of sight for at most %s ms, rounds %s, standstills %s, ok %s' % (r.get('zooms'), r.get('jump'), r.get('dark'), r.get('rounds'), r.get('stood'), r.get('zoomOk')))" "$DOCS/selftest.json" || true
 xcrun simctl shutdown "$DEV" || true
 even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
 even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }

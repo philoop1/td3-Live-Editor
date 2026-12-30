@@ -473,6 +473,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private var away: (since: Date, last: Date, gap: Double, rounds: Int, answers: Int)?   // for background.txt
     private var web: WKWebView!
     private lazy var zooms = Zooms(web.scrollView)
+    private var beat = Date(), stood = 0.0       // self-test: the longest time between two beats of the app, one a second
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
     private var scheduled = false
@@ -526,6 +527,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
                 self.beats += 1
+                self.stood = max(self.stood, Date().timeIntervalSince(self.beat)); self.beat = Date()
                 try? "\(self.sent) \(self.beats) \(UIApplication.shared.applicationState.rawValue) \(self.awake.state) \(self.answers) \(ProcessInfo.processInfo.systemUptime) \(self.web.scrollView.zoomScale)"
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
@@ -658,7 +660,8 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "testzoom":        // self-test: v = zoom like two fingers do, without it: how far is it zoomed
             if selftest {
                 if let v = o["v"] as? NSNumber { web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }
-                call("testzoomed", [Double(web.scrollView.zoomScale)])
+                call("testzoomed", [Double(web.scrollView.zoomScale), max(stood, Date().timeIntervalSince(beat))])
+                stood = 0
             }
         case "testclock": if selftest { midi.testClock() }
         case "selftest":

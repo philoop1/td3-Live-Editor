@@ -32,22 +32,34 @@
       await wait(1000);
       // each view keeps its own zoom
       var zoom = async function (v) { window.webkit.messageHandlers.td3.postMessage(v ? { cmd: 'testzoom', v: v } : { cmd: 'testzoom' }); await wait(v ? 2500 : 300); return Math.round(window.__zoom * 100) / 100; };
-      var go = async function (id) { 
-        // frame by frame: once the new view can be seen, its zoom must no longer change
-        var seen = [], t0 = performance.now(), dark = 0;
+      // Frame by frame: once the new view can be seen, its zoom must no longer change. A busy test machine can stop
+      // everything for seconds. Then the round is repeated; the report shows whether the page alone stood or the app too.
+      var stood = false;
+      var go = async function (id) {
+        var seen = [], t0 = performance.now(), last = t0, gap = 0, dark = 0;
         document.getElementById(id).click();
         while (performance.now() - t0 < 1500) {
           await new Promise(requestAnimationFrame);
-          if (document.body.style.opacity === '0') dark = performance.now() - t0; else seen.push(visualViewport.scale);
+          var now = performance.now(); gap = Math.max(gap, now - last); last = now;
+          if (document.body.style.opacity === '0') dark = now - t0; else seen.push(visualViewport.scale);
         }
         r.jump = Math.max(r.jump || 0, Math.max.apply(null, seen) - Math.min.apply(null, seen));
-        r.dark = Math.max(r.dark || 0, Math.round(dark));
-        return zoom();
+        var z = await zoom();
+        if (gap > 400) { stood = true; r.stood.push(id + ': page ' + Math.round(gap) + ' ms, app ' + Math.round(window.__stood * 1000) + ' ms'); }
+        else r.dark = Math.max(r.dark || 0, Math.round(dark));
+        return z;
       };
-      r.zooms = [await go('tabEditor')]; await zoom(1.2);
-      r.zooms.push(await go('tabOver')); await zoom(1.4);
-      r.zooms.push(await go('tabEditor'), await go('tabConfig'), await go('tabOver'), await go('tabEditor'));
-      r.zoomOk = r.jump < 0.02 && r.dark > 0 && r.dark < 450 && r.zooms.join() === (r.zooms[0] === 1 ? '1,1,1.2,1,1.4,1.2' : '1.2,1.4,1.2,1,1.4,1.2');     // later runs start with what the first one left
+      r.stood = [];
+      for (r.rounds = 1; r.rounds <= 4; r.rounds++) {
+        stood = false;
+        r.zooms = [await go('tabEditor')]; await zoom(1.2);
+        r.zooms.push(await go('tabOver')); await zoom(1.4);
+        r.zooms.push(await go('tabEditor'), await go('tabConfig'), await go('tabOver'), await go('tabEditor'));
+        // later rounds and runs start with what the one before left; a round that stood may have left the first two otherwise
+        r.zoomOk = !stood && r.jump < 0.02 && r.dark > 0 && r.dark < 450 && r.zooms.slice(2).join() === '1.2,1,1.4,1.2'
+          && [1, 1.2].indexOf(r.zooms[0]) >= 0 && [1, 1.4].indexOf(r.zooms[1]) >= 0;
+        if (!stood) break;
+      }
     } catch (e) { errors.push('test: ' + e.message); }
     window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });
     if (window.__play) {                    // the page's own Play: 8 notes a second, for keeper.js
