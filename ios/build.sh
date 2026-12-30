@@ -10,8 +10,17 @@ if [ "$KIND" = simulator ]; then SDK=iphonesimulator; TARGET="$(uname -m)-apple-
 else SDK=iphoneos; TARGET=arm64-apple-ios15.4; APP="$OUT/Payload/TD3Editor.app"; fi
 rm -rf "$OUT"; mkdir -p "$APP/web/v2"
 
+# Ableton Link: a fixed version, headers only
+LINK="${LINK:-build/link}"; REV=bdcda7474114b39dea5a371cdc802536dda00d03
+if [ ! -f "$LINK/include/ableton/Link.hpp" ]; then
+  git init -q "$LINK"; git -C "$LINK" fetch -q --depth 1 https://github.com/Ableton/link.git $REV
+  git -C "$LINK" checkout -q FETCH_HEAD; git -C "$LINK" submodule update -q --init --depth 1 modules/asio-standalone
+fi
+xcrun -sdk $SDK clang++ -std=c++17 -O2 -target "$TARGET" -I"$LINK/include" -I"$LINK/modules/asio-standalone/asio/include" -c link.cpp -o "$OUT/link.o"
+
 xcrun -sdk $SDK swiftc -swift-version 5 -parse-as-library -O -target "$TARGET" \
-  -framework UIKit -framework AVFoundation -framework WebKit -framework CoreMIDI -framework JavaScriptCore App.swift -o "$APP/TD3Editor"
+  -framework UIKit -framework AVFoundation -framework WebKit -framework CoreMIDI -framework JavaScriptCore \
+  -import-objc-header link.h App.swift "$OUT/link.o" -lc++ -o "$APP/TD3Editor"
 cp Info.plist "$APP/"
 cp ../LICENSE bridge.js keeper.js "$APP/"
 cp ../web/*.js "$APP/web/"

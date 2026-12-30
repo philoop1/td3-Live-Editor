@@ -29,6 +29,22 @@
       r.bpm = S.sync ? S.sync.tempo.bpm(performance.now()) : null; r.running = !!(S.sync && S.sync.in.run);
       r.clockIn = document.getElementById('syncState').textContent;
       await wait(1500);
+      // Ableton Link with a second one in the same app: they find each other, share the tempo, and Play starts on the 1
+      var tell = function (o) { window.webkit.messageHandlers.td3.postMessage(o); };
+      tell({ cmd: 'testlink', bpm: 111 });
+      document.getElementById('tempoLink').click();
+      for (var w = 0; w < 60 && !(LK && LK.peers); w++) await wait(250);
+      r.linkPeers = LK && LK.peers;
+      tell({ cmd: 'testlink', bpm: 133 }); await wait(1500);
+      r.linkBpm = Number(document.getElementById('bpm').value);
+      if (LK) {
+        document.getElementById('playBtn').click(); await wait(4500);
+        r.linkOff = player && player.loops.length ? Math.max.apply(null, player.loops.map(function (l) { var b = LK.at(l.t0) / 4; return Math.abs(b - Math.round(b)) * 4 * 60000 / LK.bpm; })) : null;   // ms beside the 1
+        r.linkText = document.getElementById('syncState').textContent;
+        if (player) document.getElementById('playBtn').click();
+      }
+      tell({ cmd: 'testlink', bpm: 0 });
+      document.getElementById('tempoExt').click();
       download('selftest.syx', new Uint8Array([0xF0, 1, 2, 0xF7]));
       await wait(1000);
       // each view keeps its own zoom

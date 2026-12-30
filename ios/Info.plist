@@ -9,8 +9,8 @@
   <key>CFBundleName</key><string>TD-3 Editor</string>
   <key>CFBundleDisplayName</key><string>TD-3 Editor</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.7</string>
-  <key>CFBundleVersion</key><string>12</string>
+  <key>CFBundleShortVersionString</key><string>0.3.8</string>
+  <key>CFBundleVersion</key><string>13</string>
   <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>MinimumOSVersion</key><string>15.4</string>
@@ -40,6 +40,7 @@
   <key>UIBackgroundModes</key><array><string>audio</string></array>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Ableton Link shares tempo and beat with other apps on this iPad and in the same Wi-Fi.</string>
   <key>NSCameraUsageDescription</key><string>Only if you pick the camera in the file dialog; the app does not use it.</string>
   <key>UTImportedTypeDeclarations</key>
   <array>

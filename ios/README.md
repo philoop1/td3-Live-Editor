@@ -14,6 +14,10 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
   switch Link on there and choose *TD-3 Editor* as the MIDI device. In TD-3 Editor: Config > Tempo > External sync, From = *Other
   iPad apps*, and *Clock source* = MIDI USB. If only the clock comes and no start, press Play in the editor.
   Keep TD-3 Editor in front while it only waits for the start.
+- **Ableton Link:** Config > Tempo > Link. Tempo and beat are shared with other apps that have Link; Play starts on
+  the 1 they all have. Start and stop are not shared. A new tempo counts from the next round of the pattern. Songs take the
+  tempo, not the 1. Apple may block Link for apps installed this way: the app checks that and shows it next to the button.
+  Then use *Link to MIDI*, see above.
 - **Background:** while it sends notes or a clock the app goes on behind other apps. 30 seconds after the last one
   iPadOS may stop it. Then open it once.
 - **Other apps** (Config > Outputs): *Other iPad apps* under Notes = apps that listen to the MIDI input "TD-3 Editor" get the
@@ -24,6 +28,9 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
 
 Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
 project needed). `selftest.*` run the app in GitHub's simulator against a made-up TD-3.
+
+`link.cpp`, `link.h`: Ableton Link 3.1.3 (https://github.com/Ableton/link, Copyright Ableton AG, GPL v2 or later) with
+asio (Boost Software License). `build.sh` fetches both.
 
 Since 0.3.2 the app also calls into its page 50 times a second while it plays behind another app, because iPadOS
 puts the page to sleep there even though the app itself goes on. The self-test counts the notes that still arrive.

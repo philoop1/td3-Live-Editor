@@ -1,6 +1,6 @@
 // node tests/test_sync.js
 const assert = require('assert');
-const { SyncIn, Tempo, Smooth, swingDelay } = require('../web/v2/td3sync.js');
+const { SyncIn, Tempo, Smooth, swingDelay, Link } = require('../web/v2/td3sync.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const run = (s, ...m) => m.flatMap(d => s.feed(d)).map(d => d[0].toString(16)).join(' ');
@@ -35,6 +35,18 @@ test('clock without a start (Link apps): Play begins at the next tick, later on 
   s.feed([0xFA]); assert.ok(!s.free && s.td === 'play');
 });
 test('notes and SysEx are not passed on', () => assert.strictEqual(run(SyncIn(), [0x90, 60, 100], [0xF0, 1, 0xF7], [0xFE]), ''));
+test('Link: the next 1, and rounds that end on the beat', () => {
+  const k = Link(); k.take({ on: true, peers: 1, blocked: 0, bpm: 120, beat: 5.5, t: 1000, n: 0 });
+  assert.deepStrictEqual(k.bar(1000), { beat: 8, t: 2250 }); assert.deepStrictEqual(k.bar(2250), { beat: 8, t: 2250 });
+  assert.ok(Math.abs(k.round(2250, 8, 4) - 2000) < 1e-9);
+  // a faster tempo in the middle of the round: the next ones catch up and are on the beat again
+  k.tempo(130, 3000); let t = 4250, beat = 12;
+  for (let i = 0; i < 3; i++) { t += k.round(t, beat, 4); beat += 4; }
+  assert.ok(Math.abs(k.at(t) - beat) < 1e-9);
+  assert.strictEqual(k.round(t, beat + 2, 4), null);                  // two beats off: start again on the 1
+  k.n = 3; assert.strictEqual(k.take({ n: 2, bpm: 99 }), false); assert.strictEqual(k.bpm, 130);
+  k.take({ n: 3, beat: -2.5, t: 0, bpm: 60 }); assert.ok(Math.abs(k.bar(0).t - 2500) < 1e-6);
+});
 test('tempo', () => {
   const t = Tempo(); let now = 0; assert.strictEqual(t.bpm(0), null);
   for (let k = 0; k < 60; k++) t.tick(now += 2500 / 128); assert.ok(Math.abs(t.bpm(now) - 128) < 0.01); assert.strictEqual(t.bpm(now + 600), null);

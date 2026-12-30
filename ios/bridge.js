@@ -2,6 +2,7 @@
 // Injected before the page's scripts; the other side is App.swift.
 //   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first, mute} {cmd:'clear', id}
 //                {cmd:'save', name, b64} {cmd:'copy', text}
+//                {cmd:'link', now, n, on, bpm, zero}      Ableton Link: on or off, tempo, where the 1 is
 //   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
 //                __td3.saved(ok, text)
 (function () {
@@ -68,6 +69,9 @@
         if (p && p.onmidimessage) p.onmidimessage({ data: Uint8Array.from(m.slice(2)), timeStamp: now - m[1], target: p });
       }
     },
+    onlink: null,          // the page's: gets {on, peers, bpm, beat, t, n, blocked}, t on this page's clock
+    link: function (s) { if (this.onlink) this.onlink(s); },
+    linkTo: function (o) { post(Object.assign({ cmd: 'link', now: performance.now() }, o)); },
     tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
     zoomed: function (v) { zoomed(v); },
     testzoomed: function (v, stood) { window.__zoom = v; window.__stood = stood; },      // self-test

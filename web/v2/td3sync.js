@@ -79,6 +79,25 @@
     k = (k % 12 + 12) % 12;
     return 12 * (k < 6 ? k / 6 * s : s + (k - 6) / 6 * (1 - s)) - k;
   }
-  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay };
+  // Ableton Link as the page sees it: a straight line, beat over time (ms), renewed by the app a few times a second
+  function Link() {
+    const o = {
+      on: false, peers: 0, blocked: 0, bpm: 120, beat: 0, t: 0, n: 0,        // n: commands sent; older answers do not count
+      at: t => o.beat + (t - o.t) * o.bpm / 60000,
+      time: b => o.t + (b - o.beat) * 60000 / o.bpm,
+      take(s) { if (s.n < o.n) return false; Object.assign(o, s); return true; },
+      tempo(bpm, now) { o.beat = o.at(now); o.t = now; o.bpm = bpm; },
+      zero(t) { o.beat = 0; o.t = t; },
+      bar(t) { const beat = Math.ceil(o.at(t) / 4 - 1e-6) * 4; return { beat, t: o.time(beat) }; },     // the first 1 from t on
+      // A round that starts at t0 and is beats long: how long it has to take to end on Link's beat.
+      // null = more than a beat off, for example because another app has joined: start again on the 1
+      round(t0, beat, beats) {
+        const plain = beats * 60000 / o.bpm, left = o.time(beat + beats) - t0;
+        return Math.abs(left - plain) > 60000 / o.bpm ? null : Math.min(plain * 2, Math.max(plain / 2, left));
+      },
+    };
+    return o;
+  }
+  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay, Link };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SYNC;
 })(typeof window !== 'undefined' ? window : globalThis);

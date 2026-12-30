@@ -218,9 +218,7 @@ final class Midi {
         var time: UInt64 = 0
         if let at = at, let now = now {
             // the way from the page to here takes a varying time: the shortest one seen tells how the clocks relate
-            let host = Midi.nowMs(), seen = host - now
-            if let o = pageOffset, abs(seen - o) < 1000 { pageOffset = min(seen, o + 0.0005 * (seen - o)) } else { pageOffset = seen }
-            let due = at + pageOffset!
+            let host = Midi.nowMs(), due = at + heard(now, host)
             if due > host { time = UInt64(due * Midi.ticksPerMs) }
         }
         if uid == Midi.appsOutID || uid == Midi.appsSyncID {
@@ -230,6 +228,13 @@ final class Midi {
             return
         }
         Midi.withPacket(bytes, time: time) { _ = MIDISend(outPort, p.ref, $0) }
+    }
+
+    /// The page's clock says now and the host's says host: the offset between them.
+    @discardableResult func heard(_ now: Double, _ host: Double = Midi.nowMs()) -> Double {
+        let seen = host - now
+        if let o = pageOffset, abs(seen - o) < 1000 { pageOffset = min(seen, o + 0.0005 * (seen - o)) } else { pageOffset = seen }
+        return pageOffset!
     }
 
     func clear(_ uid: Int32) {
@@ -483,6 +488,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private var away: (since: Date, last: Date, gap: Double, rounds: Int, answers: Int)?   // for background.txt
     private var web: WKWebView!
     private lazy var zooms = Zooms(web.scrollView)
+    private var linkTimer: Timer?, linkCount = 0, linkInside = 0, linkAsked = Date.distantPast, linkAsking = false
     private var beat = Date(), stood = 0.0       // self-test: the longest time between two beats of the app, one a second
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
@@ -646,6 +652,36 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         call("rx", [out, Double(now) / Midi.ticksPerMs])
     }
 
+    // MARK: Ableton Link
+
+    /// The page keeps its own copy of the beat: it gets one on every command and four times a second.
+    /// n counts the page's commands, so that it can tell an answer from before its last one.
+    private func linkCommand(_ o: [String: Any]) {
+        let number = { (k: String) in (o[k] as? NSNumber)?.doubleValue }
+        if let now = number("now") { midi.heard(now) }
+        linkCount = o["n"] as? Int ?? linkCount
+        if let on = o["on"] as? Bool {
+            td3_link_enable(on, number("bpm") ?? 120)
+            linkTimer?.invalidate(); linkTimer = nil
+            if on { linkTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.linkState() } }
+        } else if let bpm = number("bpm") { td3_link_tempo(bpm) }
+        if let zero = number("zero"), let offset = midi.pageOffset { td3_link_zero(zero + offset) }
+        linkState()
+    }
+    private func linkState() {
+        guard let offset = midi.pageOffset else { return }
+        let host = Midi.nowMs(), s = td3_link_at(host)
+        // Nobody there: does this device let apps find each other at all?
+        if s.on, s.peers == 0, !linkAsking, Date().timeIntervalSince(linkAsked) > 3 {
+            linkAsking = true
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let answer = Int(td3_link_inside())
+                DispatchQueue.main.async { self?.linkInside = answer; self?.linkAsked = Date(); self?.linkAsking = false }
+            }
+        }
+        call("link", [["on": s.on, "peers": Int(s.peers), "bpm": s.bpm, "beat": s.beat, "t": host - offset, "n": linkCount, "blocked": linkInside] as [String: Any]])
+    }
+
     // MARK: page -> app
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -664,6 +700,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             }
             midi.send(uid, bytes, at: at, now: now)
         case "clear": keeper.clear(); midi.clear(uid)
+        case "link": linkCommand(o)
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
         case "view": zooms.show(o["name"] as? String ?? "")
@@ -674,6 +711,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
                 call("testzoomed", [Double(web.scrollView.zoomScale), max(stood, Date().timeIntervalSince(beat))])
                 stood = 0
             }
+        case "testlink": if selftest { td3_link_test((o["bpm"] as? NSNumber)?.doubleValue ?? 0) }
         case "testclock": if selftest { midi.testClock() }
         case "selftest":
             if selftest, let json = o["json"] as? String {

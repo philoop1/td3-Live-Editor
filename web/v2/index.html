@@ -431,6 +431,7 @@
     <div class="row">
       <button id="tempoInt" title="Play and the tempo here">Internal</button>
       <button id="tempoExt" title="Start, stop and tempo come from another program or device">External sync</button>
+      <button id="tempoLink" title="Shares tempo and beat with other apps that have Ableton Link" hidden>Link</button>
       <label id="bpmWrap">BPM <input id="bpm" type="number" min="40" max="300" value="128" style="width:90px"></label>
       <label id="syncWrap" title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to all outputs">From <select id="syncSel"></select></label>
       <span id="syncState" class="muted"></span>
@@ -1803,6 +1804,7 @@ $('syncOutClk').onchange = () => {
   const on = $('syncOutClk').checked; save('td3.syncOutClk', on);
   if (!on && S.syncOut && S.syncOut !== S.clockOut) S.syncOut.send([0xFC]);
 };
+let LK = null;                    // Ableton Link while it is on, see TD3SYNC.Link
 function syncBind() {
   syncOutPorts();
   const port = load('td3.syncOff') ? null : S.midi.inputs.get($('syncSel').value) || null;
@@ -1847,15 +1849,44 @@ function syncShow() {
   }
   f.readOnly = !!y; if (b) f.value = +b.toFixed(1);
   const want = load('td3.syncIn');
-  $('syncState').textContent = !S.ext ? '' : !y ? (want ? `“${want.name}” is not there` : 'choose the port') + ': Play uses the BPM here'
+  $('syncState').textContent = LK ? linkText() : !S.ext ? '' : !y ? (want ? `“${want.name}” is not there` : 'choose the port') + ': Play uses the BPM here'
     : (!y.in.run ? 'stopped' : { play: 'running', wait: b ? 'waits for the 1' : 'waits for the clock', stop: 'running, TD-3 stopped' }[y.in.td]) + (b ? ` · ${b.toFixed(1)} BPM · in ±${y.smooth.jitter().toFixed(1)} ms · page ${Math.round(y.late)} ms · out +${exact.off.toFixed(1)} ms` : ' · no clock');
-  $('tempoInt').classList.toggle('on', !S.ext); $('tempoExt').classList.toggle('on', S.ext);
-  $('tempoInt').setAttribute('aria-pressed', !S.ext); $('tempoExt').setAttribute('aria-pressed', S.ext);
+  for (const [id, on] of [['tempoInt', !S.ext && !LK], ['tempoExt', S.ext], ['tempoLink', !!LK]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
   $('bpmWrap').hidden = !!y; $('syncWrap').hidden = !S.ext;
 }
 setInterval(() => { if (S.sync) syncShow(); }, 500);
 S.ext = !load('td3.syncOff') && !!load('td3.syncIn');          // External sync is chosen, its port may be missing
-for (const [id, on] of [['tempoInt', false], ['tempoExt', true]]) $(id).onclick = () => {
+// Ableton Link, only in the iPad app: Play starts on the 1 the other apps have too, and every round ends on their beat
+let lkSent = 0;
+const lkApp = window.__td3 && __td3.linkTo ? __td3 : null;
+function linkTell(o) { o.n = ++lkSent; if (LK) LK.n = lkSent; lkApp.linkTo(o); }
+function linkSet(on) {
+  if (!lkApp || on === !!LK) return;
+  save('td3.link', on);
+  LK = on ? TD3SYNC.Link() : null;
+  if (LK) { LK.tempo(Number($('bpm').value) || 128, performance.now()); LK.on = true; linkTell({ on: true, bpm: LK.bpm }); } else linkTell({ on: false });
+}
+function linkText() {
+  return LK.peers ? `${LK.peers} other app${LK.peers > 1 ? 's share' : ' shares'} this tempo. Play starts on the 1`
+    : LK.blocked ? `The system blocks Link (${LK.blocked}). Use the app “Link to MIDI” and External sync` : 'No other app with Link found yet';
+}
+// where Play begins from t on: alone at once, and that is the 1 for apps that join later
+function linkStart(t) {
+  if (LK.peers) return LK.bar(t);
+  LK.zero(t); linkTell({ zero: t });
+  return { beat: 0, t };
+}
+if (lkApp) {
+  $('tempoLink').hidden = false;
+  lkApp.onlink = s => {
+    if (!LK || !LK.take(s)) return;
+    if (document.activeElement !== $('bpm')) $('bpm').value = +LK.bpm.toFixed(1);
+    syncShow();
+  };
+}
+for (const id of ['tempoInt', 'tempoExt', 'tempoLink']) $(id).onclick = () => {
+  const on = id === 'tempoExt';
+  linkSet(id === 'tempoLink');
   S.ext = on; save('td3.syncOff', !on);
   if (S.midi) syncBind(); else syncShow();
 };
@@ -1863,7 +1894,9 @@ $('bpm').value = load('td3.bpm') || 128;
 $('bpm').onchange = () => {
   if (S.sync) return;
   $('bpm').value = Math.min(300, Math.max(40, Number($('bpm').value) || 128)); save('td3.bpm', Number($('bpm').value));
+  if (LK) { LK.tempo(Number($('bpm').value), performance.now()); linkTell({ bpm: LK.bpm }); }
 };
+if (load('td3.link') && !S.ext) linkSet(true);
 $('syncSel').onchange = () => {
   const p = S.midi.inputs.get($('syncSel').value);
   S.ext = true; save('td3.syncIn', p ? { id: p.id, name: p.name } : null); save('td3.syncOff', false);
@@ -2071,7 +2104,7 @@ function startPlay() {
   const tick = () => {
     const now = performance.now();
     while (player && player.loopStart - now < look * 1000) scheduleLoop();
-    if (player) {
+    if (player && player.loops.length) {     // with Link the first one can still be waiting for the 1
       // the next loop is scheduled while the last steps of this one still play: look up the loop
       // that sounds now, with the length and tempo it was sent with
       const L = player.loops;
@@ -2082,11 +2115,25 @@ function startPlay() {
   };
   player.timer = setInterval(tick, 20); tick();
 }
-function stepMs(p) { return 60000 / Number($('bpm').value || 120) / (p.triplet ? 6 : 4); }
+function stepMs(p) { return 60000 / (LK ? LK.bpm : Number($('bpm').value || 120)) / (p.triplet ? 6 : 4); }
 function scheduleLoop() {
   // Play starts the TD-3 itself (MIDI Start and clock) – no notes are sent
   // the clock keeps its 24 ticks per beat; a triplet step is 4 of them instead of 6 (the TD-3 divides)
-  const p = S.edit, dur = stepMs(p), t0 = player.loopStart, ticks = TD3.stepTicks(p);
+  const p = S.edit, ticks = TD3.stepTicks(p), beats = p.length / (p.triplet ? 6 : 4);
+  let dur = stepMs(p), t0 = player.loopStart;
+  if (!LK) player.beat = null;
+  else {
+    let whole = player.beat == null ? null : LK.round(t0, player.beat, beats);
+    if (whole == null) {
+      if (player.started && LK.peers) { send([0xFC], t0); player.started = false; t0 += 20; }
+      ({ beat: player.beat, t: t0 } = linkStart(t0));
+      player.loopStart = t0;
+      if (t0 - performance.now() > 250) return;          // still time: the beat may change until then
+      whole = LK.round(t0, player.beat, beats);
+    }
+    if (whole != null) dur = whole / p.length;
+    player.beat += beats;
+  }
   if (!player.started) { send([0xFA], t0); player.started = true; }
   for (let k = 0; k < p.length * ticks; k++) send(k ? [0xF8] : Object.assign([0xF8], { first: true }), t0 + k * dur / ticks);
   player.loops.push({ t0, dur, len: p.length });
@@ -3926,6 +3973,7 @@ const HELP = {
   '#syncOutClk': ['Clock', 'On: this port gets start, stop and clock as well as the notes.'],
   '#clockOutSel': ['Sync', 'A drum machine or another device that shall run along: start, stop and clock, no notes. The clock stays straight, also with Swing.'],
   '#tempoInt': ['Internal', 'Play in the editor starts and stops, at the BPM here.'],
+  '#tempoLink': ['Link', 'Ableton Link: this app and others that have it share one tempo, also without a cable or MIDI. Play starts on the 1 they all have. Start and stop stay with each app.'],
   '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
   'label:has(> #bpm)': ['BPM', 'The tempo of Play in the editor.'],
   '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
