@@ -107,7 +107,7 @@
       if (!on || on.id === shown) return;
       var first = !shown;
       if (!first) scales[shown] = scale() > 1.01 ? scale() : 1;
-      var name = shown = on.id;
+      var name = shown = on.id; asked = 0;
       post({ cmd: 'view', name: name });
       if (first) return;
       // The view changes at once, its zoom a little later: out of sight until both fit. Not needed where both are at normal size.
@@ -117,16 +117,19 @@
       }
       requestAnimationFrame(function () { requestAnimationFrame(function () { if (shown === name) post({ cmd: 'settle' }); }); });
     }
-    var scales = {}, cover = 0;
+    var scales = {}, cover = 0, asked = 0;
     function scale() { return window.visualViewport ? visualViewport.scale : 1; }
     function uncover() { clearTimeout(cover); document.body.style.opacity = ''; }
     zoomed = function (v) {
-      var name = shown, left = 15;
+      var name = shown, left = 24, fits = 0;
       scales[name] = v > 1.01 ? v : 1;
       (function look() {
         if (shown !== name) return;
-        if (Math.abs(scale() - v) < 0.02 || --left < 0) requestAnimationFrame(function () { if (shown === name) uncover(); });
-        else requestAnimationFrame(look);
+        fits = Math.abs(scale() - v) < 0.02 ? fits + 1 : 0;
+        if (fits > 2 || --left < 0) { uncover(); return; }
+        // WebKit may have put the new view back to normal size while laying it out: ask once more
+        if (!fits && left === 16 && asked < 2) { asked++; post({ cmd: 'settle' }); return; }
+        requestAnimationFrame(look);
       })();
     };
     tabs.forEach(function (t) { new MutationObserver(view).observe(t, { attributes: true, attributeFilter: ['class'] }); });

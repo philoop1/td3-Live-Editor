@@ -392,24 +392,28 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
 /// Each view of the page (Editor, Patterns, Config, Librarian) keeps the zoom it was left with, also after a restart.
 /// The four- or five-finger gesture that changes apps can reach the page as a pinch and zoom it on the way out. So a
 /// zoom counts only once it has stayed for a second in front, and back in front the last one that counts returns.
-final class Zooms {
+final class Zooms: NSObject {
     private struct Spot { var scale = 1.0, x = 0.0, y = 0.0 }
     private let scroll: UIScrollView
     private var spots: [String: [Double]] = UserDefaults.standard.dictionary(forKey: "zooms") as? [String: [Double]] ?? [:]
     private var view = "", seen = Spot(), since = Date(), quiet = Date()
     private var active = true, settled = false
+    private var touched = false, shownAt = Date()       // has the user zoomed since the view came
 
     init(_ scroll: UIScrollView) {
         self.scroll = scroll
+        super.init()
+        scroll.pinchGestureRecognizer?.addTarget(self, action: #selector(byHand))
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
     }
+    @objc func byHand() { touched = true }
 
     func show(_ name: String) {
         if name == view { return }
         if active, Date() > quiet, !view.isEmpty { keep(seen) }     // left at once after zooming: a tap on a tab is no gesture
         let started = view.isEmpty        // the page has only just loaded and needs longer
         view = name
-        settled = false
+        settled = false; touched = false; shownAt = Date()
         if started { restore(after: 1.5) } else { quiet = Date().addingTimeInterval(1); later(0.4) }
     }
     /// The page has hidden the old view, so nobody sees the change. Returns the zoom the page waits for.
@@ -421,11 +425,13 @@ final class Zooms {
     /// On the way out: no pinch any more, and the right zoom before iPadOS takes the picture it shows on the way back.
     func away() { active = false; scroll.pinchGestureRecognizer?.isEnabled = false; apply() }
     func hidden() { apply() }
-    func back() { active = true; settled = false; scroll.pinchGestureRecognizer?.isEnabled = true; restore() }
+    func back() { active = true; settled = false; touched = false; shownAt = Date(); scroll.pinchGestureRecognizer?.isEnabled = true; restore() }
 
     private func look() {
         guard active, Date() > quiet, !view.isEmpty, !scroll.isZooming, !scroll.isZoomBouncing, !scroll.isTracking else { return }
         let now = Spot(scale: Double(scroll.zoomScale), x: Double(scroll.contentOffset.x), y: Double(scroll.contentOffset.y))
+        // WebKit can put a new view back to normal size while it still lays it out. That is nobody's wish: not kept, undone.
+        if !touched, now.scale < 1.01, seen.scale > 1.01, Date().timeIntervalSince(shownAt) < 3 { apply(); return }
         if abs(now.scale - seen.scale) > 0.01 { since = Date() }
         seen = now
         if Date().timeIntervalSince(since) >= 1 { keep(now) }
@@ -664,7 +670,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "settle": call("zoomed", [zooms.settle()])
         case "testzoom":        // self-test: v = zoom like two fingers do, without it: how far is it zoomed
             if selftest {
-                if let v = o["v"] as? NSNumber { web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }
+                if let v = o["v"] as? NSNumber { zooms.byHand(); web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }
                 call("testzoomed", [Double(web.scrollView.zoomScale), max(stood, Date().timeIntervalSince(beat))])
                 stood = 0
             }
