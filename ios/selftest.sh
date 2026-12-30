@@ -49,13 +49,20 @@ counted() { awk '{ print $1, $(NF - 1) }' "$DOCS/sent.txt"; }
 rate() { echo "$1 $2 $3 $4" | awk '{ printf "%d", ($3 - $1) / ($4 - $2) + 0.5 }'; }
 again -sleepy; sleep 3
 A="$(counted)"; sleep 10; B="$(counted)"; background "page asleep, the app plays"; C="$(counted)"
-xcrun simctl launch "$DEV" $ID >/dev/null; sleep 12; D="$(counted)"
-FRONT=$(rate $A $B); ASLEEP=$(rate $B $C); AGAIN=$(rate $C $D)
-echo "::notice title=Keeper::a second in front $FRONT, behind another app $ASLEEP, in front again $AGAIN. $(tail -1 "$DOCS/background.txt" 2>/dev/null)"
+xcrun simctl launch "$DEV" $ID >/dev/null; sleep 12; D="$(counted)"; sleep 10; E="$(counted)"
+FRONT=$(rate $A $B); ASLEEP=$(rate $B $C); AGAIN=$(rate $D $E)
+# The app sends a whole round (208 events) at a time, so a count can be one round early or late. From before to
+# after the other app that hardly matters: nothing may be missing and nothing may have been played twice.
+ALL=$(rate $B $D)
+echo "::notice title=Keeper::a second in front $FRONT, behind another app $ASLEEP, in front again $AGAIN, all of it $ALL. $(tail -1 "$DOCS/background.txt" 2>/dev/null)"
 mv "$DOCS/first.json" "$DOCS/selftest.json"
+python3 -c "
+import json, sys
+r = json.load(open(sys.argv[1]))
+print('::notice title=Views::zoom %s, visible jump %s, out of sight for at most %s ms, ok %s' % (r.get('zooms'), r.get('jump'), r.get('dark'), r.get('zoomOk')))" "$DOCS/selftest.json" || true
 xcrun simctl shutdown "$DEV" || true
 even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
-even "$FRONT" && even "$ASLEEP" && even "$AGAIN" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
+even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
