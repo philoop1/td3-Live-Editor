@@ -65,6 +65,7 @@
       }
     },
     tick: function (t) { filled = t; return 0; },      // keeps the page awake in the background, see App.swift
+    zoomed: function (v) { window.__zoom = v; },      // self-test
     saved: function (ok, text) { toast((ok ? 'Saved: ' : 'Could not save: ') + text); }
   };
   navigator.requestMIDIAccess = function () {
@@ -94,6 +95,14 @@
     var st = document.createElement('style');
     st.textContent = '#tabFw { display: none !important; }';
     document.head.appendChild(st);
+    // the app keeps the zoom of each view
+    var tabs = ['tabEditor', 'tabOver', 'tabConfig', 'tabLib'].map(function (id) { return document.getElementById(id); }).filter(Boolean), shown = '';
+    function view() {
+      var on = tabs.find(function (t) { return t.classList.contains('on'); });
+      if (on && on.id !== shown) { shown = on.id; post({ cmd: 'view', name: shown }); }
+    }
+    tabs.forEach(function (t) { new MutationObserver(view).observe(t, { attributes: true, attributeFilter: ['class'] }); });
+    view();
     // the page's port hints talk about browsers
     var h = document.getElementById('midiHint'), hint = 'No TD-3 found. Switch it on and connect it with the USB camera adapter.';
     if (h) new MutationObserver(function () { if (h.textContent && h.textContent !== hint) h.textContent = hint; })

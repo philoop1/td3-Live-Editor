@@ -34,7 +34,7 @@ again() {
   for _ in $(seq 40); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
 background "as it is"; KEPT=$NOTES
-# Back in front: the page, zoomed in behind the other app, must be at its normal size
+# Back in front: the page, zoomed in behind the other app, must be as it was in front (selftest.js left the editor at 1.2)
 AWAY="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
 xcrun simctl launch "$DEV" $ID >/dev/null; sleep 5
 BACK="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
@@ -56,7 +56,7 @@ xcrun simctl shutdown "$DEV" || true
 even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
 even "$FRONT" && even "$ASLEEP" && even "$AGAIN" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
-[ "${AWAY##* }" = 1.5 ] && [ "${BACK##* }" = 1.0 ] || { echo "::error title=Zoom::the page does not go back to its normal size"; exit 1; }
+[ "${AWAY##* }" = 1.5 ] && echo "${BACK##* }" | awk '{ exit !($1 > 1.15 && $1 < 1.25) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
 DOCS="$DOCS" python3 - <<'PY'
 import json, os, sys
 docs = os.environ['DOCS']
@@ -64,7 +64,7 @@ try: r = json.load(open(docs + '/selftest.json'))
 except Exception as e: print(f'::error title=Self-test::no report from the app ({e})'); sys.exit(1)
 r['saved'] = os.path.exists(docs + '/selftest.syx') and open(docs + '/selftest.syx', 'rb').read() == b'\xf0\x01\x02\xf7'
 ok = (not r['errors'] and r.get('input') == 'TD-3' and r.get('output') == 'TD-3' and r.get('dumps') == 16
-      and r.get('storage') and r.get('syncPorts') and r.get('running') and abs((r.get('bpm') or 0) - 120) < 2 and r.get('dialogs') and r.get('firmwareTabHidden') and r['saved'])
+      and r.get('storage') and r.get('syncPorts') and r.get('running') and abs((r.get('bpm') or 0) - 120) < 2 and r.get('dialogs') and r.get('firmwareTabHidden') and r.get('zoomOk') and r['saved'])
 print(('::notice' if ok else '::error') + ' title=Self-test::' + ('OK ' if ok else 'FAILED ') + json.dumps(r))
 sys.exit(0 if ok else 1)
 PY

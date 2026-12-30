@@ -385,6 +385,68 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+/// Each view of the page (Editor, Patterns, Config, Librarian) keeps the zoom it was left with, also after a restart.
+/// The four- or five-finger gesture that changes apps can reach the page as a pinch and zoom it on the way out. So a
+/// zoom counts only once it has stayed for a second in front, and back in front the last one that counts returns.
+final class Zooms {
+    private struct Spot { var scale = 1.0, x = 0.0, y = 0.0 }
+    private let scroll: UIScrollView
+    private var spots: [String: [Double]] = UserDefaults.standard.dictionary(forKey: "zooms") as? [String: [Double]] ?? [:]
+    private var view = "", seen = Spot(), since = Date(), quiet = Date()
+    private var active = true
+
+    init(_ scroll: UIScrollView) {
+        self.scroll = scroll
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.look() }
+    }
+
+    func show(_ name: String) {
+        if name == view { return }
+        if active, Date() > quiet, !view.isEmpty { keep(seen) }     // left at once after zooming: a tap on a tab is no gesture
+        let started = view.isEmpty        // the page has only just loaded and needs longer
+        view = name
+        restore(after: started ? 1.5 : 0.4)
+    }
+    func away() { active = false }
+    func back() { active = true; restore() }
+
+    private func look() {
+        guard active, Date() > quiet, !view.isEmpty, !scroll.isZooming, !scroll.isZoomBouncing, !scroll.isTracking else { return }
+        let now = Spot(scale: Double(scroll.zoomScale), x: Double(scroll.contentOffset.x), y: Double(scroll.contentOffset.y))
+        if abs(now.scale - seen.scale) > 0.01 { since = Date() }
+        seen = now
+        if Date().timeIntervalSince(since) >= 1 { keep(now) }
+    }
+    private func keep(_ s: Spot) {
+        let new = s.scale > 1.01 ? [s.scale, s.x, s.y] : [1, 0, 0]
+        if let old = spots[view], zip(old, new).allSatisfy({ abs($0 - $1) < 0.01 }) { return }
+        spots[view] = new
+        UserDefaults.standard.set(spots, forKey: "zooms")
+    }
+    private func restore(after wait: Double = 0.4) {
+        quiet = Date().addingTimeInterval(wait + 0.6)
+        apply()
+        let name = view
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in      // the page may still settle in its window
+            guard let self = self, self.view == name, self.active, !self.scroll.isZooming else { return }
+            self.apply()
+        }
+    }
+    private func apply() {
+        guard !view.isEmpty else { return }
+        let s = spots[view] ?? [1, 0, 0]
+        guard s.count == 3 else { return }
+        let scale = min(max(CGFloat(s[0]), scroll.minimumZoomScale), max(scroll.maximumZoomScale, 1))
+        if abs(scroll.zoomScale - scale) > 0.001 { scroll.setZoomScale(scale, animated: false) }
+        if s[0] > 1 {
+            let x = min(max(CGFloat(s[1]), 0), max(scroll.contentSize.width - scroll.bounds.width, 0))
+            let y = min(max(CGFloat(s[2]), 0), max(scroll.contentSize.height - scroll.bounds.height, 0))
+            scroll.setContentOffset(CGPoint(x: x, y: y), animated: false)
+        }
+        seen = Spot(scale: Double(scale), x: s[1], y: s[2]); since = Date()
+    }
+}
+
 final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     private let midi = Midi()
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
@@ -398,6 +460,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private var pageEnded = false
     private var away: (since: Date, last: Date, gap: Double, rounds: Int, answers: Int)?   // for background.txt
     private var web: WKWebView!
+    private lazy var zooms = Zooms(web.scrollView)
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
     private var scheduled = false
@@ -443,9 +506,9 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(true) }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.background(false) }
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.normalSize()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.normalSize() }       // the page may still settle in its window
+            self?.zooms.back()
         }
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.zooms.away() }
         if selftest {
             // whether the app itself goes on, and whether the page does
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -455,13 +518,6 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
                     .write(to: self.documents.appendingPathComponent("sent.txt"), atomically: true, encoding: .utf8)
             }
         }
-    }
-
-    /// The four- or five-finger gesture that changes apps can also reach the page, as a pinch: it zooms in on the way out.
-    /// Back in front the page is at its normal size again.
-    private func normalSize() {
-        let s = web.scrollView
-        if s.zoomScale > 1 { s.setZoomScale(1, animated: false) }
     }
 
     /// Behind another app the page is put to sleep although the app itself goes on. Every call into it wakes it
@@ -581,6 +637,12 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         case "clear": keeper.clear(); midi.clear(uid)
         case "copy": UIPasteboard.general.string = o["text"] as? String
         case "save": save(o["name"] as? String ?? "", Data(base64Encoded: o["b64"] as? String ?? "") ?? Data())
+        case "view": zooms.show(o["name"] as? String ?? "")
+        case "testzoom":        // self-test: v = zoom like two fingers do, without it: how far is it zoomed
+            if selftest {
+                if let v = o["v"] as? NSNumber { web.scrollView.setZoomScale(CGFloat(v.doubleValue), animated: false) }
+                call("zoomed", [Double(web.scrollView.zoomScale)])
+            }
         case "testclock": if selftest { midi.testClock() }
         case "selftest":
             if selftest, let json = o["json"] as? String {

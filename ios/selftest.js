@@ -30,6 +30,13 @@
       await wait(1500);
       download('selftest.syx', new Uint8Array([0xF0, 1, 2, 0xF7]));
       await wait(1000);
+      // each view keeps its own zoom
+      var zoom = async function (v) { window.webkit.messageHandlers.td3.postMessage(v ? { cmd: 'testzoom', v: v } : { cmd: 'testzoom' }); await wait(v ? 2500 : 300); return Math.round(window.__zoom * 100) / 100; };
+      var go = async function (id) { document.getElementById(id).click(); await wait(1500); return zoom(); };
+      r.zooms = [await go('tabEditor')]; await zoom(1.2);
+      r.zooms.push(await go('tabOver')); await zoom(1.4);
+      r.zooms.push(await go('tabEditor'), await go('tabConfig'), await go('tabOver'), await go('tabEditor'));
+      r.zoomOk = r.zooms.join() === (r.zooms[0] === 1 ? '1,1,1.2,1,1.4,1.2' : '1.2,1.4,1.2,1,1.4,1.2');     // later runs start with what the first one left
     } catch (e) { errors.push('test: ' + e.message); }
     window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });
     if (window.__play) {                    // the page's own Play: 8 notes a second, for keeper.js

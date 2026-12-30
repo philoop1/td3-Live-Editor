@@ -17,6 +17,7 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
 - **Background:** while it sends notes or a clock the app goes on behind other apps. 30 seconds after the last one
   iPadOS may stop it. Then open it once.
 - **Ext. out:** *Other iPad apps* there = apps that listen to the MIDI input "TD-3 Editor" get the clock (and notes).
+- **Zoom:** with two fingers. Editor, Patterns, Config and Librarian each keep their own, also after a change of apps.
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
 
 Source: `App.swift` (web view, CoreMIDI, files), `bridge.js` (Web MIDI for the page), `build.sh` (no Xcode
