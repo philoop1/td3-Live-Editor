@@ -93,11 +93,11 @@ function loadbang() {
   });
   at(51.2, () => { res.info.long = state()['td3.edit']; res.info.ready = false; outlet(2, 'bang'); });      // the editor starts again with it
   at(51.5, () => js('localStorage.clear();location.reload()'));      // the new address differs only behind the #: that alone starts nothing
-  at(54, () => js("window.max.outlet('testout','again',encodeURIComponent(JSON.stringify(S.edit)));window.max.outlet('testout','pages',$('pages').children.length)"));
+  at(54, () => js("window.max.outlet('testout','again',encodeURIComponent(JSON.stringify(S.edit)));window.max.outlet('testout','pages',$('grid').children.length)"));
   at(54.5, () => {
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide])), L = JSON.parse(res.info.long);
     check('x2 three times: 128 steps, the pattern eight times', () => res.info.full === 1 && L.length === 128 && n(res.info.long) === JSON.stringify([].concat(...Array(8).fill(JSON.parse(n(was))))));
-    check('the set and the editor find 128 steps again', () => res.info.ready && res.info.pages === 5 && n(decodeURIComponent(res.info.again)) === n(res.info.long) && n(state()['td3.edit']) === n(res.info.long));
+    check('the set and the editor find 128 steps again', () => res.info.ready && res.info.pages === 128 && n(decodeURIComponent(res.info.again)) === n(res.info.long) && n(state()['td3.edit']) === n(res.info.long));
     const w = new File(dir + 'result.json', 'write', 'TEXT'), t = JSON.stringify(res);
     if (!w.isopen) { post('cannot write ' + dir); return; }
     for (let i = 0; i < t.length; i += 1000) w.writestring(t.slice(i, i + 1000));

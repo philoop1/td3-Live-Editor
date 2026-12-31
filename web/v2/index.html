@@ -46,7 +46,15 @@
   .cell button { padding: 1px 0; font-size: 12px; border-radius: 3px; width: 100%; }
   .cell .nm { text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); white-space: nowrap; }
   .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
+  /* more than 2 bars: only A and S; more than 4: coloured fields, the letters stand on the left */
+  #grid.mid .cell { margin: 0 .5px; padding: 0; border: 0; background: none; } #grid.mid .nm { display: none; }
+  #grid.mid .flags button { padding: 0; min-width: 0; min-height: 0; height: 24px; }
+  #grid.mid .cell.cur button { border-color: #fff; }
+  #grid.tiny { position: relative; overflow: visible; }
+  #grid.tiny::before { content: 'A\A S'; white-space: pre; position: absolute; right: 100%; top: 0; padding-right: 8px; font-size: 14px; font-weight: 600; line-height: 26px; }
+  #grid.tiny .cell { margin: 0; } #grid.tiny .flags button { font-size: 0; border-radius: 2px; }
   .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
+  #grid.tiny .flags button.on.a { background: var(--accent); } #grid.tiny .flags button.on.s { background: var(--slide); }
   .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
   .hex { font: 12px/1.35 Consolas, monospace; color: var(--dim); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
   .muted { color: var(--dim); font-size: 12px; }
@@ -278,16 +286,13 @@
   /* wide PC screen: the page uses the full width, the graph keeps its height, so the steps get wider */
   @media (min-width: 1101px) and (min-height: 501px) {
     #view { height: 465px; }
-    #pages:not([hidden]) + #view { height: 430px; }
   }
   @media (max-width: 600px) and (orientation: portrait) {
     #rotateHint { display: block; }
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #pages { gap: 4px; margin-bottom: 6px; } #pages[hidden] { display: none; }
-  #pages button { min-width: 84px; } #pages .fol { margin-left: 8px; } #pages .runs { box-shadow: inset 0 -3px 0 var(--slide); }
-  #pages button.on, #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -346,7 +351,6 @@
       </div>
     </div>
     <div id="rotateHint" class="warn">Turn the phone sideways for a bigger editor.</div>
-    <div id="pages" class="row" hidden></div>
     <svg id="view" viewBox="0 0 960 420"></svg>
     <div id="grid"></div>
   </div>
@@ -563,7 +567,7 @@ if (HOST) document.body.classList.add('inHost');
 // track builder state (Patterns tab); here so the overview can use it from the start
 const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
-// The TD-3 has 16 steps. The sequencer in Max for Live is its own player: up to 8 bars, shown two bars at a time
+// The TD-3 has 16 steps. The sequencer in Max for Live is its own player: up to 8 bars
 const LEN_MAX = /[?&]maxseq\b/.test(location.search) ? 128 : 16;
 const S = {
   mode: 'edit',                 // single page: always the editor
@@ -617,7 +621,7 @@ function draw() {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   $('grid').style.marginLeft = `calc(100% * ${GUTTER} / ${W})`;   // step cells line up under the graph
   const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
-  const { v0, cols, paged } = pageShow(p, pos);
+  const cols = S.chain ? p.length : Math.max(16, p.length);   // all steps side by side
   const w = (W - padL - padR) / cols;
   const L = p.length;
   const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
@@ -628,8 +632,8 @@ function draw() {
   for (let n = Math.max(NOTE_MAX, ...notes); n >= Math.min(NOTE_MIN, ...notes); n--) if (inS(n) || notes.includes(n) || held.includes(n)) rows.push({ n, out: !inS(n) });
   const semi = (bottom - top) / rows.reduce((t, o) => t + (o.out ? 0.6 : 1), 0);     // height of a row
   rows.reduce((t, o) => { o.h = o.out ? semi * 0.6 : semi; o.y = t + o.h / 2; return t + o.h; }, top);
-  const x = i => padL + (i - v0) * w;
-  S.geo = { padL: x(0), w, top, semi, L, rows, fold: !!u };
+  const x = i => padL + i * w;
+  S.geo = { padL, w, top, semi, L, rows, fold: !!u };
   const y = barY;
 
   // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded: every row labelled
@@ -644,22 +648,18 @@ function draw() {
     }
   }
   const yTop = top, yEnd = bottom;                          // the step lines end with the top and bottom row
-  for (let i = v0; i <= v0 + cols; i++) {
+  for (let i = 0; i <= cols; i++) {
+    if (cols > 64 && i % 4) continue;            // 5 to 8 bars: a line per beat is enough
     const edge = p.length > 16 && !S.chain ? i % barLen(p) === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
     el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
-  if (L < v0 + cols) el('rect', { x: x(L), y: yTop, width: x(v0 + cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
+  if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
     const t = el('text', { x: x(sl.off) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
     t.textContent = slotName(sl.g, sl.p);
   });
-  if (pos >= v0 && pos < Math.min(L, v0 + cols)) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
+  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
-  let box = svg;                                 // the notes; paged: cut off at the edges
-  if (paged) {
-    el('rect', { x: padL, y: 0, width: W - padL, height: H }, el('clipPath', { id: 'pageClip' }, svg));
-    box = el('g', { 'clip-path': 'url(#pageClip)' }, svg);
-  }
   S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
@@ -669,11 +669,10 @@ function draw() {
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
       // tie at step 1 continues the last note of the loop: draw from the edge
     } else if (s.mode !== 'note' && !(s.mode === 'tie' && i === 0)) {
-      if (s.mode === 'rest' && i >= v0 && i < v0 + cols) el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2.5, fill: '#8a95a8' }, svg);
+      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2.5, fill: '#8a95a8' }, svg);
       continue;
     }
     let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
-    if (j < v0 || i >= v0 + cols) { i = j; continue; }      // on another page
     const end = p.steps[j];
     const next = j + 1 < L ? p.steps[j + 1] : at(0);
     const yy = y(s.note), c = color(s);
@@ -721,33 +720,7 @@ function draw() {
   drawGrid(p, pos);
 }
 
-// ---------- pages: a long pattern two bars at a time ----------
 function barLen(p) { return p.triplet ? 12 : 16; }
-// which steps are on the screen: from v0 on, cols of them (a chain: all its steps side by side)
-function pageShow(p, pos) {
-  const size = 2 * barLen(p), n = S.chain || p.length <= size ? 1 : Math.ceil(p.length / size), at = pos >= 0 ? Math.floor(pos / size) : -1;
-  if (S.follow && at >= 0 && !drag) S.page = at;
-  S.page = Math.max(0, Math.min(n - 1, S.page || 0));
-  const box = $('pages'); box.hidden = n < 2;
-  if (n > 1) {
-    const key = [n, size, p.length].join();
-    if (box.dataset.key !== key) {
-      box.dataset.key = key;
-      box.replaceChildren(...Array.from({ length: n }, (_, k) => {
-        const b = document.createElement('button'), last = Math.ceil(Math.min(p.length, (k + 1) * size) / (size / 2));
-        b.textContent = 'Bar ' + (2 * k + 1) + (last > 2 * k + 1 ? '–' + last : '');
-        b.onclick = () => { S.page = k; S.follow = false; draw(); };
-        return b;
-      }));
-      const f = document.createElement('button'); f.textContent = 'Follow'; f.title = 'The pages turn with the play head'; f.className = 'fol';
-      f.onclick = () => { S.follow = !S.follow; draw(); };
-      box.append(f);
-    }
-    [...box.children].forEach((b, k) => { b.classList.toggle('on', k < n ? k === S.page : !!S.follow); b.classList.toggle('runs', k === at); });
-  }
-  S.view = { v0: S.page * size, cols: S.chain ? p.length : n > 1 ? size : Math.max(16, p.length), paged: n > 1 };
-  return S.view;
-}
 
 // ---------- step editor ----------
 let gridBuiltFor = null, gridCells = null;
@@ -755,13 +728,14 @@ function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
-  const { v0, cols } = S.view;
+  const cols = S.chain ? p.length : Math.max(16, p.length);
+  g.classList.toggle('mid', cols > 32 && !S.chain); g.classList.toggle('tiny', cols > 64 && !S.chain);
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
-  const frame = S.mode + p.length + '/' + v0 + '+' + cols + '/' + offs.join('.');
-  const sigs = Array.from({ length: cols }, (_, i) => p.steps[v0 + i] ? TD3.stepSig(p.steps[v0 + i]) : '');
+  const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
+  const sigs = Array.from({ length: cols }, (_, i) => p.steps[i] ? TD3.stepSig(p.steps[i]) : '');
   const sig = frame + sigs.join();
   if (sig === gridBuiltFor) {
-    [...g.children].forEach((c, i) => c.classList.toggle('cur', v0 + i === pos));
+    [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
   }
   // same layout: only the cells whose step changed are built again (all of them would make dragging slow)
@@ -769,9 +743,8 @@ function drawGrid(p, pos) {
   gridBuiltFor = sig; gridCells = { frame, sigs };
   if (!old) g.innerHTML = '';
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  for (let k = 0; k < cols; k++) {
-    const i = v0 + k;
-    if (old && old[k] === sigs[k]) { g.children[k].classList.toggle('cur', i === pos); continue; }
+  for (let i = 0; i < cols; i++) {
+    if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
@@ -780,11 +753,14 @@ function drawGrid(p, pos) {
     a.disabled = !editable || s.mode !== 'note'; a.onclick = () => { const t = S.edit.steps[i]; t.accent = !t.accent; changed(); };
     const sl = document.createElement('button'); sl.textContent = 'S'; sl.className = 's' + (s.slide ? ' on' : '');
     sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
+    if (cols > 32 && !S.chain) {                 // narrow cells: what they are, under the mouse
+      const t = `Bar ${Math.floor(i / barLen(p)) + 1}, step ${i % barLen(p) + 1}: `; a.title = t + 'accent'; sl.title = t + 'slide';
+    }
     fl.append(a, sl); c.appendChild(fl);
     const nm = document.createElement('div'); nm.className = 'nm';
     nm.textContent = s.mode === 'note' ? TD3.noteName(s.note) : s.mode === 'tie' ? 'tie' : '–';
     c.append(nm);
-    if (old) g.replaceChild(c, g.children[k]); else g.appendChild(c);
+    if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
   }
 }
 
@@ -1126,7 +1102,7 @@ $('view').addEventListener('pointerdown', ev => {
   }
   if (ev.button !== 0) return;
   const h = hitStep(ev);
-  if (h.x < GUTTER || h.i < 0 || h.i >= S.edit.length) return;      // beside the graph: with pages there are steps there
+  if (h.i < 0 || h.i >= S.edit.length) return;
   const s = S.edit.steps[h.i];
   ev.preventDefault();
   $('view').setPointerCapture(ev.pointerId);
@@ -4312,7 +4288,7 @@ const HELP = {
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
   'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
-  '#dblBtn': ['×2', LEN_MAX > 16 ? 'Doubles the length: the pattern twice in a row, up to 128 steps = 8 bars. More than two bars are shown on pages, above the graph.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
+  '#dblBtn': ['×2', LEN_MAX > 16 ? 'Doubles the length: the pattern twice in a row, up to 128 steps = 8 bars.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],
   '#rndGo': ['🎲 Roll', 'Rolls the marked steps (or all) at once with the settings of Randomize. Undo or Original brings the pattern back.'],

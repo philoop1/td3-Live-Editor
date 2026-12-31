@@ -5,8 +5,8 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 - **Play / Stop:** the pattern runs in Live's beat and starts and stops with Live. While Live runs, the button silences it at
   once and lets it in again **on the next 1**, from step 1 (the button says "Wait ..." until then; a second click calls it off).
   While Live stands still, it plays the pattern by itself.
-- **Long patterns**: ×2 in the editor goes on to 32, 64 and 128 steps (8 bars), /2 goes back. More than two bars are shown on
-  pages above the graph; **Follow** turns them with the play head. Auto then changes the bar that comes next, once per bar.
+- **Long patterns**: ×2 in the editor goes on to 32, 64 and 128 steps (8 bars), /2 goes back. All bars stand side by side in the
+  graph; from 5 bars on the A and S fields below have no letters. Auto then changes the bar that comes next, once per bar.
   **→ Librarian** makes one pattern per bar out of it (the TD-3 has 16 steps).
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
