@@ -15,6 +15,7 @@ def add(p):
     p.wire("pk", "tl"); p.wire("tl>1", "tcpu", "tj:2"); p.wire("tl>0", "tu"); p.wire("tu>1", "tj:1"); p.wire("tu>0", "tj:0")
     p.obj("trec", "prepend rec", 1, 1); p.wire("tj", "trec", "tjs")
     p.wire("tjs>0", "ttr"); p.wire("tjs>1", "js"); p.wire("tjs>2", "start"); p.wire("tjs>3", "pc"); p.wire("tjs>4", "ed"); p.wire("ed", "tjs")
+    p.obj("tlab", "prepend lab", 1, 1); p.wire("js>4", "tlab", "tjs")
     p.obj("tdict", "prepend tdict", 1, 1); p.wire("dict", "tdict", "tjs")
     p.obj("tpt", "prepend tpath", 1, 1); p.wire("tp>1", "tpt", "tjs")
 
@@ -52,7 +53,7 @@ def main():
         if len(ons) >= 2 and notes[want[i0]][0] == 36 and ons[1][0] == 39: i0 = 3
         exp = []
         for j in range(len(ons)):
-            q, k = divmod(i0 + j, len(want)); s = want[k] + 16 * q
+            q, k = divmod(i0 + j, len(want)); s = want[k] + (12 if name == "again" else 16) * q
             exp.append((notes[want[k]], (s if s % 2 == 0 else s - 1 + 2 * sw) * ms))
         check(len(ons) > 8 and all((o[0], o[1]) == e[0] for o, e in zip(ons, exp)), f"{name}: the notes of the pattern in order, with velocity ({len(ons)})")
         if len(ons) > 8:
@@ -62,6 +63,9 @@ def main():
         on = set()
         for p, v, _ in ev: (on.add if v else on.discard)(p)
         check(not on, f"{name}: every note ends")
+    on0 = lambda k: [e for e in r[k] if e[1] > 0][0]            # Play while Live runs, with 12 steps: step 1 on a 1
+    d = (on0("again")[2] - on0("straight")[2]) % (16 * ms); d = min(d, 16 * ms - d)
+    check(on0("again")[:2] == [36, 127] and d < 4, f"late start: step 1 on the next 1 ({d:.2f} ms beside it)")
     check(not [e for e in r["silent"] if e[1] > 0], "Play while Live runs: silent")
     check(not r["stopped"], "nothing after Stop")
     # Auto of Mutate, a bar a second: with the editor open, closed, open again

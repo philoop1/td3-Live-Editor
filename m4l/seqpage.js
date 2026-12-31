@@ -40,6 +40,7 @@
   }
   var FROM = {
     edit: function (p) { S.edit = TD3.normalize(p); changed(); },      // Randomize / Mutate on the device, one step in Undo
+    mutauto: function (on) { if (on !== (MA.key != null)) mutAutoSet(on, on ? 'Auto mutate: once per bar' : 'Auto mutate off'); },   // Auto on the device
     // Auto of Mutate went on in the device while this page was asleep: all of it one step in Undo, as in mutAutoGo
     auto: function (p) {
       var h = H(), n = h.undo.length, on = MA.last && TD3.patternsEqual(MA.last, S.edit);
@@ -47,7 +48,7 @@
       S.edit = p; changed(); MA.last = TD3.clonePattern(S.edit);
       if (on && h.undo.length > n) { h.undo.pop(); updateUndo(); }
     },
-    first: function (p) { firstSet(p); rnRender(); },                              // Set home on the device
+    first: function (p) { firstSet(p); rnRender(); },                              // Home on the device
     swing: function (v) { SW.v = v; swingShow(); save('td3.swing', v); },
     saved: function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); }
   };

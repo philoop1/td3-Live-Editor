@@ -18,6 +18,8 @@ function testout(k, v) { res.info[k] = v; }
 function pageready() { res.info.ready = true; }
 function here() { res.info.answers = (res.info.answers || 0) + 1; (res.info.answered = res.info.answered || []).push(Math.round((Date.now() - begun) / 100) / 10); }
 const begun = Date.now();
+const labs = {}; let wait = 0;
+function lab(k, a, v) { labs[k] = v; if (v === 'Wait ...') wait++; }
 function anything() { }
 const check = (k, f) => { try { res.checks[k] = f(); } catch (e) { res.checks[k] = String(e); } };
 function loadbang() {
@@ -28,8 +30,12 @@ function loadbang() {
   at(8.4, () => part('swing'));
   at(13, () => { check('swing is kept for the set', () => state()['td3.swing'] === '62'); outlet(1, 'play'); });
   at(13.3, () => part('silent'));
-  at(14.3, () => { outlet(1, 'play'); part('again'); });
+  // as if the editor had changed the pattern to 12 steps: it no longer fits Live's bars
+  const edit = e => outlet(1, 'page', 'host', 0, 1, 'x' + encodeURIComponent(JSON.stringify({ mute: false, page: { 'td3.edit': JSON.stringify(e) } })));
+  at(14, () => edit({ length: 12, triplet: false, steps: steps.slice(0, 12) }));
+  at(14.4, () => { part('again'); outlet(1, 'play'); });
   at(19, () => outlet(0, 0));
+  at(19.3, () => edit({ length: 16, triplet: false, steps }));
   at(19.5, () => part('stopped'));
   at(20.2, () => { part('free'); outlet(1, 'play'); });
   at(25, () => outlet(1, 'play'));
@@ -55,7 +61,8 @@ function loadbang() {
   let was = '', auto = null;
   const watch = new Task(() => { const e = state()['td3.edit']; if (auto && was && e !== was) res[auto].push([Date.now() - t0]); was = e; }, this);
   const t0 = Date.now(), autoPart = n => { auto = n; res[n] = []; };
-  at(27.5, () => { outlet(0, 'tempo', 240); js("$('mutAuto').click()"); });
+  at(27.5, () => { outlet(0, 'tempo', 240); outlet(1, 'autob', 1); });
+  at(27.7, () => js("window.max.outlet('testout','pageauto',MA.key!=null?1:0)"));
   at(27.9, () => { outlet(1, 'play'); watch.interval = 20; watch.repeat(-1); autoPart('auto open'); });
   at(32.3, () => { auto = null; outlet(3, 'close'); });
   at(33.4, () => js("window.__n=0;window.__m=0;window.__p=0;setInterval(function(){__n++;if(S.playPos!==window.__q){__q=S.playPos;__p++}},20);(function f(){__m++;requestAnimationFrame(f)})()"));
@@ -68,7 +75,12 @@ function loadbang() {
   at(47.4, () => { auto = null; });
   at(49.6, () => { auto = null; watch.cancel(); outlet(1, 'play'); });
   at(49.9, () => js("(function(){window.max.outlet('testout','back',encodeURIComponent(JSON.stringify(S.edit)))})()"));
-  at(50.3, () => {
+  at(50, () => js("$('mutAuto').click()"));
+  at(50.4, () => {
+    check('Auto on the device switches it on in the editor', () => res.info.pageauto === 1);
+    check('Auto off in the editor: the lamp on the device goes out', () => labs.auto === 0 && state()['td3.mutAuto'] === 'false');
+    check('Home is lit only at home', () => { const a = labs.home; outlet(1, 'taken'); const b = labs.home; outlet(1, 'mutate'); outlet(1, 'mutate'); const c = labs.home; outlet(1, 'restore'); return [a, b, c, labs.home].join() === '0,1,0,1' || [a, b, c, labs.home].join(); });
+    check('Play waits for the 1', () => wait === 1);
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));
     check('opened again, the editor shows what Auto made', () => n(decodeURIComponent(res.info.back)) === n(state()['td3.edit']));
     const w = new File(dir + 'result.json', 'write', 'TEXT'), t = JSON.stringify(res);

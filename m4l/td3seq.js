@@ -1,17 +1,17 @@
 // TD-3 Sequencer (Max for Live MIDI effect) - the part without a beat, runs in [v8].
 // The beat is made of Max objects (build_seq.py): a script runs in Max's slow thread. Here:
 //   the pattern -> [coll] (one line per tick: pitch, velocity, length in ticks; 0 = nothing)
-//   the buttons Play, Randomize, Mutate and the Swing dial, also while the editor is closed
+//   the buttons Play, Randomize, Mutate, Auto, Home, Restore, also while the editor is closed
 //   the editor in [jweb] (seqpage.js is its other end)   the Live set: [dict] holds what the editor has to find again
 // build_seq.py puts td3core, td3random, td3scale and td3sync in front: TD3, TD3RANDOM, TD3SCALE, TD3SYNC.
 inlets = 1;
-outlets = 7;   // 0 coll · 1 play path · 2 jweb · 3 notes of the editor · 4 the device's labels · 5 swing dial · 6 status line
+outlets = 6;   // 0 coll · 1 play path · 2 jweb · 3 notes of the editor · 4 the device's labels and lamps · 5 status line
 
 const NOTE_MIN = 24, NOTE_MAX = 60;
 const st = { edit: TD3.emptyPattern(16), page: {} };       // page: what the editor keeps, as it is in its storage
 let store = null, folder = '', ready = false, base = null, last = null;
 let bpm = 120, moving = false, raw = 0, tick = 0;          // from [transport]
-let free = false, silent = false, mute = false, shown = '';
+let free = false, silent = false, late = false, mute = false, shown = '';
 const parse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
 const same = (a, b) => !!a && !!b && JSON.stringify(TD3.normalize(a)) === JSON.stringify(TD3.normalize(b));
 
@@ -35,9 +35,9 @@ function toBeat() {
   outlet(1, 'ticks', l.length);
   outlet(1, 'swing', st.edit.triplet ? 0 : swingNow() / 50 - 1);      // 0 = straight
   outlet(1, 'channel', channel() + 1);
-  outlet(5, 'set', swingNow());
 }
 function keep() {
+  lamps();
   if (store) store.set('state', encodeURIComponent(JSON.stringify(st.page)));
 }
 function pattern(p) {
@@ -45,7 +45,23 @@ function pattern(p) {
   st.page['td3.edit'] = JSON.stringify(st.edit);
 }
 
-// ---- Play. Live runs: the button silences the pattern and lets it in again. Live stands still: it plays by itself
+// Auto and Home on the device, as in the editor. Home is lit while the pattern is the home pattern
+const lit = {};
+function lamp(k, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, 'set', on ? 1 : 0); } }
+function lamps() {
+  lamp('auto', st.page['td3.mutAuto'] === 'true');
+  lamp('home', !first() || same(first(), st.edit));
+}
+function autob(v) {
+  if (!store) { delete lit.auto; return; }                 // Live sets the button while it loads: the set's own state counts
+  lit.auto = !!v;
+  st.page['td3.mutAuto'] = v ? 'true' : 'false';
+  keep();
+  if (ready) toPage('mutauto', !!v);
+}
+
+// ---- Play. Live runs: the button silences the pattern at once and lets it in again on the next 1 (late; the Max objects
+// do that to the tick and say 'started'). Live stands still: it plays by itself
 function gates() {
   outlet(1, 'live', silent || mute ? 0 : 1);
   if (!playing()) outlet(1, 'quiet');
@@ -53,20 +69,25 @@ function gates() {
 }
 function playing() { return !mute && (moving ? !silent : free); }
 function play() {
-  if (moving) silent = !silent;
+  if (moving) {
+    if (silent) late = !late; else silent = true;          // a second click while it waits: it stays silent
+    outlet(1, 'late', late && !mute ? 1 : 0);
+  }
   else { free = !free; outlet(1, 'free', free && !mute ? 1 : 0); }
   gates();
 }
+function started() { late = false; silent = false; gates(); }
 function label() {
-  const now = (playing() ? 'Stop' : 'Play');
+  const now = playing() ? 'Stop' : late ? 'Wait ...' : 'Play';
   if (now !== shown) { shown = now; outlet(4, 'play', 'text', now); }
 }
 // 33 times a second: tempo, does Live run, its place, the last tick played
 function poll(tempo, on, ticks, t) {
   bpm = tempo; raw = ticks; tick = t;
   if (!!on !== moving) {
-    moving = !!on; silent = false; free = false;           // the beat has stopped the free run itself
-    outlet(1, 'free', 0);
+    moving = !!on; silent = late = false; free = false;           // the beat has stopped the free run itself
+    outlet(1, 'free', 0); outlet(1, 'late', 0);
+    if (!moving) outlet(1, 'offset', 0);                   // from Live's own 1 again
     gates();
   }
   autoPoll();
@@ -119,10 +140,10 @@ function fresh(kind) { toBeat(); keep(); if (ready) toPage(kind || 'edit', st.ed
 // Restore: back to the first pattern. Set home: this one is the first one from now on
 function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the home pattern'); return; } pattern(f); base = null; fresh(); say('the home pattern is back'); }
 function taken() {
-  st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep(); say('home set');
+  st.page['td3.first'] = JSON.stringify(st.edit); base = null; delete lit.home; keep(); say('home set');
   if (ready) toPage('first', st.edit);
 }
-function say(t) { outlet(6, 'set', t); }
+function say(t) { outlet(5, 'set', t); }
 function randomize() { roll('new'); }
 function mutate() { roll('mutate'); }
 function swing(v) {
@@ -168,7 +189,7 @@ function page(kind, i, n, s) {
     if (!au.awake && ready && st.page['td3.mutAuto'] === 'true' && playing()) delete o.page['td3.edit'];   // a page half asleep has an old pattern
     const m = !!o.mute;
     take(o.page); toBeat(); keep();
-    if (m !== mute) { mute = m; if (!moving) outlet(1, 'free', free && !mute ? 1 : 0); gates(); }
+    if (m !== mute) { mute = m; if (late) { late = false; outlet(1, 'late', 0); } if (!moving) outlet(1, 'free', free && !mute ? 1 : 0); gates(); }
   } else if (kind === 'save') saveFile(o);
 }
 function pageready() {                                     // also when Live has loaded the page anew: it may start with an old pattern

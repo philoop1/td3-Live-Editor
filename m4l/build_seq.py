@@ -48,17 +48,27 @@ class Patch:
 
 def beat(p):
     """Everything with a beat. In: messages of [v8] outlet 1 (id 'path') and lines for the coll. Out: 'raw' (MIDI bytes)."""
-    p.obj("path", "route live free quiet ticks swing channel noteclear", 1, 8)
+    p.obj("path", "route live free quiet ticks swing channel noteclear late offset", 1, 10)
     # Live's transport, 24 times a quarter
     p.obj("met", "metro 20 ticks @quantize 20 ticks @active 1", 2, 1)
     p.obj("tr", "transport", 2, 9)
     p.obj("toTick", "expr int(floor($f1 / 20. + 0.5))", 1, 1)
     p.obj("chg", "change -999", 1, 3)
     p.obj("gate", "gate 1 1", 2, 1)
-    p.obj("both", "t i b", 1, 2)                       # Live's beat ends the free run
+    p.obj("both", "t i i b", 1, 3)                     # Live's beat ends the free run
     p.msg("off", "0")
     p.wire("met", "tr"); p.wire("tr>7", "toTick", "chg", "both"); p.wire("both", "gate:1")
-    p.wire("path", "gate:0"); p.wire("both>1", "off", "free")
+    p.wire("path", "gate:0"); p.wire("both>2", "off", "free")
+    # late start (Play while Live runs): on the next 1 the gate opens before that tick, and the pattern counts from there
+    p.obj("lgate", "gate 1 0", 2, 1)
+    p.obj("bar", "expr ($i1 % 96) * 1000000 + $i1", 1, 1)
+    p.obj("one", "split 0 999999", 3, 2)
+    p.obj("ltr", "t b b b i", 1, 4)
+    p.msg("lopen", "1"); p.msg("loff", "0"); p.msg("lsay", "started")
+    p.obj("ofs", "- 0", 2, 1)
+    p.wire("both>1", "lgate:1"); p.wire("path>7", "lgate:0"); p.wire("lgate", "bar", "one", "ltr")
+    p.wire("ltr>3", "ofs:1"); p.wire("ltr>2", "lopen", "gate"); p.wire("ltr>1", "loff", "lgate"); p.wire("ltr>0", "lsay", "js")
+    p.wire("path>8", "ofs:1")
     # by itself, while Live stands still
     p.obj("freeSel", "t i i", 1, 2)
     p.obj("freeZero", "sel 1", 2, 2)
@@ -71,12 +81,12 @@ def beat(p):
     p.wire("free", "cnt", "inc", "incT"); p.wire("incT>1", "cnt:1")
     # one tick T: [f swing] [f ms per tick] are set beside it
     p.obj("T", "t i i i", 1, 3)
-    p.wire("gate", "T"); p.wire("incT>0", "T")
+    p.wire("gate", "ofs", "T"); p.wire("incT>0", "T")
     p.obj("lastT", "int", 2, 1)
     p.wire("T>2", "lastT:1")
-    p.obj("late", "expr min($i1 % 12\\, 12 - $i1 % 12) * $f2 * $f3", 3, 1)      # swing, see warp in ios/seq.cpp
+    p.obj("late", "expr min(abs($i1) % 12\\, 12 - abs($i1) % 12) * $f2 * $f3", 3, 1)      # swing, see warp in ios/seq.cpp
     p.obj("lenT", "int", 2, 1)
-    p.obj("mod", "% 96", 2, 1)
+    p.obj("mod", "expr (($i1 % max($i2\\, 1)) + max($i2\\, 1)) % max($i2\\, 1)", 2, 1)      # Live can jump back before the late start
     p.obj("lat2", "t f f", 1, 2)
     p.wire("T>1", "tt2"); p.wire("T>0", "mod")
     p.obj("tt2", "t i i", 1, 2)
@@ -89,7 +99,7 @@ def beat(p):
     p.wire("coll", "rest"); p.wire("rest>1", "un")
     # how long: in ms, with the swing at its end
     p.obj("bl", "t b i", 1, 2)
-    p.obj("ms", "expr $i1 * $f5 + (min(($i1 + $i2) % 12\\, 12 - ($i1 + $i2) % 12) - min($i2 % 12\\, 12 - $i2 % 12)) * $f3 * $f5 + 0. * $f4", 5, 1)
+    p.obj("ms", "expr $i1 * $f5 + (min(abs($i1 + $i2) % 12\\, 12 - abs($i1 + $i2) % 12) - min(abs($i2) % 12\\, 12 - abs($i2) % 12)) * $f3 * $f5 + 0. * $f4", 5, 1)
     p.wire("un>2", "bl"); p.wire("bl>1", "dur:1"); p.wire("bl>0", "lenT")
     p.obj("dur", "int", 2, 1)
     p.obj("bd", "t b i", 1, 2)
@@ -142,8 +152,8 @@ def param(longname, type, **kw):
     return {"parameter_enable": 1, "varname": longname, "saved_attribute_attributes": {"valueof": v}}
 
 
-def button(p, id, text, rect):
-    p.box(id, "live.text", [20 + rect[0], 40 + rect[1], rect[2], rect[3]], show=rect, text=text, texton=text, mode=0, fontsize=12.0,
+def button(p, id, text, rect, lamp=0):                    # lamp: it can stay lit (on / off)
+    p.box(id, "live.text", [20 + rect[0], 40 + rect[1], rect[2], rect[3]], show=rect, text=text, texton=text, mode=lamp, fontsize=12.0,
           numinlets=1, numoutlets=2, outlettype=["", ""], **param(text, 2, enum=["off", "on"], mmax=1))
 
 
@@ -155,20 +165,19 @@ def device(test=None):
     button(p, "bopen", "Open editor", [106, 32, 104, 34])
     button(p, "brnd", "Randomize", [8, 72, 92, 34])
     button(p, "bmut", "Mutate", [106, 72, 104, 34])
-    button(p, "btake", "Set home", [8, 112, 92, 34])
-    button(p, "brest", "Restore", [106, 112, 104, 34])
-    p.box("dsw", "live.dial", [260, 40, 60, 48], show=[222, 34, 60, 48], numinlets=1, numoutlets=2, outlettype=["", "float"], fontsize=11.0,
-          **param("Swing", 1, mmin=50, mmax=75, unitstyle=5, initial=[50], initial_enable=1))
-    p.box("info", "comment", [20, 120, 270, 20], show=[8, 148, 274, 20], text="put it before the synth", **label)
+    button(p, "bauto", "Auto", [8, 112, 62, 34], 1)
+    button(p, "btake", "Home", [76, 112, 62, 34], 1)
+    button(p, "brest", "Restore", [144, 112, 66, 34])
+    p.box("info", "comment", [20, 120, 270, 20], show=[8, 148, 204, 20], text="put it before the synth", **label)
     p.box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 
-    p.obj("js", "v8 td3seq.js", 1, 7)
+    p.obj("js", "v8 td3seq.js", 1, 6)
     beat(p)
-    p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np"); p.wire("js>5", "dsw"); p.wire("js>6", "info")
-    p.obj("lab", "route play", 1, 2); p.wire("js>4", "lab", "bplay")
+    p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np"); p.wire("js>5", "info")
+    p.obj("lab", "route play auto home", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "btake")
+    p.obj("pauto", "prepend autob", 1, 1); p.wire("bauto", "pauto", "js")
     for b, m in (("bplay", "play"), ("brnd", "randomize"), ("bmut", "mutate"), ("btake", "taken"), ("brest", "restore")):
         p.msg("m" + b, m); p.obj("t" + b, "t b", 1, 1); p.wire(b, "t" + b, "m" + b, "js")
-    p.obj("psw", "prepend swing", 1, 1); p.wire("dsw", "psw", "js")
     # the set keeps the content of this [dict]
     p.obj("dict", "dict ---td3state", 2, 4, varname="td3state",
           saved_object_attributes={"embed": 0, "parameter_enable": 1, "parameter_mappable": 0},
@@ -239,7 +248,7 @@ def main():
             b = next(b["box"] for b in p.boxes if b["box"]["id"] == end[0])
             assert end[1] < b[n], (l, b.get("text"))
     pt = patch["patcher"]
-    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=290.0, openinpresentation=1)
+    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=218.0, openinpresentation=1)
     pt.pop("parameters", None)
     out = test or HERE / "dist" / NAME
     folder(out)
