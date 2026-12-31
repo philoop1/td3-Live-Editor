@@ -19,7 +19,7 @@
   // the Live set has its own pattern and settings
   try {
     var kept = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}');
-    ['td3.edit', 'td3.first', 'td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'].forEach(function (k) {
+    ['td3.edit', 'td3.first', 'td3.mutAuto', 'td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'].forEach(function (k) {
       if (typeof kept[k] === 'string') localStorage.setItem(k, kept[k]); else localStorage.removeItem(k);
     });
     localStorage.setItem('td3.syncOut', JSON.stringify({ id: live.id, name: live.name }));

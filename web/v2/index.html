@@ -1383,9 +1383,10 @@ $('rndGo').onclick = () => rnRoll('new');
 $('mutGo').onclick = () => rnRoll('mutate');
 // Auto: one mutation per bar, on the last step before the 1, so that the TD-3 has it for the next round.
 // Bound to the pattern it was switched on for; all its mutations together are one step in Undo.
-const MA = { key: null, pos: -1, laps: 0, done: false, last: null };
+const MA = { key: null, pos: -1, laps: 0, done: false, last: null, again: false };   // again: on since the window was opened again
 function mutAutoSet(on, why) {
-  MA.key = on ? slotKey() : null; MA.pos = -1; MA.laps = 0; MA.done = false; MA.last = null;
+  MA.key = on ? slotKey() : null; MA.pos = -1; MA.laps = 0; MA.done = false; MA.last = null; MA.again = false;
+  if (HOST) save('td3.mutAuto', !!on);           // a plug-in's page is gone while its window is closed
   $('mutAuto').classList.toggle('on', on); $('mutAuto').setAttribute('aria-pressed', on);
   if (why != null) $('sysState').textContent = why;
 }
@@ -1403,6 +1404,7 @@ function mutAutoStep(pos) {       // called with every step of the play head
 }
 function mutAutoGo() {
   if (MA.key == null) return;
+  if (MA.again && MA.key === 'none' && slotKey() !== 'none') { MA.key = slotKey(); MA.again = false; }   // the TD-3's slot is only found now
   if (MA.key !== slotKey()) { mutAutoSet(false, 'Auto mutate off: another pattern was chosen'); return; }
   if (S.mode !== 'edit' || drag || !RN.set.mutate.on.change) return;
   const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit), h = H(), n = h.undo.length;
@@ -1976,7 +1978,8 @@ function linkStart(t) {
 if (HOST) {
   // The host has the tempo and the beat, like Link with somebody else there; Play and Stop go to the app
   LK = TD3SYNC.Link();
-  const keys = ['td3.first', 'td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'];
+  if (load('td3.mutAuto') === true) { mutAutoSet(true); MA.again = true; }
+  const keys = ['td3.first', 'td3.mutAuto', 'td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'];
   let told = '';
   const hostPush = () => {
     const page = { 'td3.edit': JSON.stringify(S.edit) };
