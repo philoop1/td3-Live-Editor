@@ -36,7 +36,7 @@ def main():
     res = d / "result.json"; res.unlink(missing_ok=True)
     m = subprocess.Popen([MAX, str(d / "test.maxpat")])
     t0 = time.time()
-    while not res.exists() and time.time() - t0 < 85 and m.poll() is None: time.sleep(.5)
+    while not res.exists() and time.time() - t0 < 92 and m.poll() is None: time.sleep(.5)
     time.sleep(1)
     if m.poll() is None: m.terminate()
     if not res.exists(): sys.exit("no result from Max")

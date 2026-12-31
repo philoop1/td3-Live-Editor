@@ -278,13 +278,16 @@
   /* wide PC screen: the page uses the full width, the graph keeps its height, so the steps get wider */
   @media (min-width: 1101px) and (min-height: 501px) {
     #view { height: 465px; }
+    #pages:not([hidden]) + #view { height: 430px; }
   }
   @media (max-width: 600px) and (orientation: portrait) {
     #rotateHint { display: block; }
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #pages { gap: 4px; margin-bottom: 6px; } #pages[hidden] { display: none; }
+  #pages button { min-width: 84px; } #pages .fol { margin-left: 8px; } #pages .runs { box-shadow: inset 0 -3px 0 var(--slide); }
+  #pages button.on, #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -322,6 +325,8 @@
     <div class="row" style="justify-content: space-between">
       <div class="row">
         <button id="clearBtn" title="Empties the pattern in the editor (Undo brings it back)">Clear</button>
+        <button id="takeBtn" title="Keeps this pattern: Restore brings it back from now on. With a TD-3 connected it also reads the pattern the TD-3 is playing and finds its slot">↓ Take</button>
+        <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
         <span class="rnOwn"><button id="restoreBtn" disabled title="Brings the home pattern back: the one it all started from, or the one you set with the house button or Take">Restore</button><button id="verBtn" disabled title="Shows the older versions of this pattern; a click brings one back into the editor and onto the TD-3" aria-label="Older versions">▾</button></span>
         <button id="undoBtn" title="Undo (Ctrl+Z)" disabled>Undo</button>
         <button id="redoBtn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo</button>
@@ -336,13 +341,12 @@
       </div>
       <div class="row">
         <span id="info"></span>
-        <label title="When you switch patterns on the TD-3, the new one is taken automatically and its slot is searched"><input id="autoLoad" type="checkbox"> Auto</label>
-        <button id="takeBtn" title="Keeps this pattern: Restore brings it back from now on. With a TD-3 connected it also reads the pattern the TD-3 is playing and finds its slot">↓ Take</button>
         <button id="toLib" style="min-width:112px" title="Copies this pattern into the right set of the Librarian, into its first empty place. Nothing there is overwritten, the TD-3 is not touched">→ Librarian</button>
         <button id="fsExit" title="Leave full screen">✕ ⛶</button>
       </div>
     </div>
     <div id="rotateHint" class="warn">Turn the phone sideways for a bigger editor.</div>
+    <div id="pages" class="row" hidden></div>
     <svg id="view" viewBox="0 0 960 420"></svg>
     <div id="grid"></div>
   </div>
@@ -559,6 +563,8 @@ if (HOST) document.body.classList.add('inHost');
 // track builder state (Patterns tab); here so the overview can use it from the start
 const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
+// The TD-3 has 16 steps. The sequencer in Max for Live is its own player: up to 8 bars, shown two bars at a time
+const LEN_MAX = /[?&]maxseq\b/.test(location.search) ? 128 : 16;
 const S = {
   mode: 'edit',                 // single page: always the editor
   pendingTake: false, scanning: false,
@@ -576,7 +582,7 @@ const S = {
   midi: null, input: null, output: null, channel: 0, inCh: -1,   // inCh -1 = any channel
 };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
-if (!S.edit || !(S.edit.length >= 1 && S.edit.length <= 16)) S.edit = TD3.emptyPattern(16);   // a stored chain is not reloaded
+if (!S.edit || !(S.edit.length >= 1 && S.edit.length <= LEN_MAX)) S.edit = TD3.emptyPattern(16);   // a stored chain is not reloaded
 function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 
 // ---------- rendering ----------
@@ -611,7 +617,7 @@ function draw() {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   $('grid').style.marginLeft = `calc(100% * ${GUTTER} / ${W})`;   // step cells line up under the graph
   const padL = GUTTER, padR = 0, top = 6, bottom = H - 10;
-  const cols = S.chain ? p.length : Math.max(16, p.length);   // a chain: all its steps side by side
+  const { v0, cols, paged } = pageShow(p, pos);
   const w = (W - padL - padR) / cols;
   const L = p.length;
   const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
@@ -622,8 +628,8 @@ function draw() {
   for (let n = Math.max(NOTE_MAX, ...notes); n >= Math.min(NOTE_MIN, ...notes); n--) if (inS(n) || notes.includes(n) || held.includes(n)) rows.push({ n, out: !inS(n) });
   const semi = (bottom - top) / rows.reduce((t, o) => t + (o.out ? 0.6 : 1), 0);     // height of a row
   rows.reduce((t, o) => { o.h = o.out ? semi * 0.6 : semi; o.y = t + o.h / 2; return t + o.h; }, top);
-  const x = i => padL + i * w;
-  S.geo = { padL, w, top, semi, L, rows, fold: !!u };
+  const x = i => padL + (i - v0) * w;
+  S.geo = { padL: x(0), w, top, semi, L, rows, fold: !!u };
   const y = barY;
 
   // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded: every row labelled
@@ -638,17 +644,22 @@ function draw() {
     }
   }
   const yTop = top, yEnd = bottom;                          // the step lines end with the top and bottom row
-  for (let i = 0; i <= cols; i++) {
-    const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
+  for (let i = v0; i <= v0 + cols; i++) {
+    const edge = p.length > 16 && !S.chain ? i % barLen(p) === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
     el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
-  if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
+  if (L < v0 + cols) el('rect', { x: x(L), y: yTop, width: x(v0 + cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
     const t = el('text', { x: x(sl.off) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
     t.textContent = slotName(sl.g, sl.p);
   });
-  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
+  if (pos >= v0 && pos < Math.min(L, v0 + cols)) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
+  let box = svg;                                 // the notes; paged: cut off at the edges
+  if (paged) {
+    el('rect', { x: padL, y: 0, width: W - padL, height: H }, el('clipPath', { id: 'pageClip' }, svg));
+    box = el('g', { 'clip-path': 'url(#pageClip)' }, svg);
+  }
   S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
@@ -658,10 +669,11 @@ function draw() {
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
       // tie at step 1 continues the last note of the loop: draw from the edge
     } else if (s.mode !== 'note' && !(s.mode === 'tie' && i === 0)) {
-      if (s.mode === 'rest') el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2.5, fill: '#8a95a8' }, svg);
+      if (s.mode === 'rest' && i >= v0 && i < v0 + cols) el('circle', { cx: x(i) + w / 2, cy: bottom + 4, r: 2.5, fill: '#8a95a8' }, svg);
       continue;
     }
     let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
+    if (j < v0 || i >= v0 + cols) { i = j; continue; }      // on another page
     const end = p.steps[j];
     const next = j + 1 < L ? p.steps[j + 1] : at(0);
     const yy = y(s.note), c = color(s);
@@ -709,19 +721,47 @@ function draw() {
   drawGrid(p, pos);
 }
 
+// ---------- pages: a long pattern two bars at a time ----------
+function barLen(p) { return p.triplet ? 12 : 16; }
+// which steps are on the screen: from v0 on, cols of them (a chain: all its steps side by side)
+function pageShow(p, pos) {
+  const size = 2 * barLen(p), n = S.chain || p.length <= size ? 1 : Math.ceil(p.length / size), at = pos >= 0 ? Math.floor(pos / size) : -1;
+  if (S.follow && at >= 0 && !drag) S.page = at;
+  S.page = Math.max(0, Math.min(n - 1, S.page || 0));
+  const box = $('pages'); box.hidden = n < 2;
+  if (n > 1) {
+    const key = [n, size, p.length].join();
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.replaceChildren(...Array.from({ length: n }, (_, k) => {
+        const b = document.createElement('button'), last = Math.ceil(Math.min(p.length, (k + 1) * size) / (size / 2));
+        b.textContent = 'Bar ' + (2 * k + 1) + (last > 2 * k + 1 ? '–' + last : '');
+        b.onclick = () => { S.page = k; S.follow = false; draw(); };
+        return b;
+      }));
+      const f = document.createElement('button'); f.textContent = 'Follow'; f.title = 'The pages turn with the play head'; f.className = 'fol';
+      f.onclick = () => { S.follow = !S.follow; draw(); };
+      box.append(f);
+    }
+    [...box.children].forEach((b, k) => { b.classList.toggle('on', k < n ? k === S.page : !!S.follow); b.classList.toggle('runs', k === at); });
+  }
+  S.view = { v0: S.page * size, cols: S.chain ? p.length : n > 1 ? size : Math.max(16, p.length), paged: n > 1 };
+  return S.view;
+}
+
 // ---------- step editor ----------
 let gridBuiltFor = null, gridCells = null;
 function drawGrid(p, pos) {
   const g = $('grid');
   const editable = S.mode === 'edit';
   // rebuild only when the pattern changed, so an open dropdown survives the playhead
-  const cols = S.chain ? p.length : Math.max(16, p.length);
+  const { v0, cols } = S.view;
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
-  const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
-  const sigs = Array.from({ length: cols }, (_, i) => p.steps[i] ? TD3.stepSig(p.steps[i]) : '');
+  const frame = S.mode + p.length + '/' + v0 + '+' + cols + '/' + offs.join('.');
+  const sigs = Array.from({ length: cols }, (_, i) => p.steps[v0 + i] ? TD3.stepSig(p.steps[v0 + i]) : '');
   const sig = frame + sigs.join();
   if (sig === gridBuiltFor) {
-    [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
+    [...g.children].forEach((c, i) => c.classList.toggle('cur', v0 + i === pos));
     return;
   }
   // same layout: only the cells whose step changed are built again (all of them would make dragging slow)
@@ -729,8 +769,9 @@ function drawGrid(p, pos) {
   gridBuiltFor = sig; gridCells = { frame, sigs };
   if (!old) g.innerHTML = '';
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  for (let i = 0; i < cols; i++) {
-    if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
+  for (let k = 0; k < cols; k++) {
+    const i = v0 + k;
+    if (old && old[k] === sigs[k]) { g.children[k].classList.toggle('cur', i === pos); continue; }
     const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
@@ -743,7 +784,7 @@ function drawGrid(p, pos) {
     const nm = document.createElement('div'); nm.className = 'nm';
     nm.textContent = s.mode === 'note' ? TD3.noteName(s.note) : s.mode === 'tie' ? 'tie' : '–';
     c.append(nm);
-    if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
+    if (old) g.replaceChild(c, g.children[k]); else g.appendChild(c);
   }
 }
 
@@ -764,8 +805,10 @@ function targetName() { return S.chain ? chainName() : S.target ? slotName(S.tar
 function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
 // the Length field: a chain's patterns keep their length
 function syncLen() {
-  $('editLen').value = S.chain ? S.chain.slots[0].len : S.edit.length; $('editLen').disabled = !!S.chain;
-  $('dblBtn').disabled = !!S.chain || S.edit.length > 8;
+  const len = S.chain ? S.chain.slots[0].len : S.edit.length;
+  if (![...$('editLen').options].some(o => Number(o.value) === len)) $('editLen').add(new Option(len, len), [...$('editLen').options].find(o => Number(o.value) > len) || null);
+  $('editLen').value = len; $('editLen').disabled = !!S.chain;
+  $('dblBtn').disabled = !!S.chain || 2 * S.edit.length > LEN_MAX;
   $('halfBtn').disabled = !!S.chain || S.edit.length < 2;
   $('tripSw').checked = !!S.edit.triplet; $('tripSw').disabled = !!S.chain;
 }
@@ -788,7 +831,7 @@ function commit() {
 // Restore: the pattern it all started from. It comes with the history of its slot, so opening another pattern
 // brings that one's own; Take makes the pattern as it is now the first one. Kept over a reload (a plug-in: in the Live set).
 function sameFirst() { const f = H().first; return !f || TD3.patternsEqual(f, S.edit) && !!f.triplet === !!S.edit.triplet; }
-function firstKeep() { const f = H().first; if (f && f.length <= 16) save('td3.first', f); }
+function firstKeep() { const f = H().first; if (f && f.length <= LEN_MAX) save('td3.first', f); }
 function firstSet(p) { H().first = TD3.clonePattern(p); RN.base = null; firstKeep(); updateUndo(); }
 // where Mutate comes back to: the first pattern; the one before the rolls when its length is another one now
 function homePat() { const f = H().first; return f && f.length === S.edit.length ? f : RN.base; }
@@ -861,7 +904,7 @@ addEventListener('keyup', ev => { if (ev.key === ' ' && spaceDown) { spaceDown =
 
 // a user edit: save, redraw, and (if enabled) write to the TD-3
 function changed() {
-  TD3.normalize(S.edit); if (S.edit.length <= 16) save('td3.edit', S.edit);
+  TD3.normalize(S.edit); if (S.edit.length <= LEN_MAX) save('td3.edit', S.edit);
   S.editDirty = true; syncLen();
   draw();
   if (commit()) scheduleAutoWrite();
@@ -872,7 +915,7 @@ function changed() {
 // undoable change there.
 function setEdit(p, source) {
   if (source === 'live' || source === 'file') S.chain = null;
-  S.edit = TD3.normalize(TD3.clonePattern(p)); if (S.edit.length <= 16) save('td3.edit', S.edit);
+  S.edit = TD3.normalize(TD3.clonePattern(p)); if (S.edit.length <= LEN_MAX) save('td3.edit', S.edit);
   if (S.sel) S.sel.clear();
   if (source === 'file') { commit(); firstSet(S.edit); }
   else openHistory(source === 'live' ? 'live' : slotKey(), S.edit);
@@ -1083,7 +1126,7 @@ $('view').addEventListener('pointerdown', ev => {
   }
   if (ev.button !== 0) return;
   const h = hitStep(ev);
-  if (h.i < 0 || h.i >= S.edit.length) return;
+  if (h.x < GUTTER || h.i < 0 || h.i >= S.edit.length) return;      // beside the graph: with pages there are steps there
   const s = S.edit.steps[h.i];
   ev.preventDefault();
   $('view').setPointerCapture(ev.pointerId);
@@ -1436,12 +1479,12 @@ for (const [k, name, lo, hi, , tip] of RN_ROWS) {
   row.append(sl, lab, document.createElement('output')); $('rnRows').append(row);
   fingerSlide(row, sl);
 }
-function rnRoll(mode) {           // also with the box closed
+function rnRoll(mode, only) {           // also with the box closed
   if (S.mode !== 'edit') return;
   if (mode === 'mutate' && !RN.set.mutate.on.change) { $('rnInfo').textContent = $('sysState').textContent = 'Change is off: the pattern is held'; return; }
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
   const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scOn();
-  const env = { ks: sel.length ? sel : null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
+  const env = { ks: sel.length ? sel : only || null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
   const q = TD3.normalize(mode === 'mutate' ? TD3RANDOM.mutate(S.edit, RN.set.mutate, env, homePat()) : TD3RANDOM.roll(S.edit, RN.set.new, env));
   let n = 0; for (let i = 0; i < L; i++) if (TD3.stepSig(q.steps[i]) !== TD3.stepSig(S.edit.steps[i])) n++;
   const total = [...Array(L).keys()].filter(i => TD3.stepSig(q.steps[i]) !== TD3.stepSig(homePat().steps[i])).length;
@@ -1473,13 +1516,13 @@ function mutAutoStep(pos) {       // called with every step of the play head
     if (++MA.laps >= Math.max(1, Math.round((S.edit.triplet ? 12 : 16) / L))) { MA.laps = 0; setTimeout(mutAutoGo, 0); }
   } else if (wrapped) MA.done = false;
 }
-function mutAutoGo() {
+function mutAutoGo(only) {          // only: the steps of the bar that comes next (a long pattern in Max)
   if (MA.key == null) return;
   if (MA.again && MA.key === 'none' && slotKey() !== 'none') { MA.key = slotKey(); MA.again = false; }   // the TD-3's slot is only found now
   if (MA.key !== slotKey()) { mutAutoSet(false, 'Auto mutate off: another pattern was chosen'); return; }
   if (S.mode !== 'edit' || drag || !RN.set.mutate.on.change) return;
   const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit), h = H(), n = h.undo.length;
-  rnRoll('mutate'); MA.last = TD3.clonePattern(S.edit);
+  rnRoll('mutate', only); MA.last = TD3.clonePattern(S.edit);
   if (goesOn && h.undo.length > n) { h.undo.pop(); updateUndo(); }
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; lastAutoWrite = Date.now(); writeTarget(false); }   // no wait: the 1 is near
 }
@@ -1632,6 +1675,10 @@ function updateInfo() {
   else $('info').textContent = i.confirmed ? `length ${i.length}` + (S.ref ? '' : ' · slot not known yet') : 'reading …';
 }
 for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.value = v; o.textContent = v; $('editLen').appendChild(o); }
+if (LEN_MAX > 16) {
+  for (const v of [24, 32, 48, 64, 96, 128]) $('editLen').add(new Option(v, v));
+  $('dblBtn').title = 'Double the length: the pattern twice in a row, up to 128 steps = 8 bars';
+}
 
 // ---------- take the running pattern ----------
 // Reads the pattern the TD-3 plays (fresh, two loops), puts it in the editor, then finds
@@ -1819,13 +1866,14 @@ async function doTake() {
   $('info').textContent = 'taken · searching its slot …';
   try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
 }
-$('editLen').onchange = () => { S.edit.length = Number($('editLen').value); changed(); };
+$('editLen').onchange = () => { S.edit.length = Number($('editLen').value); while (S.edit.steps.length < S.edit.length) S.edit.steps.push(TD3.emptyStep()); changed(); };
 // triplets go with 12 steps (two beats): switching on sets the length to 12, switching off brings back
 // the length and the steps from before (16 when not known); a length chosen by hand since then stays
 let tripBefore = null;
 $('tripSw').onchange = () => {
   const on = $('tripSw').checked, key = slotKey();
-  if (on) {
+  if (S.edit.length > 16) tripBefore = null;                 // a long pattern keeps its steps
+  else if (on) {
     tripBefore = { key, length: S.edit.length, tail: S.edit.steps.slice(12, 16).map(o => Object.assign({}, o)) };
     S.edit.length = 12;
   } else if (S.edit.length === 12) {
@@ -1840,7 +1888,7 @@ $('tripSw').onchange = () => {
 };
 // ×2: the pattern twice in a row; /2: the first half
 $('dblBtn').onclick = () => {
-  const L = S.edit.length; if (S.chain || L > 8) return;
+  const L = S.edit.length; if (S.chain || 2 * L > LEN_MAX) return;
   for (let i = 0; i < L; i++) S.edit.steps[L + i] = Object.assign({}, S.edit.steps[i]);
   S.edit.length = 2 * L; S.sel.clear(); changed();
 };
@@ -3162,15 +3210,17 @@ $('toLib').onclick = () => {
     toLibT = setTimeout(() => { b.textContent = '→ Librarian'; b.classList.remove('on'); }, 2200);
   };
   if (LB.busy) { say('Librarian is busy', false); return; }
-  if (!S.chain && S.edit.length > 16) { say('longer than one pattern', false); return; }
-  const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(S.edit, sl.off, sl.len)) : [S.edit];
+  const L = S.edit.length, bar = barLen(S.edit);              // a long one: a pattern for each bar
+  const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(S.edit, sl.off, sl.len)) : L <= 16 ? [S.edit]
+    : Array.from({ length: Math.ceil(L / bar) }, (_, k) => TD3.chainPiece(S.edit, k * bar, Math.min(bar, L - k * bar)));
   const dumps = pats.map(p => Array.from(TD3.encodeDump(TD3.normalize(TD3.clonePattern(p)), 0, 0, S.codec, [0, 0])));
   const empty = d => { const p = TD3.decodeDump(d, S.codec).pattern; return p.steps.slice(0, p.length).every(s => s.mode === 'rest'); };
   if (dumps.every(empty)) { say('pattern is empty', false); return; }
   const at = LIB.add(1, dumps, empty, 'From the editor');
   if (!at) { say('right set is full', false); return; }
   LB.mk = null; libChanged();
-  say('✓ ' + at.map(i => slotName(i >> 4, i & 15)).join(', '), true);
+  const names = at.map(i => slotName(i >> 4, i & 15));
+  say('✓ ' + (names.length > 2 ? names.length + ' patterns from ' + names[0] : names.join(', ')), true);
 };
 // the marked pattern -> editor, like any other change there: Undo, and with Auto-write also onto the TD-3
 $('libEdit').onclick = () => {
@@ -4262,7 +4312,7 @@ const HELP = {
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
   'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
-  '#dblBtn': ['×2', 'Doubles the length: steps 1–8 are copied to 9–16.'],
+  '#dblBtn': ['×2', LEN_MAX > 16 ? 'Doubles the length: the pattern twice in a row, up to 128 steps = 8 bars. More than two bars are shown on pages, above the graph.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],
   '#rndGo': ['🎲 Roll', 'Rolls the marked steps (or all) at once with the settings of Randomize. Undo or Original brings the pattern back.'],

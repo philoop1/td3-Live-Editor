@@ -16,11 +16,19 @@
   var access = { sysexEnabled: true, onstatechange: null, inputs: new Map(), outputs: new Map([[live.id, live]]) };
   navigator.requestMIDIAccess = function () { return Promise.resolve(access); };
 
+  // short form of a pattern (td3seq.js, pack): 128 steps as JSON would be too much for an address
+  function unpack(s) {
+    if (s[0] !== '~') return s;
+    var q = s.slice(1).split('|'), h = q.shift();
+    return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), steps: q.map(function (x) {
+      return { mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]], note: /\d/.test(x) ? parseInt(x.slice(1), 10) : null, accent: /a/.test(x), slide: /s/.test(x) };
+    }) });
+  }
   // the Live set has its own pattern and settings
   try {
     var kept = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}');
     ['td3.edit', 'td3.first', 'td3.mutAuto', 'td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'].forEach(function (k) {
-      if (typeof kept[k] === 'string') localStorage.setItem(k, kept[k]); else localStorage.removeItem(k);
+      if (typeof kept[k] === 'string') localStorage.setItem(k, unpack(kept[k])); else localStorage.removeItem(k);
     });
     localStorage.setItem('td3.syncOut', JSON.stringify({ id: live.id, name: live.name }));
     localStorage.setItem('td3.syncOutNotes', 'true'); localStorage.setItem('td3.syncOff', 'true');
@@ -65,10 +73,11 @@
     });
     // Auto of Mutate: the device says when. A closed window's page sleeps and gets this too late, then the device
     // has mutated by itself (td3seq.js, autoDue) and only wants to know when the page is awake again.
-    window.max.bindInlet('auto', function (t) { if (Date.now() - t < 100) { out('here'); mutAutoGo(); window.__td3.host.push(); } });
+    window.max.bindInlet('auto', function (t, from, n) { if (Date.now() - t < 100) { out('here'); mutAutoGo(barSteps(from, n)); window.__td3.host.push(); } });
     window.max.bindInlet('probe', function (t) { if (Date.now() - t < 100) out('here'); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) out('here'); });
     window.addEventListener('focus', function () { out('here'); });
+    var barSteps = function (from, n) { return n ? Array.from({ length: n }, function (_, i) { return (from + i) % S.edit.length; }) : null; };
     flush();
     out('pageready');
   }

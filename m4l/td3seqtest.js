@@ -10,7 +10,12 @@ function rec(p, v, t) { if (cur) res[cur].push([p, v, t]); }
 const part = n => { cur = n; if (n) res[n] = []; };
 const at = (s, f) => { const t = new Task(() => { try { f(); } catch (e) { res.info.error = String(e) + e.stack; post(res.info.error); } }, this); t.schedule(s * 1000); keepT.push(t); };
 const keepT = [];
-const state = () => JSON.parse(decodeURIComponent(dict.get('state') || '{}'));
+const unpack = s => {                                      // as in td3seq.js
+  if (!s || s[0] !== '~') return s;
+  const [h, ...q] = s.slice(1).split('|');
+  return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), steps: q.map(x => ({ mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]], note: /\d/.test(x) ? parseInt(x.slice(1), 10) : null, accent: /a/.test(x), slide: /s/.test(x) })) });
+};
+const state = () => { const o = JSON.parse(decodeURIComponent(dict.get('state') || '{}')); for (const k of ['td3.edit', 'td3.first']) o[k] = unpack(o[k]); return o; };
 const js = s => outlet(4, 'executejavascript', s);
 function tdict(a, name) { dict = new Dict(name || a); }
 function tpath() { }
@@ -83,6 +88,16 @@ function loadbang() {
     check('Play waits for the 1', () => wait === 1);
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));
     check('opened again, the editor shows what Auto made', () => n(decodeURIComponent(res.info.back)) === n(state()['td3.edit']));
+    was = state()['td3.edit'];
+    js("for(var i=0;i<3;i++)$('dblBtn').click();$('dblBtn').disabled&&window.max.outlet('testout','full',1)");
+  });
+  at(51.2, () => { res.info.long = state()['td3.edit']; res.info.ready = false; outlet(2, 'bang'); });      // the editor starts again with it
+  at(51.5, () => js('localStorage.clear();location.reload()'));      // the new address differs only behind the #: that alone starts nothing
+  at(54, () => js("window.max.outlet('testout','again',encodeURIComponent(JSON.stringify(S.edit)));window.max.outlet('testout','pages',$('pages').children.length)"));
+  at(54.5, () => {
+    const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide])), L = JSON.parse(res.info.long);
+    check('x2 three times: 128 steps, the pattern eight times', () => res.info.full === 1 && L.length === 128 && n(res.info.long) === JSON.stringify([].concat(...Array(8).fill(JSON.parse(n(was))))));
+    check('the set and the editor find 128 steps again', () => res.info.ready && res.info.pages === 5 && n(decodeURIComponent(res.info.again)) === n(res.info.long) && n(state()['td3.edit']) === n(res.info.long));
     const w = new File(dir + 'result.json', 'write', 'TEXT'), t = JSON.stringify(res);
     if (!w.isopen) { post('cannot write ' + dir); return; }
     for (let i = 0; i < t.length; i += 1000) w.writestring(t.slice(i, i + 1000));
