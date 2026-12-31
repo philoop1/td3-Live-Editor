@@ -155,7 +155,7 @@ def device(test=None):
     button(p, "bopen", "Open editor", [106, 32, 104, 34])
     button(p, "brnd", "Randomize", [8, 72, 92, 34])
     button(p, "bmut", "Mutate", [106, 72, 104, 34])
-    button(p, "btake", "Take", [8, 112, 92, 34])
+    button(p, "btake", "Set home", [8, 112, 92, 34])
     button(p, "brest", "Restore", [106, 112, 104, 34])
     p.box("dsw", "live.dial", [260, 40, 60, 48], show=[222, 34, 60, 48], numinlets=1, numoutlets=2, outlettype=["", "float"], fontsize=11.0,
           **param("Swing", 1, mmin=50, mmax=75, unitstyle=5, initial=[50], initial_enable=1))

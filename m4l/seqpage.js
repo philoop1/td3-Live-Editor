@@ -40,7 +40,7 @@
   }
   var FROM = {
     edit: function (p) { S.edit = TD3.normalize(p); changed(); },      // Randomize / Mutate on the device, one step in Undo
-    first: function (p) { firstSet(p); },                              // Take on the device
+    first: function (p) { firstSet(p); rnRender(); },                              // Set home on the device
     swing: function (v) { SW.v = v; swingShow(); save('td3.swing', v); },
     saved: function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); }
   };

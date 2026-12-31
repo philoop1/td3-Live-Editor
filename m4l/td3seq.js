@@ -82,16 +82,18 @@ function first() { const f = parse(st.page['td3.first'], null); return f && Arra
 function roll(mode) {
   if (!first()) st.page['td3.first'] = JSON.stringify(st.edit);
   const set = parse(st.page['td3.rnd'], {});
-  if (!same(st.edit, last) || !base || base.length !== st.edit.length) base = TD3.clonePattern(st.edit);     // edited since: mutate from here
+  const f = first();                               // home: what Mutate comes back to
+  if (f && f.length === st.edit.length) base = f;
+  else if (!same(st.edit, last) || !base || base.length !== st.edit.length) base = TD3.clonePattern(st.edit);
   pattern(mode === 'mutate' ? TD3RANDOM.mutate(st.edit, TD3RANDOM.clean(set.mutate, 'mutate'), env(), base) : TD3RANDOM.roll(st.edit, TD3RANDOM.clean(set.new, 'new'), env()));
   last = TD3.clonePattern(st.edit);
   fresh();
 }
 function fresh() { toBeat(); keep(); if (ready) toPage('edit', st.edit); }
-// Restore: back to the first pattern. Take: this one is the first one from now on
-function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the first pattern'); return; } pattern(f); base = null; fresh(); say('the first pattern is back'); }
+// Restore: back to the first pattern. Set home: this one is the first one from now on
+function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the home pattern'); return; } pattern(f); base = null; fresh(); say('the home pattern is back'); }
 function taken() {
-  st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep(); say('kept, Restore brings it back');
+  st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep(); say('home set');
   if (ready) toPage('first', st.edit);
 }
 function say(t) { outlet(6, 'set', t); }
