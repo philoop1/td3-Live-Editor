@@ -15,7 +15,7 @@
 class TD3Port : private juce::AsyncUpdater, private juce::Timer
 {
 public:
-    enum class State { searching, notFound, busy, otherInstance, connected };
+    enum class State { off, searching, notFound, busy, otherInstance, connected };
     using Bytes = std::vector<juce::uint8>;
     // one message from the TD-3 with its arrival time from the MIDI driver
     // (ms, juce::Time::getMillisecondCounterHiRes() clock)
@@ -33,6 +33,8 @@ public:
     juce::String getPortName() const { return portName; }   // the input in use, "" if none
     void setPreferred(const juce::String& inputName);       // "" = auto (first free TD-3)
     juce::String getPreferred() const;
+    void setEnabled(bool on);                               // off: no search, the port is free for others
+    bool isEnabled() const { return enabled; }
     juce::StringArray getCandidates() const;                 // TD-3 ports seen at the last check
 
     std::function<void(std::vector<Msg>&)> onReceive;     // batch of messages from the TD-3
@@ -76,14 +78,15 @@ private:
     std::unique_ptr<juce::MidiOutput> out;
 
     mutable std::mutex shared;                // between the io thread and the message thread
+    std::atomic<bool> enabled { false };      // a new plugin is a sequencer only, until "Search for TD-3"
     juce::String preferred, candidatesNames;  // candidates as one '\n' string
     bool hasResult = false;
-    State resState = State::searching;
+    State resState = State::off;
     juce::String resText, resPort;
 
     // message thread
-    State state = State::searching;
-    juce::String statusText { "suche TD-3 ..." }, portName;
+    State state = State::off;
+    juce::String statusText { "Sequencer only (Config: Search for TD-3)" }, portName;
     juce::MidiDeviceListConnection deviceWatch;
 
     std::mutex inboxLock;

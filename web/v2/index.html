@@ -292,6 +292,10 @@
   .inHost :is(#tempoInt, #tempoExt, #tempoLink, #bpmWrap, #syncWrap, #midiHint, #fsBtn), .inHost label:has(> :is(#libBpm, #sgBpm)),
   .inHost .cfgG > :is(:nth-child(4n), :nth-last-child(-n + 4)) { display: none !important; }
   .inHost .cfgG { grid-template-columns: 110px minmax(0, 1fr) 96px; }
+  /* a plug-in without a TD-3 (class set by vstmidi.js / seqpage.js): gone, what only a TD-3 can do */
+  .noTd :is(#midiState, #runState, #td3cfgView, #verBtn, #instantWrap, #readAllBtn, #backupAllBtn, #backupSqsBtn, #loadAllBtn, #ovUndoBtn, #ovRedoBtn, #tkRead, #tkWrite, #libSlot, #sgSide, #sgSlot),
+  .noTd label:has(> :is(#autoWrite, #autoLoad, #libTd, #sgGrp)), .noTd #libSets :is([data-k="td3"], [data-k="write"]) { display: none !important; }
+  .noTd #restoreBtn { border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -1418,7 +1422,7 @@ function mutAutoSet(on, why) {
   if (why != null) $('sysState').textContent = why;
 }
 $('mutAuto').onclick = () => MA.key != null ? mutAutoSet(false, 'Auto mutate off')
-  : mutAutoSet(true, awOn() ? 'Auto mutate: once per bar while the TD-3 runs' : 'Auto mutate changes only the editor: switch on Auto-write to hear it');
+  : mutAutoSet(true, awOn() || HOST ? 'Auto mutate: once per bar while the TD-3 runs' : 'Auto mutate changes only the editor: switch on Auto-write to hear it');
 function mutAutoStep(pos) {       // called with every step of the play head
   if (MA.key == null || pos === MA.pos) return;
   const L = S.edit.length, last = MA.pos; MA.pos = pos;
@@ -3243,7 +3247,7 @@ async function libPlay(items) {
   }
   if (LB.busy) return;
   if (SG.follower) { libSay('stop the song first'); return; }
-  const td = $('libTd').checked;
+  const td = $('libTd').checked && !document.body.classList.contains('noTd');   // noTd: a plug-in without a TD-3, the box is hidden
   if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on the Notes output'); return; }
   if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → MIDI → Notes out, or tick “TD-3, slot”'); return; }
   if (player) stopPlay();

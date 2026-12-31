@@ -186,6 +186,7 @@ int main(int argc, char** argv)
     // state: defaults, then a changed value carried from one instance to the other
     {
         check(intAttr(*a, "lenCC") == 85, "default length CC is 85");
+        check(intAttr(*a, "td3") == 0, "a new plugin does not look for a TD-3");
         juce::XmlElement x("TD3LivePattern");
         x.setAttribute("version", 1);
         x.setAttribute("lenCC", 42);
@@ -194,6 +195,10 @@ int main(int argc, char** argv)
         juce::AudioProcessor::copyXmlToBinary(x, st);
         setComponentState(*a, st);
         check(intAttr(*a, "lenCC") == 42, "state set through the host");
+        check(intAttr(*a, "td3") == 1, "a set from before the switch looks for its TD-3");
+        setAttrs(*a, [](juce::XmlElement& e) { e.setAttribute("td3", 0); });
+        check(intAttr(*a, "td3") == 0, "switched off is kept in the set");
+        setAttrs(*a, [](juce::XmlElement& e) { e.setAttribute("td3", 1); });
         juce::MemoryBlock st2;
         a->getStateInformation(st2);   // whole host state from a to b, as Live does
         b->setStateInformation(st2.getData(), (int)st2.getSize());
@@ -273,6 +278,13 @@ int main(int argc, char** argv)
         check(waitPorts(*a, loopPort, *b, ""), "a port chosen twice stays with the instance that has it");
         choosePort(*b, {});
         check(waitPorts(*a, loopPort, *b, second), "back on Auto: b takes the free port again");
+        setAttrs(*a, [](juce::XmlElement& e) { e.setAttribute("td3", 0); });
+        choosePort(*b, loopPort);
+        check(waitPorts(*a, "", *b, loopPort), "switched off: a closes its port, b can have it");
+        choosePort(*b, {});
+        setAttrs(*a, [](juce::XmlElement& e) { e.setAttribute("td3", 1); });
+        choosePort(*a, loopPort);
+        check(waitPorts(*a, loopPort, *b, second), "switched on again: a has its port back");
 
         // Live's notes / CCs -> the TD-3 (here: a's output, the third loopMIDI port), each at its
         // time in the block; the length CC 85 is not passed on but switches 12 / 16

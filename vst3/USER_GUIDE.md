@@ -45,7 +45,11 @@ own data (overview copies, song, settings); the folders are separate as on Windo
    TD-3 input and output). Windows lets only one program use a MIDI port – the plugin needs it.
 2. Put **TD-3 Live Pattern** on a MIDI track (it is a silent instrument). Notes and CCs on that
    track go to the TD-3.
-3. Open the plugin window. The header shows **TD-3 connected** once it found the TD-3.
+3. Open the plugin window, **Config**, and press **Search for TD-3**. The button turns blue and says **TD-3 connected** once
+   it is found; until then the plugin keeps looking. Press it again to switch the TD-3 off: the port is free for other programs.
+
+A new plugin starts with the TD-3 off, as a sequencer only. Everything that needs a TD-3 is hidden while none is connected.
+The switch is saved in the Live set; sets from older versions start with it on.
 
 Two TD-3s: one plugin instance per TD-3, each on its own track; pick the port in **Config**.
 

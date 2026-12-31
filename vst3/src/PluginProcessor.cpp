@@ -403,6 +403,7 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("editorUser", editorUserSized.load());
     x.setAttribute("project", getProject());
     x.setAttribute("port", port.getPreferred());        // "" = Auto (first free TD-3)
+    x.setAttribute("td3", port.isEnabled());
     x.setAttribute("slotG", slotG.load());
     x.setAttribute("slotP", slotP.load());
     x.setAttribute("page", getPage());                  // the pattern and the settings of the page
@@ -425,6 +426,7 @@ void TD3Processor::setStateInformation(const void* data, int size)
     if (editorW > 0) { editorW = juce::jlimit(600, 3000, editorW.load()); editorH = juce::jlimit(400, 2000, editorH.load()); }
     if (x->hasAttribute("slotG")) { slotG = juce::jlimit(-1, 15, x->getIntAttribute("slotG", -1)); slotP = juce::jlimit(-1, 127, x->getIntAttribute("slotP", -1)); }
     port.setPreferred(x->getStringAttribute("port"));
+    port.setEnabled(x->getBoolAttribute("td3", true));   // sets from before the switch: on, as they were
     if (const auto text = x->getStringAttribute("page"); text.isNotEmpty() && text != getPage())
         if (const auto o = juce::JSON::parse(text); o.isObject())
         {

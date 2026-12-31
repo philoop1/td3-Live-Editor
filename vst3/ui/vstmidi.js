@@ -7,7 +7,7 @@
 //                    'slot'      {g, p}                       the running slot, when it changes
 //                    'pos'       {t, pos, len, known}         the TD-3's step in its slot at plugin time t
 //                    'save'      {name, b64}                  a download: into the project's folder
-//                    'config'    {port?, timing?, cc?, trip?, learn?}   'prefs' {autoLoad, autoWrite}   'help' {on}
+//                    'config'    {td3?, port?, timing?, cc?, trip?, learn?}   'prefs' {autoLoad, autoWrite}   'help' {on}
 //   plugin -> page : 'rx'        {now, m: [[t, bytes...], ...]}   everything the TD-3 sends; t = arrival time, now = when the
 //                                plugin sent the batch, both on the plugin's clock: the page gets the real gaps between notes
 //                    'host'      {bpm, beat, tick, ahead, playing, moving}   20 times a second
@@ -95,7 +95,7 @@
       window.__td3.onlink({ on: true, peers: 1, bpm: s.bpm, beat: s.beat, t: performance.now() + s.ahead, n: 0, blocked: 0,
         tick: s.tick, playing: s.playing, moving: s.moving });
     });
-    b.addEventListener('port', function (p) { td3Port(p.state === 'connected', p.name); });
+    b.addEventListener('port', function (p) { td3Port(p.state === 'connected', p.name); portNow = p; showTd3(); });
     b.addEventListener('saved', function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); });
     b.addEventListener('timing', function (o) {
       var set = function (id, v) {
@@ -187,6 +187,20 @@
     (kids || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return e;
   }
+  // The TD-3 is optional. The switch: off = a sequencer only, no search and its port free for others.
+  // While none is connected everything that needs one is hidden (class noTd, see css)
+  var portNow = { state: '', text: '' }, td3On = false;
+  function showTd3() {
+    var on = portNow.state === 'connected';
+    if (document.body) { document.body.classList.toggle('noTd', !on); document.body.classList.toggle('td3Off', !td3On); }
+    var b = byId('vstTd3');
+    if (!b) return;
+    b.textContent = !td3On ? 'Search for TD-3' : on ? 'TD-3 connected' : 'Searching …';
+    b.classList.toggle('on', td3On);
+    b.setAttribute('aria-pressed', td3On);
+    b.title = td3On ? 'Click: off. The plugin is a sequencer only, the port is free for other programs' : 'Click: looks for a TD-3 on USB and keeps looking until it is there';
+    byId('vstTd3Text').textContent = !td3On ? 'Off: the plugin is a sequencer. Editor, Librarian and songs work without a TD-3.' : on ? '' : portNow.text;
+  }
   function buildConfig() {
     var midi = byId('cfgMidi');
     if (!midi || byId('vstPort')) return;
@@ -199,12 +213,15 @@
     cc.onchange = function () { emit('config', { cc: Math.max(0, Math.min(127, parseInt(cc.value, 10) || 0)) }); };
     var learn = el('button', { id: 'vstLearn', text: 'Learn', title: 'The next CC on this track becomes the length CC' });
     learn.onclick = function () { emit('config', { learn: !learn.classList.contains('on') }); };
+    var sw = el('button', { id: 'vstTd3' });
+    sw.onclick = function () { td3On = !td3On; showTd3(); emit('config', { td3: td3On }); };
     midi.parentNode.insertBefore(el('div', { className: 'panel', id: 'vstPanel' }, [
       el('h2', { text: 'TD-3' }),
-      el('div', { className: 'row' }, [el('label', {}, ['Port ', port]), el('label', {}, ['Timing ', tm]), el('label', {}, ['12 / 16 steps by CC ', cc]), learn]),
-      note('Clock from Live: the TD-3 starts and stops with Live and with Play in the editor. Set its Clock source to MIDI USB (below). ' +
-        'No TD-3 connected? The editor, the Librarian and the sequencer work without it.')
-    ]), midi);
+      el('div', { className: 'row' }, [sw, el('span', { id: 'vstTd3Text' })]),
+      el('div', { className: 'row', id: 'vstTdRow' }, [el('label', {}, ['Port ', port]), el('label', {}, ['Timing ', tm]), el('label', {}, ['12 / 16 steps by CC ', cc]), learn]),
+      el('p', { className: 'vstNote', id: 'vstTdNote', text: 'Clock from Live: the TD-3 starts and stops with Live and with Play in the editor. Set its Clock source to MIDI USB (below).' })
+    ]), midi.parentNode.firstChild);
+    showTd3();
     midi.appendChild(note('Play another instrument in Live with this sequencer: put it on a second MIDI track. There, under “MIDI From”, choose the track of this plugin, ' +
       'in the box below it “TD-3 Live Pattern”, and set Monitor to “In”.'));
   }
@@ -212,6 +229,7 @@
     buildConfig();
     var sel = byId('vstPort');
     if (!o || !sel) return;
+    td3On = !!o.td3; showTd3();
     sel.innerHTML = '';
     var opts = [['', o.active ? 'Auto: ' + o.active : 'Auto (first free TD-3)']];
     (o.ports || []).forEach(function (n) { opts.push([n, n + (n === o.active ? '  (connected)' : '')]); });
@@ -227,6 +245,8 @@
   var css = '#tabFw, label:has(> #sgMode), .cfgG > :nth-child(n + 5):nth-child(-n + 12) { display: none !important; }\n' +   // no flashing from a plugin; the TD-3's port has its own box
     '#vstPanel { font-size: 16px; } #vstPanel .row { gap: 12px 22px; } #vstPanel :is(select, input, button) { min-height: 40px; } #vstCC { width: 72px; }\n' +
     '.vstNote { margin: 12px 0 0; font-size: 15px; line-height: 1.45; max-width: 820px; }\n' +
+    '.td3Off :is(#vstTdRow, #vstTdNote) { display: none !important; }\n' +   // .noTd: see the page
+    '#vstTd3 { min-width: 170px; font-weight: 600; } #vstTd3.on { background: var(--note); color: #0b0e13; border-color: var(--note); } #vstTd3Text { font-size: 15px; } #vstTdRow { margin-top: 12px; }\n' +
     // the number of 16ths the TD-3 runs shifted against Live: that step has a blue frame
     '#grid .cell.liveOne { border-color: #4fd1e8 !important; box-shadow: 0 0 6px rgba(79,209,232,.8); }';
   function begin() {

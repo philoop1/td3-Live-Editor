@@ -221,6 +221,7 @@ void TD3Editor::sendConfig(bool force)
     for (auto& n : ports) list.add(n);
     auto* o = new juce::DynamicObject();
     o->setProperty("ports", list);
+    o->setProperty("td3", proc.port.isEnabled());
     o->setProperty("port", pref);
     o->setProperty("active", proc.port.getPortName());
     o->setProperty("timing", TD3Processor::timingName(proc.getTiming()));
@@ -237,6 +238,7 @@ void TD3Editor::sendConfig(bool force)
 // page -> plugin 'config' {port?, timing?, cc?, trip?, learn?}: a setting changed in Config
 void TD3Editor::applyConfig(const juce::var& v)
 {
+    if (v.hasProperty("td3")) proc.port.setEnabled((bool)v["td3"]);
     if (v.hasProperty("port")) proc.port.setPreferred(v["port"].toString());
     if (v.hasProperty("timing"))
     {
@@ -296,7 +298,7 @@ void TD3Editor::showPortStatus()
     juce::String line = "sent " + juce::String(nOut) + dot + "received " + juce::String(nIn);
     if (off.isNotEmpty()) line += dot + off;
     status.setText(on ? line : text, juce::dontSendNotification);
-    status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
+    status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : proc.port.isEnabled() || !web ? juce::Colour(0xffe0a060) : juce::Colour(0xffc3ccda));
     if (web && bridgeReady)
     {
         auto* o = new juce::DynamicObject();

@@ -121,7 +121,7 @@ void TD3Port::IoThread::run()
     while (!threadShouldExit())
     {
         owner.step();
-        wait(2000);   // or sooner: device list changed / port chosen
+        wait(owner.enabled ? 2000 : -1);   // or sooner: device list changed / port chosen / switched on
     }
     owner.closeIo();
 }
@@ -133,8 +133,16 @@ void TD3Port::setPreferred(const juce::String& name)
         if (preferred == name) return;
         preferred = name;
     }
-    setWant(this, name);
+    if (enabled) setWant(this, name);
     td3::log("port: chosen " + (name.isEmpty() ? juce::String("Auto (first free TD-3)") : "'" + name + "'"));
+    io.notify();
+}
+
+void TD3Port::setEnabled(bool on)
+{
+    if (enabled.exchange(on) == on) return;
+    setWant(this, on ? getPreferred() : juce::String());   // off: the chosen port is free for other instances
+    td3::log(on ? "port: search for a TD-3 on" : "port: search for a TD-3 off");
     io.notify();
 }
 
@@ -196,6 +204,19 @@ bool TD3Port::openCandidate(const Candidate& c, juce::String& why)
 
 void TD3Port::step()
 {
+    if (!enabled)
+    {
+        if (in.isOpen())
+        {
+            const auto was = curIn;
+            closeIo();
+            td3::log("port: '" + was + "' closed (switched off)");
+        }
+        const juce::String text = "Sequencer only (Config: Search for TD-3)";
+        if (text != lastReport) { lastReport = text; report(State::off, text, {}); }
+        return;
+    }
+
     const auto cands = findCandidates();
     juce::String pref;
     {

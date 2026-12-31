@@ -69,6 +69,7 @@
     fetch(this.href).then(function (r) { return r.arrayBuffer(); }).then(function (b) { big('save', { name: name, d: Array.from(new Uint8Array(b)) }); });
   };
   document.addEventListener('DOMContentLoaded', function () {
+    document.body.classList.add('noTd');
     var st = document.createElement('style');       // no flashing and no TD-3 from here
     st.textContent = '#tabFw, #midiHint, label:has(> #sgMode), .cfgG > :nth-child(n + 5):nth-child(-n + 12) { display: none !important; }';
     document.head.appendChild(st);
