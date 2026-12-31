@@ -118,6 +118,8 @@
   #cfgTempo .swg, #cfgMidi .vel { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
   #cfgTempo .swg input, #cfgMidi .vel input { flex: 1; height: 32px; }
   .vel span { min-width: 8.5em; }
+  #cfgMidi.velNums .vel { display: inline-flex; margin-right: 28px; } #cfgMidi.velNums .vel span { min-width: 0; } #cfgMidi.velNums .vel b { display: none; }
+  #cfgMidi.velNums .vel input { flex: none; width: 84px; height: 40px; text-align: center; padding: 4px 6px; }
   #bpmWrap:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
   #bpm { width: 104px; text-align: center; touch-action: pinch-zoom; appearance: textfield; -moz-appearance: textfield; }
   #bpm::-webkit-inner-spin-button { display: none; }
@@ -2201,7 +2203,15 @@ $('velN').oninput = () => { VEL.n = Math.min(VEL.a, Number($('velN').value)); sa
 $('velA').oninput = () => { VEL.a = Math.max(VEL.n, Number($('velA').value)); save('td3.vel', VEL); velShow(); };
 $('velN').ondblclick = () => { $('velN').value = 80; $('velN').oninput(); };
 $('velA').ondblclick = () => { $('velA').value = 127; $('velA').oninput(); };
-document.querySelectorAll('.vel').forEach(l => fingerSlide(l, l.querySelector('input')));
+if (window.TD3_IN_VST) {                          // on the PC: numbers to type, no sliders. They count when typing is done
+  $('cfgMidi').classList.add('velNums');
+  for (const k of ['velN', 'velA']) {
+    const f = $(k), take = f.oninput;
+    f.type = 'number'; f.oninput = f.ondblclick = null;
+    f.onchange = () => { const v = Math.round(Number(f.value)); if (f.value !== '' && Number.isFinite(v)) { f.value = Math.max(1, Math.min(127, v)); take(); } velShow(); };
+    f.onkeydown = ev => { if (ev.key === 'Enter') f.blur(); };
+  }
+} else document.querySelectorAll('.vel').forEach(l => fingerSlide(l, l.querySelector('input')));
 velShow();
 function tickMs() {
   if (SG.clock) return SG.clock.per || 0;
