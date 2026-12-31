@@ -5,7 +5,7 @@
 //   the editor in [jweb] (seqpage.js is its other end)   the Live set: [dict] holds what the editor has to find again
 // build_seq.py puts td3core, td3random, td3scale and td3sync in front: TD3, TD3RANDOM, TD3SCALE, TD3SYNC.
 inlets = 1;
-outlets = 6;   // 0 coll · 1 play path · 2 jweb · 3 notes of the editor · 4 the device's labels and lamps · 5 status line
+outlets = 5;   // 0 coll · 1 play path · 2 jweb · 3 notes of the editor · 4 the device's labels and lamps
 
 const NOTE_MIN = 24, NOTE_MAX = 60;
 const st = { edit: TD3.emptyPattern(16), page: {} };       // page: what the editor keeps, as it is in its storage
@@ -62,12 +62,12 @@ function pattern(p) {
   st.page['td3.edit'] = JSON.stringify(st.edit);
 }
 
-// Auto and Home on the device, as in the editor. Home is lit while the pattern is the home pattern
+// Auto is lit on the device as in the editor; Restore is active while there is something to bring back
 const lit = {};
-function lamp(k, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, 'set', on ? 1 : 0); } }
+function lamp(k, a, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, a, on ? 1 : 0); } }
 function lamps() {
-  lamp('auto', st.page['td3.mutAuto'] === 'true');
-  lamp('home', !first() || same(first(), st.edit));
+  lamp('auto', 'set', st.page['td3.mutAuto'] === 'true');
+  lamp('restore', 'active', !!first() && !same(first(), st.edit));
 }
 function autob(v) {
   if (!store) { delete lit.auto; return; }                 // Live sets the button while it loads: the set's own state counts
@@ -158,12 +158,11 @@ function roll(mode, kind, ks) {
 }
 function fresh(kind) { toBeat(); keep(); if (ready) toPage(kind || 'edit', st.edit); }
 // Restore: back to the first pattern. Set home: this one is the first one from now on
-function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the home pattern'); return; } pattern(f); base = null; fresh(); say('the home pattern is back'); }
+function restore() { const f = first(); if (!f || same(f, st.edit)) return; pattern(f); base = null; fresh(); }
 function taken() {
-  st.page['td3.first'] = JSON.stringify(st.edit); base = null; delete lit.home; keep(); say('home set');
+  st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep();
   if (ready) toPage('first', st.edit);
 }
-function say(t) { outlet(5, 'set', t); }
 function randomize() { roll('new'); }
 function mutate() { roll('mutate'); }
 function swing(v) {
@@ -178,7 +177,7 @@ function dictionary(name) {                                // comes when the dev
   store = new Dict(name);
   const s = store.get('state');
   if (typeof s === 'string' && s) take(parse(decodeURIComponent(s), {}));
-  toBeat(); gates();
+  toBeat(); gates(); lamps();
   if (folder) load();
 }
 function take(page) {
@@ -213,7 +212,7 @@ function page(kind, i, n, s) {
   } else if (kind === 'save') saveFile(o);
 }
 function pageready() {                                     // also when Live has loaded the page anew: it may start with an old pattern
-  ready = true; au.awake = true; toPage('auto', st.edit); say('editor ready');
+  ready = true; au.awake = true; toPage('auto', st.edit);
 }
 function press() { play(); }
 function note(s, k, v, delay) { outlet(3, s, k, v, delay); }

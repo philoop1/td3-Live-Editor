@@ -152,29 +152,32 @@ def param(longname, type, **kw):
     return {"parameter_enable": 1, "varname": longname, "saved_attribute_attributes": {"valueof": v}}
 
 
-def button(p, id, text, rect, lamp=0):                    # lamp: it can stay lit (on / off)
+def button(p, id, text, rect, lamp=0, **look):            # lamp: it can stay lit (on / off)
+    saved = param(text, 2, enum=["off", "on"], mmax=1)
+    saved["saved_attribute_attributes"].update(look.pop("colors", {}))
     p.box(id, "live.text", [20 + rect[0], 40 + rect[1], rect[2], rect[3]], show=rect, text=text, texton=text, mode=lamp, fontsize=12.0,
-          numinlets=1, numoutlets=2, outlettype=["", ""], **param(text, 2, enum=["off", "on"], mmax=1))
+          numinlets=1, numoutlets=2, outlettype=["", ""], **saved, **look)
 
 
 def device(test=None):
     p = Patch()
-    label = dict(numinlets=1, numoutlets=0, fontsize=12.0)
-    p.box("title", "comment", [20, 10, 200, 20], show=[8, 4, 200, 20], text=NAME, **label)
-    button(p, "bplay", "Play", [8, 32, 92, 34])
-    button(p, "bopen", "Open editor", [106, 32, 104, 34])
-    button(p, "brnd", "Randomize", [8, 72, 92, 34])
-    button(p, "bmut", "Mutate", [106, 72, 104, 34])
-    button(p, "bauto", "Auto", [8, 112, 62, 34], 1)
-    button(p, "btake", "Home", [76, 112, 62, 34], 1)
-    button(p, "brest", "Restore", [144, 112, 66, 34])
-    p.box("info", "comment", [20, 120, 270, 20], show=[8, 148, 204, 20], text="put it before the synth", **label)
+    # the user's own arrangement: two columns, no texts
+    button(p, "bplay", "Play", [3, 5, 92, 34])
+    button(p, "bopen", "Open editor", [99, 5, 104, 34])
+    button(p, "brnd", "Randomize", [3, 42, 92, 34])
+    button(p, "bmut", "Mutate", [99, 42, 104, 34])
+    button(p, "bauto", "Auto", [99, 79, 104, 34], 1)
+    button(p, "btake", "Home", [99, 116, 104, 34])                 # no lamp: Live draws it oval, as something you press
+    # bright while there is something to bring back; at home (inactive) it looks like the other buttons
+    button(p, "brest", "Restore", [3, 116, 92, 34], colors={k: {"expression": "themecolor." + v} for k, v in
+           (("activebgcolor", "live_control_fg"), ("activetextcolor", "live_surface_bg"), ("bgcolor", "live_control_bg"),
+            ("textcolor", "live_control_fg"), ("textoffcolor", "live_control_fg"))})
     p.box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 
-    p.obj("js", "v8 td3seq.js", 1, 6)
+    p.obj("js", "v8 td3seq.js", 1, 5)
     beat(p)
-    p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np"); p.wire("js>5", "info")
-    p.obj("lab", "route play auto home", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "btake")
+    p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np")
+    p.obj("lab", "route play auto restore", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest")
     p.obj("pauto", "prepend autob", 1, 1); p.wire("bauto", "pauto", "js")
     for b, m in (("bplay", "play"), ("brnd", "randomize"), ("bmut", "mutate"), ("btake", "taken"), ("brest", "restore")):
         p.msg("m" + b, m); p.obj("t" + b, "t b", 1, 1); p.wire(b, "t" + b, "m" + b, "js")

@@ -10,8 +10,9 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   **→ Librarian** makes one pattern per bar out of it (the TD-3 has 16 steps).
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
-- **Home** (the house in the editor) makes the pattern as it is now the home, and is lit while that pattern plays: Mutate
-  comes back to it as often as its setting "Back home" says, **Restore** brings it back at once. Without it, home is the
+- **Home** (the house in the editor) makes the pattern as it is now the home: Mutate
+  comes back to it as often as its setting "Back home" says, **Restore** brings it back at once and is
+  bright while there is something to bring back. Without a home set, home is the
   pattern it all started from.
 - Swing is set in the editor, under Config.
 - **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
