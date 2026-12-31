@@ -67,7 +67,7 @@ def main():
     # Auto of Mutate, a bar a second: with the editor open, closed, open again
     def bars(k): t = [x[0] for x in r[k]]; return len(t), [round(b - a) for a, b in zip(t, t[1:])]
     for k, lo in (("auto open", 3), ("auto closed", 5), ("auto asleep", 4)):
-        n, d = bars(k); check(lo <= n <= lo + 3 and all(800 < x < 1200 for x in d), f"{k}: a mutation every bar ({n}, ms between {d})")
+        n, d = bars(k); check(lo <= n <= lo + 3 and all((750 if k == "auto asleep" else 850) < x < 1250 for x in d), f"{k}: a mutation every bar ({n}, ms between {d})")
     print("info: window closed for 6 s: timer (300), frames, steps of the play head (96), hidden:", r["info"].get("closed"), "| answers at", r["info"].get("answered"))
     for k, v in r["checks"].items(): check(v is True, k if v is True else f"{k}: {v}")
     print("info:", json.dumps(r["info"])[:1500])

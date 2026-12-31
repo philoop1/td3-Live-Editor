@@ -284,7 +284,7 @@
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #mutAuto.on, #homeBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -351,6 +351,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the tempo set under Config; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <button id="scaleBtn" title="The scale that is on. Click: choose root, mother scale and mode; the marked notes (or all) move onto it"><span id="scaleName">Chromatic</span> <span id="scaleArr">▾</span></button>
+      <button id="foldBtn" title="Shows only the notes of the scale: fewer and higher rows, easier to hit" aria-pressed="false" hidden>Fold</button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="homeBtn" title="Home: makes the pattern as it is now the home. Mutate comes back to it (Back home), Restore brings it back. Blue = the editor shows the home pattern" aria-label="Set home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></svg></button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -614,32 +615,29 @@ function draw() {
   const w = (W - padL - padR) / cols;
   const L = p.length;
   const notes = p.steps.slice(0, L).filter(s => s.mode !== 'rest' && s.note != null).map(s => s.note);
-  let lo, hi;
-  if (S.mode === 'edit') {
-    // fixed range while editing, so the scale does not jump under the mouse
-    lo = Math.min(NOTE_MIN, ...notes) - 0.5; hi = Math.max(NOTE_MAX, ...notes) + 0.5;
-  } else {
-    lo = notes.length ? Math.min(...notes) : 36; hi = notes.length ? Math.max(...notes) : 48;
-    if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 6); hi = Math.ceil(mid + 6); }
-    lo -= 1; hi += 1;
-  }
-  const semi = (bottom - top) / (hi - lo);
-  const y = n => top + (hi - n) * semi;
+  // One row per pitch, C1 to C4 (fixed, so nothing jumps under the mouse). Fold: only the notes of the scale, so the rows
+  // are higher; a note of the pattern that is not in it keeps a narrow row of its own. While dragging the rows stay.
+  const u = foldOn(), was = S.geo, held = drag && was && !!u === was.fold ? was.rows.map(o => o.n) : [];
+  const inS = n => !u || TD3SCALE.inScale(n, u.root, u.steps), rows = [];
+  for (let n = Math.max(NOTE_MAX, ...notes); n >= Math.min(NOTE_MIN, ...notes); n--) if (inS(n) || notes.includes(n) || held.includes(n)) rows.push({ n, out: !inS(n) });
+  const semi = (bottom - top) / rows.reduce((t, o) => t + (o.out ? 0.6 : 1), 0);     // height of a row
+  rows.reduce((t, o) => { o.h = o.out ? semi * 0.6 : semi; o.y = t + o.h / 2; return t + o.h; }, top);
   const x = i => padL + i * w;
-  S.geo = { padL, w, top, semi, hi, L };
+  S.geo = { padL, w, top, semi, L, rows, fold: !!u };
+  const y = barY;
 
-  // grid: a faint line per pitch, C stronger and labelled, black keys as a slightly darker band
-  for (let n = Math.ceil(lo); n <= hi; n++) {
-    const pc = ((n % 12) + 12) % 12;
-    const black = [1, 3, 6, 8, 10].includes(pc);
-    el('rect', { x: padL, y: y(n) - semi / 2, width: W - padL - padR, height: semi, fill: S.mode === 'edit' && pc === SC.root ? '#4a3d22' : black ? '#11151c' : '#262f3e' }, svg);   // the root's rows in its orange
-    el('line', { x1: padL, x2: W - padR, y1: y(n), y2: y(n), stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
-    if (pc === 0) {
-      const t = el('text', { x: GUTTER - 6, y: y(n) + 4, 'text-anchor': 'end', fill: '#dde3ee', 'font-size': 13, 'font-weight': 600 }, svg);
-      t.textContent = TD3.noteName(n);
+  // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded: every row labelled
+  for (const o of rows) {
+    const pc = ((o.n % 12) + 12) % 12, black = [1, 3, 6, 8, 10].includes(pc);
+    el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === SC.root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
+    if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5 }, svg);
+    else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
+    if (u ? o.h >= 10 || pc === SC.root : pc === 0) {
+      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : u && pc === SC.root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
+      t.textContent = TD3.noteName(o.n);
     }
   }
-  const yTop = y(Math.floor(hi)) - semi / 2, yEnd = y(Math.ceil(lo)) + semi / 2;   // the step lines end with the top and bottom row
+  const yTop = top, yEnd = bottom;                          // the step lines end with the top and bottom row
   for (let i = 0; i <= cols; i++) {
     const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
     el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
@@ -654,6 +652,7 @@ function draw() {
   S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
+  const thick = u ? Math.max(4, Math.min(10, semi * 0.36)) : 4;
   for (let i = 0; i < L; i++) {
     const s = p.steps[i];
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
@@ -677,17 +676,17 @@ function draw() {
     // while its end is dragged the note follows the pointer; a faint bar shows where it will end
     const pull = S.lenA === i && S.lenX != null && !slides && !slideRest;
     const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
-    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, opacity: .4, 'stroke-linecap': 'round' }, svg);
-    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
-    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': thick, opacity: .4, 'stroke-linecap': 'round' }, svg);
+    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': thick + 7, opacity: .35, 'stroke-linecap': 'round' }, svg);
+    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': thick, 'stroke-linecap': 'round' }, svg);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
       // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
-      const bx = x1 + 2.5, bh = 5;
+      const bx = x1 + thick / 2 + 0.5, bh = thick / 2 + 3;
       el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
     }
     if (j > i && x1 > x(i + 1)) {
       // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
-      el('line', { x1: x(i + 1), x2: x1, y1: yy + 9, y2: yy + 9, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
+      el('line', { x1: x(i + 1), x2: x1, y1: yy + thick / 2 + 7, y2: yy + thick / 2 + 7, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
@@ -899,8 +898,16 @@ function svgPoint(ev) {
 function hitStep(ev) {
   const g = S.geo, q = svgPoint(ev);
   const i = Math.floor((q.x - g.padL) / g.w);
-  const n = Math.max(NOTE_MIN, Math.min(NOTE_MAX, Math.round(g.hi - (q.y - g.top) / g.semi)));
-  return { i, n, x: q.x, y: q.y };
+  return { i, n: pitchAt(q.y, drag ? drag.orig && drag.orig.note : S.edit.steps[i] && S.edit.steps[i].note), x: q.x, y: q.y };
+}
+// the row at a height. A narrow one (not in the scale) counts only for the note that is there already (own)
+function pitchAt(y, own) {
+  let n = NOTE_MIN, best = Infinity;
+  for (const o of S.geo.rows) {
+    const far = Math.max(0, Math.abs(y - o.y) - o.h / 2);
+    if (far < best && (!o.out || o.n === own) && o.n >= NOTE_MIN && o.n <= NOTE_MAX) { best = far; n = o.n; }
+  }
+  return n;
 }
 // the note that covers step i (its start a and its last held step j), or null
 function spanOf(i) {
@@ -911,8 +918,14 @@ function spanOf(i) {
   let j = a; while (j + 1 < L && st[j + 1].mode === 'tie') j++;
   return i <= j ? { a, j } : null;
 }
-function barY(n) { const g = S.geo; return g.top + (g.hi - n) * g.semi; }
-function nearBar(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * 1.3, 12); }
+function barY(n) {
+  const rows = S.geo.rows, k = rows.findIndex(o => o.n <= n);              // from the top down
+  if (k < 0) return rows[rows.length - 1].y;
+  return rows[k].n === n || !k ? rows[k].y : (rows[k].y + rows[k - 1].y) / 2;
+}
+function nearBar(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * (S.geo.fold ? 0.55 : 1.3), 12); }
+// "on the note" = on its bar (about a semitone either way), not anywhere in its column
+function onNote(y, n) { return Math.abs(y - barY(n)) <= Math.max(S.geo.semi * (S.geo.fold ? 0.55 : 1.1), 10); }
 // the end of a note under the pointer (its last step's right part, the whole step when it is held, or just after it):
 // drag it = length (tie) or onto the next note (slide)
 function handleAt(h) {
@@ -987,14 +1000,19 @@ function slideInto(i, orig, tail) {
 function applyMove(d, h) {
   const g = S.geo, st = S.edit.steps, L = S.edit.length, sp = d.spans;
   let dn = Math.round((d.y0 - h.y) / g.semi), di = Math.round((h.x - d.x0) / g.w);
-  for (const m of sp) dn = Math.max(NOTE_MIN - m.n, Math.min(NOTE_MAX - m.n, dn));
+  if (g.fold) {                                  // the grabbed note goes to the row under the pointer
+    const from = d.snap[d.i].note, target = pitchAt(h.y + barY(from) - d.y0, from), dir = Math.sign(target - from);
+    for (dn = 0; dir && pitchStep(from, dn) !== target; dn += dir) if (pitchStep(from, dn) == null) break;
+  }
+  while (dn && sp.some(m => pitchStep(m.n, dn) == null)) dn -= Math.sign(dn);      // folded: dn = rows, notes of the scale
+  const to = new Map(sp.map(m => [m, pitchStep(m.n, dn)]));
   di = Math.max(-Math.min(...sp.map(m => m.a)), Math.min(L - 1 - Math.max(...sp.map(m => m.j)), di));
   if (dn === d.dn && di === d.di) return;
   d.dn = dn; d.di = di;
   d.snap.forEach((o, m) => Object.assign(st[m], o));
   if (di) for (const m of sp) for (let k = m.a; k <= m.j; k++) st[k] = TD3.emptyStep();
   const taken = new Set();
-  for (const m of sp) for (let k = m.a; k <= m.j; k++) { st[k + di] = Object.assign({}, d.snap[k], { note: m.n + dn }); taken.add(k + di); }
+  for (const m of sp) for (let k = m.a; k <= m.j; k++) { st[k + di] = Object.assign({}, d.snap[k], { note: to.get(m) }); taken.add(k + di); }
   const on = new Set();
   if (di) for (const m of sp) {                  // put into a held note: slide back into its rest, which sounds on
     const p = m.a + di, q = m.j + di, r = st[q + 1];
@@ -1002,7 +1020,7 @@ function applyMove(d, h) {
     for (let k = p; k <= q; k++) held = held && d.snap[k].mode === 'tie';
     if (!held) continue;
     on.add(q + 1);
-    if (r.note !== m.n + dn) { r.mode = 'note'; st[q].slide = true; }
+    if (r.note !== to.get(m)) { r.mode = 'note'; st[q].slide = true; }
   }
   if (di) for (let k = 0; k < L; k++) {
     // the rest of a note whose start was covered: do not let it hold on to the moved one
@@ -1077,8 +1095,7 @@ $('view').addEventListener('pointerdown', ev => {
     return;
   }
   const orig = Object.assign({}, s);
-  // "on the note" = on its bar (about a semitone either way), not anywhere in its column
-  const g = S.geo, onBar = s.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - s.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
+  const onBar = s.mode === 'note' && onNote(h.y, s.note);
   if (onBar) {
     const wasSel = S.sel.has(h.i);
     if (!wasSel) S.sel.clear();
@@ -1096,13 +1113,13 @@ $('view').addEventListener('pointerdown', ev => {
 function bandSelect() {
   const g = S.geo, b = S.band, L = S.edit.length;
   const sa = Math.floor((Math.min(b.x0, b.x1) - g.padL) / g.w), sb = Math.floor((Math.max(b.x0, b.x1) - g.padL) / g.w);
-  const nTop = Math.round(g.hi - (Math.min(b.y0, b.y1) - g.top) / g.semi), nBot = Math.round(g.hi - (Math.max(b.y0, b.y1) - g.top) / g.semi);
+  const yA = Math.min(b.y0, b.y1) - g.semi / 2, yB = Math.max(b.y0, b.y1) + g.semi / 2;
   S.sel.clear();
   for (let i = 0; i < L; i++) {
     const st = S.edit.steps[i];
     if (st.mode !== 'note') continue;
     let j = i; while (j + 1 < L && S.edit.steps[j + 1].mode === 'tie') j++;
-    if (j >= sa && i <= sb && st.note >= nBot && st.note <= nTop) S.sel.add(i);
+    if (j >= sa && i <= sb && barY(st.note) >= yA && barY(st.note) <= yB) S.sel.add(i);
   }
 }
 $('view').addEventListener('pointermove', ev => {
@@ -1211,12 +1228,22 @@ addEventListener('mouseup', ev => { if ((ev.button === 2 || ev.button === 0) && 
 
 // ---------- move notes up / down ----------
 // the marked notes, or all notes when none is marked; nothing moves if one would leave C1..C4
+const inRange = n => n >= NOTE_MIN && n <= NOTE_MAX ? n : null;
+// d steps from pitch n: semitones, folded: notes of the scale. null = outside C1..C4
+function pitchStep(n, d) {
+  const u = foldOn();
+  if (!u) return inRange(n + d);
+  let q = n;
+  for (let k = 0; k < Math.abs(d); k++) do { q += Math.sign(d); if (inRange(q) == null) return null; } while (!TD3SCALE.inScale(q, u.root, u.steps));
+  return inRange(q);
+}
 function transpose(d) {
   const L = S.edit.length;
   let ks = [...S.sel].filter(k => k < L && S.edit.steps[k].mode === 'note');
   if (!ks.length) ks = [...Array(L).keys()].filter(k => S.edit.steps[k].mode === 'note');
-  if (!ks.length || ks.some(k => S.edit.steps[k].note + d < NOTE_MIN || S.edit.steps[k].note + d > NOTE_MAX)) return;
-  for (const k of ks) S.edit.steps[k].note += d;
+  const to = ks.map(k => Math.abs(d) === 12 ? inRange(S.edit.steps[k].note + d) : pitchStep(S.edit.steps[k].note, d));
+  if (!ks.length || to.includes(null)) return;
+  ks.forEach((k, m) => { S.edit.steps[k].note = to[m]; });
   changed();
 }
 $('upBtn').onclick = ev => transpose(ev.shiftKey ? 12 : 1);
@@ -1255,7 +1282,12 @@ function scPut(noteOf) {
 }
 // the scale that is on: { root, steps, name }, null = off
 function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
-function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; }
+function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; foldShow(); }
+// Fold: the graph shows only the notes of the scale. In the iPad app on from the start (fingers), elsewhere off
+const FOLD = { on: (v => v == null ? !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
+function foldOn() { return FOLD.on ? scOn() : null; }
+function foldShow() { $('foldBtn').hidden = !scOn(); $('foldBtn').classList.toggle('on', FOLD.on); $('foldBtn').setAttribute('aria-pressed', FOLD.on); }
+$('foldBtn').onclick = () => { FOLD.on = !FOLD.on; save('td3.fold', FOLD.on); foldShow(); draw(); };
 scName();
 function scToggle(i) {          // a click on note i: in or out of the scale, heard at once
   const x = (i - SC.root + 12) % 12, on = scOn(), st = on ? on.steps : SC_NOTES.map((_, k) => k);
@@ -1302,7 +1334,7 @@ function scRender() {
 $('scClose').onclick = () => $('scaleBtn').click();
 function scOff() {                // back to the original notes, unless something else was edited since
   if (scValid()) scPut(n => n);
-  SC.fam = SC.mode = SC.cust = SC.base = null; scSave(); scRender(); rnRender();
+  SC.fam = SC.mode = SC.cust = SC.base = null; scSave(); scRender(); rnRender(); draw();
 }
 $('scaleBtn').onclick = () => {
   const open = $('scaleBox').hidden;
@@ -4266,6 +4298,7 @@ const HELP = {
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
   '#scaleBtn': ['Scale', 'Shows the scale that is on, Chromatic = all twelve notes. Click: choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. A click on a mother scale only shows its modes, the scale you hear stays until you choose one. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click it again to close the menu.'],
+  '#foldBtn': ['Fold', 'Shows only the notes of the scale: fewer and higher rows, easier to hit. Dragging and ▲ ▼ then go from one note of the scale to the next. A note of the pattern that is not in the scale keeps a narrow purple row. Click again: all notes.'],
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
@@ -4335,7 +4368,7 @@ $('view').addEventListener('mousemove', e => {
   let i = h.i >= 0 && h.i < S.edit.length ? h.i : -1;
   while (i > 0 && S.edit.steps[i].mode === 'tie') i--;            // a held step belongs to its note
   const st = i >= 0 ? S.edit.steps[i] : null;
-  const onBar = st && st.mode === 'note' && Math.abs(h.y - (g.top + (g.hi - st.note) * g.semi)) <= Math.max(g.semi * 1.1, 10);
+  const onBar = st && st.mode === 'note' && onNote(h.y, st.note);
   const at = { getBoundingClientRect: () => ({ left: e.clientX + 12, right: e.clientX + 12, top: e.clientY - 4, bottom: e.clientY + 14 }) };
   if (onBar) helpShow({ el: at, h: S.sel.has(i) ? HELP_MARKED : HELP_NOTE });
   else helpShow({ el: $('view'), h: HELP['#view'] });
