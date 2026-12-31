@@ -119,7 +119,9 @@
   #cfgTempo .swg input, #cfgMidi .vel input { flex: 1; height: 32px; }
   .vel span { min-width: 8.5em; }
   #cfgMidi.velNums .vel { display: inline-flex; margin-right: 28px; } #cfgMidi.velNums .vel span { min-width: 0; } #cfgMidi.velNums .vel b { display: none; }
-  #cfgMidi.velNums .vel input { flex: none; width: 84px; height: 40px; text-align: center; padding: 4px 6px; }
+  #cfgMidi.velNums .vel input { flex: none; width: 84px; height: 40px; text-align: center; padding: 4px 6px; cursor: ns-resize; }
+  #cfgMidi.velNums .vel input:focus { cursor: text; }
+  body.numDrag, body.numDrag * { cursor: ns-resize !important; user-select: none; }
   #bpmWrap:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
   #bpm { width: 104px; text-align: center; touch-action: pinch-zoom; appearance: textfield; -moz-appearance: textfield; }
   #bpm::-webkit-inner-spin-button { display: none; }
@@ -2203,13 +2205,30 @@ $('velN').oninput = () => { VEL.n = Math.min(VEL.a, Number($('velN').value)); sa
 $('velA').oninput = () => { VEL.a = Math.max(VEL.n, Number($('velA').value)); save('td3.vel', VEL); velShow(); };
 $('velN').ondblclick = () => { $('velN').value = 80; $('velN').oninput(); };
 $('velA').ondblclick = () => { $('velA').value = 127; $('velA').oninput(); };
-if (window.TD3_IN_VST) {                          // on the PC: numbers to type, no sliders. They count when typing is done
+const velNums = !!window.TD3_IN_VST || /[?&]maxseq\b/.test(location.search);   // VST and Max for Live
+if (velNums) {                                    // on the PC: numbers to type, no sliders. They count when typing is done
   $('cfgMidi').classList.add('velNums');
   for (const k of ['velN', 'velA']) {
     const f = $(k), take = f.oninput;
     f.type = 'number'; f.oninput = f.ondblclick = null;
     f.onchange = () => { const v = Math.round(Number(f.value)); if (f.value !== '' && Number.isFinite(v)) { f.value = Math.max(1, Math.min(127, v)); take(); } velShow(); };
     f.onkeydown = ev => { if (ev.key === 'Enter') f.blur(); };
+    // drag up / down = value (2 pixels a step, with Shift 8); a plain click is for typing
+    let d = null;
+    f.onpointerdown = ev => { if (ev.button === 0) { d = { y: ev.clientY, v: VEL[k === 'velN' ? 'n' : 'a'], on: false }; f.setPointerCapture(ev.pointerId); } };
+    f.onpointermove = ev => {
+      if (!d) return;
+      if (!(ev.buttons & 1)) { d = null; return; }
+      if (!d.on) {
+        if (Math.abs(ev.clientY - d.y) < 4) return;
+        d.on = true; f.blur(); document.body.classList.add('numDrag');
+      }
+      const px = ev.shiftKey ? 8 : 2;
+      if (px !== d.px) { d.px = px; d.v = d.now ?? d.v; d.y = ev.clientY; }
+      d.now = Math.max(1, Math.min(127, d.v + Math.round((d.y - ev.clientY) / px)));
+      f.value = d.now; take();
+    };
+    f.onpointerup = f.onpointercancel = () => { if (d && d.on) { getSelection().removeAllRanges(); f.blur(); } d = null; document.body.classList.remove('numDrag'); };
   }
 } else document.querySelectorAll('.vel').forEach(l => fingerSlide(l, l.querySelector('input')));
 velShow();
@@ -4167,7 +4186,7 @@ const HELP = {
   '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
   '#bpmWrap': ['BPM', 'The tempo of Play in the editor. With a finger: up and down on the number or the arrows. Tap an arrow = one step, hold it = on and on, tap the number = type.'],
   '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
-  '.vel': ['Velocity', 'How hard the notes on the Notes output are played: without and with accent. Normal cannot go above accent. Double click = 80 and 127. The TD-3 itself does not change.'],
+  '.vel': ['Velocity', 'How hard the notes on the Notes output are played: without and with accent. Normal cannot go above accent. ' + (velNums ? 'Click and type a number, or drag it up and down (Shift: slowly).' : 'Double click = 80 and 127.') + ' The TD-3 itself does not change.'],
   '#chSel': ['Channel of the notes', 'The MIDI channel of the notes on the Notes output. The other synth must listen to the same one.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
