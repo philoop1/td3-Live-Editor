@@ -9,6 +9,7 @@ final class PluginTest: UIViewController {
     private var report: [String: Any] = [:]
     private let lock = NSLock()
     private var notes: [(sample: Int64, bytes: [UInt8])] = []
+    private var failed = 0, lastError = 0
     private var sample = 0.0, beat = 0.0, bpm = 126.0, moving = true
     private static func four(_ s: String) -> UInt32 {
         var n: UInt32 = 0
@@ -45,7 +46,12 @@ final class PluginTest: UIViewController {
             let gone: Double = (sample - first) / 48.0 * Midi.ticksPerMs
             t.mSampleTime = sample; t.mHostTime = begin + UInt64(gone); t.mFlags = [.sampleTimeValid, .hostTimeValid]
             let status = block(&flags, &t, frames, 0, buffer.mutableAudioBufferList, nil)
-            if status != noErr { report["status"] = Int(status); break }
+            // the simulator can be too slow for the time limit of a plug-in in another process: the same buffer again
+            if status != noErr {
+                failed += 1; lastError = Int(status)
+                if failed > 40 { break }
+                Thread.sleep(forTimeInterval: 0.25); continue
+            }
             sample += Double(frames)
             if moving { beat += Double(frames) / 48000 * bpm / 60 }
         }
@@ -147,6 +153,7 @@ final class PluginTest: UIViewController {
     }
     private func end(_ error: String?) {
         if let error = error { report["error"] = error }
+        report["late"] = failed; report["status"] = lastError
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plugin.json")
         try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]).write(to: file)
     }
