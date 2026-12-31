@@ -5,7 +5,7 @@ import CoreAudioKit
 import UIKit
 
 final class PluginTest: UIViewController {
-    private var unit: AUAudioUnit?
+    private var unit: AUAudioUnit?, other: AUAudioUnit?, about: AudioComponentDescription?
     private var report: [String: Any] = [:]
     private let lock = NSLock()
     private var notes: [(sample: Int64, bytes: [UInt8])] = []
@@ -26,6 +26,7 @@ final class PluginTest: UIViewController {
     }
     /// Just after installing it takes a while until the system knows the plug-in.
     private func find(_ d: AudioComponentDescription, _ tries: Int) {
+        about = d
         let l = AVAudioUnitComponentManager.shared().components(matching: d)
         if l.isEmpty, tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.find(d, tries - 1) }; return }
         report["found"] = l.map { "\($0.manufacturerName): \($0.name)" }
@@ -147,9 +148,36 @@ final class PluginTest: UIViewController {
             DispatchQueue.main.async {
                 self.report["open"] = self.judge(open); self.report["stopped"] = self.judge(stopped)
                 self.moving = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.end(nil) }
+                self.second()
             }
         }
+    }
+    /// A second one beside the first: its window opens and closes again, the picture then has to show the first.
+    private func second() {
+        guard let d = about else { end(nil); return }
+        AUAudioUnit.instantiate(with: d, options: []) { unit, error in
+            DispatchQueue.main.async {
+                guard let unit = unit else { self.report["second"] = error?.localizedDescription ?? "-"; self.end(nil); return }
+                self.other = unit
+                unit.requestViewController { c in
+                    DispatchQueue.main.async {
+                        guard let c = c else { self.report["second"] = "no window"; self.end(nil); return }
+                        self.addChild(c)
+                        c.view.frame = self.view.bounds.insetBy(dx: 60, dy: 120)
+                        self.view.addSubview(c.view)
+                        c.didMove(toParent: self)
+                        self.waitSecond(unit, c, 40)
+                    }
+                }
+            }
+        }
+    }
+    private func waitSecond(_ unit: AUAudioUnit, _ window: UIViewController, _ tries: Int) {
+        let there = unit.fullState?["td3"] is String
+        if !there, tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.waitSecond(unit, window, tries - 1) }; return }
+        report["second"] = there ? "page runs" : "page does not run"
+        window.willMove(toParent: nil); window.view.removeFromSuperview(); window.removeFromParent()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.end(nil) }
     }
     private func end(_ error: String?) {
         if let error = error { report["error"] = error }

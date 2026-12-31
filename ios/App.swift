@@ -525,6 +525,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
     private let lock = NSLock()
     private var queue: [(Int32, UInt64, [UInt8])] = []
     private var scheduled = false
+    private var shown = false, asked: Date?, lastAsked = Date.distantPast, silent = 0, loaded = Date()     // see watch()
     private let start = URL(string: "td3app://local/v2/index.html")!
 
     override var prefersStatusBarHidden: Bool { true }
@@ -557,7 +558,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         if hosted {
             midi.toHost = { [weak self] _, bytes, time in self?.host?.note(bytes, at: time) }
             linkTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
-                if let self = self { self.hostState() } else { t.invalidate() }
+                if let self = self { self.watch(); self.hostState() } else { t.invalidate() }
             }
         }
         loadPage()
@@ -581,8 +582,40 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
         }
     }
 
+    /// With several of these plug-ins open the system may end the page of a hidden window, and the window stays empty.
+    /// So the page of a visible window has to answer; when it does not, it is loaded again. The host has its pattern.
+    private func watch() {
+        let now = view.window != nil
+        if now != shown {
+            shown = now; asked = nil; silent = 0; lastAsked = .distantPast
+            if now { web.setNeedsLayout() }
+        }
+        guard now else { return }
+        if presentedViewController != nil { asked = nil; return }           // a dialog holds the page up
+        if let since = asked {
+            if Date().timeIntervalSince(since) > 8 { asked = nil; revive() }      // longer than ask() waits for its turn
+            return
+        }
+        guard Date().timeIntervalSince(lastAsked) > 1 else { return }
+        let mine = Date()
+        asked = mine; lastAsked = mine
+        web.evaluateJavaScript("!!(window.__td3 && document.body && document.body.childElementCount)") { [weak self] answer, _ in
+            guard let self = self, self.asked == mine else { return }
+            self.asked = nil
+            if answer as? Bool == true { self.silent = 0; return }
+            self.silent += 1
+            if self.silent > 1 { self.revive() }
+        }
+    }
+    private func revive() {
+        guard Date().timeIntervalSince(loaded) > 10 else { return }         // it may still be loading
+        silent = 0
+        loadPage()
+    }
+
     func loadPage() {
         guard isViewLoaded else { return }
+        loaded = Date()
         let scripts = web.configuration.userContentController
         let add = { (js: String) in scripts.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         scripts.removeAllUserScripts()
