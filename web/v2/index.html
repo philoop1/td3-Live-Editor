@@ -958,10 +958,14 @@ function markedAt(h) {
 }
 // its end is still a handle when it is the only marked note
 function onMarked(h) { const sp = markedAt(h); return sp && (S.sel.size > 1 || !handleAt(h)) ? sp : null; }
-// a note put into a held one: the part before it slides into it (same pitch: no slide)
-function slideInto(i, orig) {
-  const st = S.edit.steps, p = st[(i + S.edit.length - 1) % S.edit.length];
-  if (orig.mode === 'tie' && p !== st[i] && p.mode !== 'rest') p.slide = p.note !== st[i].note;
+// a note put into a held one: the part before it slides into it, and it slides back into the rest (tail),
+// which sounds on at the old pitch. Same pitch: no slides, the rest holds the new note.
+function slideInto(i, orig, tail) {
+  const st = S.edit.steps, L = S.edit.length, s = st[i], p = st[(i + L - 1) % L];
+  if (orig.mode !== 'tie' || L < 3 || p.mode === 'rest') return;
+  const other = s.note !== orig.note;
+  p.slide = other;
+  if (tail) { Object.assign(st[(i + 1) % L], { mode: other ? 'note' : 'tie', note: orig.note }); s.slide = other; }
 }
 // drag marked notes: all together, up / down = pitch, sideways = other steps. They keep their length;
 // what they land on is replaced. Always worked out from the pattern as it was (snap).
@@ -976,9 +980,18 @@ function applyMove(d, h) {
   if (di) for (const m of sp) for (let k = m.a; k <= m.j; k++) st[k] = TD3.emptyStep();
   const taken = new Set();
   for (const m of sp) for (let k = m.a; k <= m.j; k++) { st[k + di] = Object.assign({}, d.snap[k], { note: m.n + dn }); taken.add(k + di); }
+  const on = new Set();
+  if (di) for (const m of sp) {                  // put into a held note: slide back into its rest, which sounds on
+    const p = m.a + di, q = m.j + di, r = st[q + 1];
+    let held = p > 0 && !taken.has(p - 1) && st[p - 1].mode !== 'rest' && q + 1 < L && !taken.has(q + 1) && r.mode === 'tie';
+    for (let k = p; k <= q; k++) held = held && d.snap[k].mode === 'tie';
+    if (!held) continue;
+    on.add(q + 1);
+    if (r.note !== m.n + dn) { r.mode = 'note'; st[q].slide = true; }
+  }
   if (di) for (let k = 0; k < L; k++) {
     // the rest of a note whose start was covered: do not let it hold on to the moved one
-    if (st[k].mode === 'tie' && !taken.has(k) && k > 0 && (taken.has(k - 1) || st[k - 1].mode === 'rest')) st[k] = TD3.emptyStep();
+    if (st[k].mode === 'tie' && !taken.has(k) && !on.has(k) && k > 0 && (taken.has(k - 1) || st[k - 1].mode === 'rest')) st[k] = TD3.emptyStep();
   }
   if (di) for (let k = 0; k < L; k++) if (st[k].slide && st[(k + 1) % L].mode !== 'note') st[k].slide = false;   // nothing left to slide into
   if (di) for (const m of sp) if (m.a + di > 0 && !taken.has(m.a + di - 1)) slideInto(m.a + di, d.snap[m.a + di]);
@@ -1015,7 +1028,10 @@ function cancelDrag() {
   else if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
   else if (d.orig) {
     Object.assign(S.edit.steps[d.i], d.orig);
-    if (d.kind === 'note' && d.orig.mode === 'tie') S.edit.steps[(d.i + S.edit.length - 1) % S.edit.length].slide = false;
+    if (d.kind === 'note' && d.orig.mode === 'tie') {
+      S.edit.steps[(d.i + S.edit.length - 1) % S.edit.length].slide = false;
+      if (d.tail) S.edit.steps[(d.i + 1) % S.edit.length].mode = 'tie';
+    }
   }
   TD3.normalize(S.edit); draw();
 }
@@ -1053,7 +1069,7 @@ $('view').addEventListener('pointerdown', ev => {
     if (!wasSel) S.sel.clear();
     drag = { kind: 'note', i: h.i, x0: h.x, y0: h.y, n0: s.note, moved: false, wasNote: true, wasSel, orig };
   } else {
-    drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig };
+    drag = { kind: 'pending', i: h.i, n: h.n, x0: h.x, y0: h.y, orig, tail: s.mode === 'tie' && S.edit.steps[(h.i + 1) % S.edit.length].mode === 'tie' };
   }
   // at its end every drag is the length; elsewhere on the note only a drag that starts sideways
   const at = handleAt(h), on = spanOf(h.i), hd = at || (on && nearBar(h.y, S.edit.steps[on.a].note) ? on : null);
@@ -1106,7 +1122,7 @@ $('view').addEventListener('pointermove', ev => {
       clearTimeout(drag.timer);
       const s = S.edit.steps[drag.i], keep = drag.orig.mode === 'note';
       s.mode = 'note'; s.note = h.n; s.accent = keep && drag.orig.accent; s.slide = drag.orig.slide;
-      slideInto(drag.i, drag.orig);
+      slideInto(drag.i, drag.orig, drag.tail);
       drag.kind = 'note'; drag.moved = true; drag.wasNote = false; drag.n0 = h.n;
       S.sel.clear();
       TD3.normalize(S.edit); draw();
@@ -1123,7 +1139,7 @@ $('view').addEventListener('pointermove', ev => {
   if (dy >= g.semi * 0.6) clearTimeout(drag.timer);   // dragging, not a long press
   if (!drag.moved && dy < g.semi * 0.6) return;
   drag.moved = true;
-  S.edit.steps[drag.i].note = h.n; slideInto(drag.i, drag.orig);
+  S.edit.steps[drag.i].note = h.n; slideInto(drag.i, drag.orig, drag.tail);
   TD3.normalize(S.edit); draw();
 });
 function endDrag() {
@@ -1147,7 +1163,7 @@ function endDrag() {
   if (d.kind === 'pending') {                                    // tap beside a bar: note at that pitch
     const keep = d.orig.mode === 'note';
     s.mode = 'note'; s.note = d.n; s.accent = keep && d.orig.accent; s.slide = d.orig.slide;
-    slideInto(d.i, d.orig);
+    slideInto(d.i, d.orig, d.tail);
     S.sel.clear();
   } else if (d.wasNote && !d.moved) {
     if (!d.wasSel) { S.sel.clear(); S.sel.add(d.i); draw(); return; }   // first click: mark the note
