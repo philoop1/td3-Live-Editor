@@ -4,7 +4,7 @@
 // notes into it and checks in the plugin's log that they arrived with the driver's time stamps.
 // Checks: registered as instrument, two instances, 44.1/48/96 kHz and odd block sizes stay
 // silent and finite, MIDI in does not crash, state save/restore, editor opens and the page in
-// WebView2 loads: the web app on the Web MIDI stand-in, with the JUCE bridge (seen in %APPDATA%\TD3LivePattern\log.txt).
+// WebView2 loads: the web app on the Web MIDI stand-in, with the JUCE bridge (seen in the log).
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
@@ -149,6 +149,10 @@ int main(int argc, char** argv)
     files.getChildFile("Gruppen").getChildFile("g.syx").replaceWithText("g");
     files.getChildFile("Backups").getChildFile("b.syx").replaceWithText("b");
     files.getChildFile("td3-pattern.json").replaceWithText("{}");
+    // app data and log of its own: nothing of the user's is touched
+    const auto data = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("td3smoke-data");
+    data.deleteRecursively();
+    _putenv_s("TD3VST_DATA_DIR", data.getFullPathName().toRawUTF8());
     _putenv_s("TD3VST_FILES_DIR", files.getFullPathName().toRawUTF8());
     const auto winFile = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("td3smoke-window.txt");
     winFile.deleteFile();
@@ -196,6 +200,56 @@ int main(int argc, char** argv)
         check(intAttr(*b, "lenCC") == 42 && intAttr(*b, "tripFlag") == 1, "state save/restore");
         setComponentState(*b, juce::MemoryBlock("not a state", 11));
         check(intAttr(*b, "lenCC") == 42, "junk state ignored");
+    }
+
+    // the sequencer: the pattern in the state plays to the host's beat and goes out as MIDI, window closed
+    {
+        check(a->producesMidi(), "has a MIDI output");
+        const char* page = "{\"ticks\":96,\"swing\":0.5,\"notes\":[[0,144,36,50],[3,128,36,0],[24,144,38,127],[27,128,38,0],[90,144,40,80],[102,128,40,0]],\"page\":{\"td3.vel\":\"{\\\"n\\\":33,\\\"a\\\":99}\"}}";
+        setAttrs(*a, [&](juce::XmlElement& x) { x.setAttribute("page", page); x.setAttribute("timing", "ableton"); });
+        const double rate = 48000.0; const int block = 480;
+        TestPlayHead ph;
+        ph.info.setBpm(120.0);
+        a->setPlayHead(&ph);
+        a->setPlayConfigDetails(0, 2, rate, block);
+        a->prepareToPlay(rate, block);
+        juce::AudioBuffer<float> buf(2, block);
+        struct Note { int at; juce::MidiMessage m; };
+        std::vector<Note> got;
+        auto run = [&](bool play, double from, int blocks) {
+            got.clear();
+            for (int bl = 0; bl < blocks; ++bl)
+            {
+                ph.info.setIsPlaying(play);
+                ph.info.setPpqPosition(from + (play ? bl * 0.02 : 0.0));
+                juce::MidiBuffer mb;
+                buf.clear();
+                a->processBlock(buf, mb);
+                for (const auto m : mb) got.push_back({ bl * block + m.samplePosition, m.getMessage() });
+            }
+        };
+        run(false, 0.0, 20);
+        check(got.empty(), "sequencer: quiet while the host stands still");
+        run(true, 3.9, 60);   // 1.2 beats: the 1 at ppq 4 (sample 2400), the second note a beat later
+        std::vector<Note> on;
+        for (auto& n : got) if (n.m.isNoteOn()) on.push_back(n);
+        for (auto& n : on) std::printf("      note %d velocity %d at sample %d\n", n.m.getNoteNumber(), n.m.getVelocity(), n.at);
+        check(on.size() == 2 && on[0].m.getNoteNumber() == 36 && on[0].m.getVelocity() == 50 && std::abs(on[0].at - 2400) <= 1
+                  && on[1].m.getNoteNumber() == 38 && on[1].m.getVelocity() == 127 && std::abs(on[1].at - 26400) <= 1,
+              "sequencer: notes on the beat to the sample, with their velocities");
+        run(false, 5.1, 1);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+        check(data.getChildFile("log.txt").loadFileAsString().contains("clock from Live: stop (27 ticks to the TD-3"),
+              "clock: from the middle of a bar it starts on the next 1 (27 ticks up to ppq 5.1)");
+        run(true, 7.7, 5);    // the last note starts at ppq 7.75 and is held over the end of the round
+        run(false, 7.8, 5);
+        check(got.size() == 1 && got[0].m.isNoteOff() && got[0].m.getNoteNumber() == 40, "sequencer: a held note ends when the host stops");
+        a->setPlayHead(nullptr);
+        a->releaseResources();
+        juce::MemoryBlock st;
+        a->getStateInformation(st);
+        b->setStateInformation(st.getData(), (int)st.getSize());
+        check(strAttr(*b, "page").contains("td3.vel"), "sequencer: the pattern is kept in the Live set");
     }
 
     // two TD-3s: one instance per port, never two on the same port
@@ -253,8 +307,7 @@ int main(int argc, char** argv)
         if (rin)
         {
             rin->start();
-            const auto log = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                                 .getChildFile("TD3LivePattern").getChildFile("log.txt");
+            const auto log = data.getChildFile("log.txt");
             const auto logBefore = log.getSize();
             const double rate = 48000.0; const int block = 480;   // 10 ms blocks, called in real time
             a->setPlayConfigDetails(0, 2, rate, block);
@@ -364,7 +417,7 @@ int main(int argc, char** argv)
                 std::printf("      clock tick - due: %.1f .. %.1f ms (spread %.1f ms), %d ticks\n", lo, hi, hi - lo, (int)ticks.size());
                 check(hi - lo < 4.0, "clock: ticks at 120 bpm within 4 ms");
             }
-            runTransport(1.1, 20, startT);   // from the middle: Song Position + Continue
+            runTransport(3.9, 20, startT);   // from the middle: Start on the next 1 (ppq 4)
             int sppVal = -1, fb2 = 0, ticks2 = 0, fa2 = 0;
             {
                 std::lock_guard<std::mutex> l(rx.m);
@@ -378,7 +431,7 @@ int main(int argc, char** argv)
                 }
                 rx.got.clear();
             }
-            check(sppVal == 5 && fb2 == 1 && fa2 == 0 && ticks2 == 6, "clock: start at ppq 1.1 -> Song Position 5 (16ths) + Continue, ticks from ppq 1.25");
+            check(sppVal == -1 && fb2 == 0 && fa2 == 1 && ticks2 == 8, "clock: start at ppq 3.9 -> Start on the next 1, 8 ticks up to ppq 4.3");
             setAttrs(*a, [](juce::XmlElement& x) { x.setAttribute("timing", "trigger"); });
             runTransport(0.0, 10, startT);
             {
@@ -429,8 +482,7 @@ int main(int argc, char** argv)
 
     // editor + page in WebView2: the plugin logs "page loaded" and "bridge ready"
     {
-        const auto log = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                             .getChildFile("TD3LivePattern").getChildFile("log.txt");
+        const auto log = data.getChildFile("log.txt");
         const auto before = log.getSize();
         std::unique_ptr<juce::AudioProcessorEditor> ed(a->createEditorIfNeeded());
         check(ed != nullptr && ed->getWidth() >= 600, "editor opens");
@@ -524,6 +576,8 @@ int main(int argc, char** argv)
         check(loaded, "page loaded in WebView2");
         check(bridge, "JUCE bridge works (event from the page)");
         check(standIn, "web app runs on the VST Web MIDI stand-in");
+        check(strAttr(*a, "page").contains("td3.edit"), "the page hands its pattern to the sequencer");
+        check(strAttr(*a, "page").contains("33"), "the page finds again what the Live set keeps");
         check(portLine, "port status logged");
         if (ed) ed->setSize(100, 100);   // a host shrinking the closing window (clamped to the minimum)
         a->editorBeingDeleted(ed.get());

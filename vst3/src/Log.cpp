@@ -5,6 +5,9 @@ namespace td3
 {
 juce::File dataFolder()
 {
+    // tests: a folder of their own instead of the user's app data
+    const auto test = juce::SystemStats::getEnvironmentVariable("TD3VST_DATA_DIR", {});
+    if (test.isNotEmpty()) return juce::File(test);
 #if JUCE_MAC
     // ~/Library/Application Support/TD3LivePattern
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Application Support").getChildFile("TD3LivePattern");

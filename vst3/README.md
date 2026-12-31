@@ -67,6 +67,19 @@ Die Statuszeile unten im Plugin und die Pille oben in der App zeigen den Port-Zu
 Entwicklung: Umgebungsvariable `TD3VST_WEB_DIR=I:\Github\td3-pattern-vst\web` (vor dem Start von
 Live gesetzt) → die Seite kommt von dort statt aus dem Plugin (F5 lädt neu, kein Neubau).
 
+## Seit 0.2.0
+
+Eingebettet ist die Web-App **v2** (`web/v2/`), ohne den Reiter Firmware. Was oben anders steht, gilt so:
+- **Sequencer:** Die Seite läuft im „Host“-Modus wie im iPad-Plugin. Sie schickt das Pattern des Editors
+  als Noten (`host`), `ios/seq.cpp` spielt es im Audio-Teil zu Lives Beat und gibt es als MIDI aus
+  (`producesMidi`), auch bei geschlossenem Fenster. In Live: zweite Spur, „MIDI From“ = Plugin-Spur,
+  darunter „TD-3 Live Pattern“, Monitor „In“. Pattern, Skala, Swing und Velocity stehen im Live-Set (`page`).
+- **Play:** Steht Live, läuft das Pattern frei; läuft Live, schaltet Play es stumm oder wieder ein.
+- **Clock an den TD-3** (jetzt die Vorgabe für neue Instanzen): folgt Live oder Play, mit Swing, Start immer
+  auf der nächsten 1 (kein Song Position / Continue mehr). Die Blockzeiten sind geglättet.
+- **Backup all** fragt nicht mehr nach dem Projekt; Dateien landen im gewählten Projekt.
+- Tests: `TD3VST_DATA_DIR` legt App-Daten und Log in einen eigenen Ordner.
+
 ## Bauen
 
 Voraussetzungen: Visual Studio 2022, JUCE unter `C:/Users/Philoop/Desktop/JUCE`

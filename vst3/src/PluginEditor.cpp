@@ -44,6 +44,13 @@ juce::String embeddedText(const char* filename)
     return {};
 }
 
+// what the page finds again, as a script: {"page": {...}} of the state, {} if there is none
+juce::String pageOf(const juce::String& state)
+{
+    const auto o = juce::JSON::parse(state);
+    return o["page"].isObject() ? juce::JSON::toString(o["page"], true) : juce::String("{}");
+}
+
 // "/" or "/index.html?vst" -> the file of that name: from TD3VST_WEB_DIR when set (development:
 // reload without rebuilding), else the copy of web/ embedded at build time.
 std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& url)
@@ -58,7 +65,8 @@ std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& 
     const auto devDir = juce::SystemStats::getEnvironmentVariable("TD3VST_WEB_DIR", {});
     if (devDir.isNotEmpty())
     {
-        const auto f = juce::File(devDir).getChildFile(path);
+        auto f = juce::File(devDir).getChildFile("v2").getChildFile(path);   // web/v2 first, then web
+        if (!f.existsAsFile()) f = juce::File(devDir).getChildFile(path);
         juce::MemoryBlock mb;
         if (f.existsAsFile() && f.loadFileAsData(mb))
         {
@@ -78,7 +86,7 @@ std::optional<juce::WebBrowserComponent::Resource> resource(const juce::String& 
         std::memcpy(r.data.data(), data, (size_t)size);
         return r;
     }
-    if (path != "favicon.ico") td3::log("page asked for unknown resource " + url);
+    if (path != "favicon.ico" && path != "icon.svg" && !path.startsWith("plus-stage")) td3::log("page asked for unknown resource " + url);
     return std::nullopt;
 }
 }
@@ -100,7 +108,16 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
                                     .withBackgroundColour(bg))
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
+        .withUserScript("window.__host = " + pageOf(proc.getPage()) + ";")     // what the Live set keeps for the page
         .withUserScript(embeddedText("vstmidi.js"))
+        .withEventListener("host", [safe](juce::var v) { if (safe) safe->proc.takePage(v); })
+        .withEventListener("press", [safe](juce::var) { if (safe) safe->proc.press(); })
+        .withEventListener("hostClear", [safe](juce::var) { if (safe) safe->proc.hostClear(); })
+        .withEventListener("hostNote", [safe](juce::var v) {
+            if (!safe || v["d"].size() != 3) return;
+            const juce::uint8 b[3] = { (juce::uint8)(int)v["d"][0], (juce::uint8)((int)v["d"][1] & 127), (juce::uint8)((int)v["d"][2] & 127) };
+            if (b[0] >= 0x80 && b[0] < 0xA0) safe->proc.hostNote(b, juce::jlimit(0.0, 10000.0, (double)v["delay"]));
+        })
         .withEventListener("ready", [safe](juce::var v) { if (safe) safe->pageReady(v); })
         .withEventListener("midi", [safe](juce::var v) { if (safe) safe->fromPage(v); })
         .withEventListener("save", [safe](juce::var v) { if (safe) safe->saveFile(v); })
@@ -114,13 +131,6 @@ juce::WebBrowserComponent::Options TD3Editor::browserOptions()
             if ((bool)v["on"]) { if (!safe->tips) safe->tips = std::make_unique<juce::TooltipWindow>(safe.getComponent(), 250); }
             else safe->tips.reset();
         })
-        .withEventListener("status", [safe](juce::var v) {   // the page's status (written, saved, read ...)
-            if (!safe) return;
-            safe->pageStatus = v["text"].toString().trim();
-            safe->showPortStatus();
-        })
-        .withEventListener("backupAsk", [safe](juce::var) { if (safe) safe->backupAsk(); })
-        .withEventListener("backupDone", [safe](juce::var v) { if (safe) safe->backupDone(v); })
         .withEventListener("prefs", [](juce::var v) {   // a switch changed in the page: keep it
             td3::dataFolder().createDirectory();
             prefsFile().replaceWithText(juce::JSON::toString(v, true));
@@ -156,6 +166,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     refreshProjectBox();
     addAndMakeVisible(folderBtn);
     proc.onSettingsChanged = [this] { sendConfig(); };
+    proc.onPageLoaded = [this] { createBrowser(); };
 
     createBrowser();
     showPortStatus();
@@ -186,7 +197,7 @@ TD3Editor::TD3Editor(TD3Processor& p) : AudioProcessorEditor(&p), proc(p)
     constructed = true;
     openedAt = juce::Time::getMillisecondCounter();
     td3::log("window opens at " + juce::String(w) + " x " + juce::String(h));
-    startTimer(200);
+    startTimer(50);
 }
 
 TD3Editor::~TD3Editor()
@@ -194,6 +205,7 @@ TD3Editor::~TD3Editor()
     // nothing about the size here: a host may change it while closing; only a size the user
     // dragged and held is kept (timerCallback)
     proc.onSettingsChanged = nullptr;
+    proc.onPageLoaded = nullptr;
     proc.learning = false;
 }
 
@@ -280,10 +292,8 @@ void TD3Editor::showPortStatus()
                             : "WebView2 not available - install the Microsoft Edge WebView2 Runtime. " + proc.port.getStatusText();
     // connected: the page shows it in its MIDI pill, here only the counters
     const auto off = proc.getOffsetText();
-    // "sent 12 · received 849 · IV / 4 / A written 21:31:30 · TD-3 step 1 = Live 1.1"
     const auto dot = juce::String(juce::CharPointer_UTF8("  \xc2\xb7  "));
     juce::String line = "sent " + juce::String(nOut) + dot + "received " + juce::String(nIn);
-    if (pageStatus.isNotEmpty()) line += dot + pageStatus;
     if (off.isNotEmpty()) line += dot + off;
     status.setText(on ? line : text, juce::dontSendNotification);
     status.setColour(juce::Label::textColourId, on ? juce::Colour(0xff8fd19e) : juce::Colour(0xffe0a060));
@@ -292,6 +302,7 @@ void TD3Editor::showPortStatus()
         auto* o = new juce::DynamicObject();
         o->setProperty("state", on ? "connected" : "disconnected");
         o->setProperty("text", proc.port.getStatusText());
+        o->setProperty("name", proc.port.getPortName());
         web->emitEventIfBrowserIsVisible("port", juce::var(o));
         if (const int one = proc.getStepOnOne(); one != sentStepOnOne)   // the shift in 16ths: that step is marked
         {
@@ -313,13 +324,6 @@ void TD3Editor::pageReady(const juce::var& info)
     if (const auto prefs = juce::JSON::parse(prefsFile()); prefs.isObject())
         web->emitEventIfBrowserIsVisible("prefs", prefs);
     sendTiming();
-    if (seedDumps.isArray())   // after Backup all into another project: its slot copies
-    {
-        auto* o = new juce::DynamicObject();
-        o->setProperty("dumps", seedDumps);
-        web->emitEventIfBrowserIsVisible("seed", juce::var(o));
-        seedDumps = juce::var();
-    }
     proc.deliver();
 }
 
@@ -384,56 +388,13 @@ void TD3Editor::newProject()
     }), true);
 }
 
-// Backup all (plugin): 'backupAsk' from the page -> this dialog (which project) -> 'backupGo'
-// {project, stamp} -> the page reads all 64 and saves All 64 (.syx + .sqs), the 64 single
-// patterns and the song into that project -> 'backupDone' {project, dumps}: a different project
-// becomes this instance's project, and its new page gets the dumps as its slot copies.
-void TD3Editor::backupAsk()
-{
-    auto names = td3proj::list();
-    auto cur = td3proj::legalName(proc.getProject());
-    if (cur.isEmpty()) cur = td3proj::defaultName;
-    if (!names.contains(cur)) names.add(cur);
-    auto* w = new juce::AlertWindow("Backup all to a project",
-                                    "Reads all 64 patterns from the TD-3 and saves them (all in one file and one by one) "
-                                    "and the song into the project's folder.",
-                                    juce::MessageBoxIconType::NoIcon, this);
-    w->addComboBox("project", names, "Project:");
-    if (auto* c = w->getComboBoxComponent("project")) c->setSelectedItemIndex(names.indexOf(cur), juce::dontSendNotification);
-    w->addTextEditor("new", "", "or a new project:");
-    w->addButton("Backup", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    w->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    juce::Component::SafePointer<TD3Editor> safe(this);
-    w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w](int r) {
-        if (!safe || r != 1 || !safe->canReceive()) return;
-        auto name = td3proj::legalName(w->getTextEditorContents("new"));
-        if (name.isEmpty())
-            if (auto* c = w->getComboBoxComponent("project")) name = c->getText();
-        if (name.isEmpty()) return;
-        td3proj::folder(name);   // create it
-        auto* o = new juce::DynamicObject();
-        o->setProperty("project", name);
-        o->setProperty("stamp", juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M"));
-        td3::log("backup all to project " + name);
-        safe->web->emitEventIfBrowserIsVisible("backupGo", juce::var(o));
-    }), true);
-}
-
-void TD3Editor::backupDone(const juce::var& v)
-{
-    const auto name = td3proj::legalName(v["project"].toString());
-    if (name.isEmpty() || name == td3proj::legalName(proc.getProject())) return;
-    seedDumps = v["dumps"];   // the new project's page starts with these as its slot copies
-    switchProject(name);
-}
-
 void TD3Editor::saveFile(const juce::var& v)
 {
     // {name, b64, project?, dir?, quiet?}: project = another project's folder (Backup all),
     // dir = a subfolder path ("Patterns/2026-12-16 21-31") instead of the one by name
     const auto name = juce::File::createLegalFileName(v["name"].toString().trim());
-    juce::MemoryBlock data;
-    if (name.isEmpty() || !data.fromBase64Encoding(v["b64"].toString())) return;
+    juce::MemoryOutputStream data;      // plain base64 (MemoryBlock::fromBase64Encoding wants JUCE's own kind)
+    if (name.isEmpty() || !juce::Base64::convertFromBase64(data, v["b64"].toString())) { td3::log("could not read the file from the page: " + name); return; }
     const auto proj = v["project"].toString();
     auto dir = proj.isNotEmpty() ? td3proj::folder(proj) : filesFolder();
     if (v.hasProperty("dir"))
@@ -443,11 +404,20 @@ void TD3Editor::saveFile(const juce::var& v)
                 dir = dir.getChildFile(part);
         dir.createDirectory();
     }
-    else if (const auto sub = td3proj::subfolderFor(name); sub.isNotEmpty()) dir = dir.getChildFile(sub);
+    else
+    {
+        auto sub = td3proj::subfolderFor(name);
+        // a name of the user's own: the number of patterns in it tells the folder
+        if (sub.isEmpty() && name.endsWithIgnoreCase(".sqs")) sub = "All 64";
+        if (sub != "Backups" && name.endsWithIgnoreCase(".syx") && data.getDataSize() % 123 == 0)
+            sub = data.getDataSize() == 123 ? "Patterns" : data.getDataSize() == 64 * 123 ? "All 64" : "Groups";
+        if (sub.isEmpty() && name.endsWithIgnoreCase(".json")) sub = "Songs";
+        if (sub.isNotEmpty()) dir = dir.getChildFile(sub);
+    }
     auto f = dir.getChildFile(name);
     if (f.exists()) f = f.getNonexistentSibling(true);
-    const bool ok = f.replaceWithData(data.getData(), data.getSize());
-    td3::log((ok ? "saved " : "could not save ") + f.getFullPathName() + " (" + juce::String((int)data.getSize()) + " bytes)");
+    const bool ok = f.replaceWithData(data.getData(), data.getDataSize());
+    td3::log((ok ? "saved " : "could not save ") + f.getFullPathName() + " (" + juce::String((int)data.getDataSize()) + " bytes)");
     if (!canReceive() || (bool)v["quiet"]) return;
     auto* o = new juce::DynamicObject();
     o->setProperty("ok", ok);
@@ -515,9 +485,26 @@ void TD3Editor::timerCallback()
             lastSizeFile().replaceWithText(juce::String(getWidth()) + " " + juce::String(getHeight()));
         }
     }
+    sendHost();
+    if (++ticks % 4) return;         // the rest five times a second
     if (canReceive()) { proc.deliver(); proc.applyLength(); }
     if (canReceive() && std::abs(proc.liveBpm.load() - sentBpm) >= 0.5) sendTiming();   // Live's tempo changed
     sendConfig();   // ports appearing / going, learning done
+}
+
+// 'host' {bpm, beat, tick, ahead, playing, moving}: beat and tick are those at a time 'ahead' ms from now
+void TD3Editor::sendHost()
+{
+    if (!canReceive()) return;
+    const auto s = proc.seqState();
+    auto* o = new juce::DynamicObject();
+    o->setProperty("bpm", s.tempo > 1 ? s.tempo : 120.0);
+    o->setProperty("beat", s.beat);
+    o->setProperty("tick", s.tick);
+    o->setProperty("ahead", s.host - juce::Time::getMillisecondCounterHiRes());
+    o->setProperty("playing", s.playing);
+    o->setProperty("moving", s.moving);
+    web->emitEventIfBrowserIsVisible("host", juce::var(o));
 }
 
 void TD3Editor::fromPage(const juce::var& msg)
@@ -527,6 +514,7 @@ void TD3Editor::fromPage(const juce::var& msg)
     std::vector<juce::uint8> bytes;
     for (auto& v : *arr) bytes.push_back((juce::uint8)juce::jlimit(0, 255, (int)v));
     if (bytes[0] < 0x80) return;
+    if (bytes[0] >= 0xF8 && proc.clocksTd3()) return;   // the TD-3 has the clock from the plugin already
     ++nOut;
     // the write log: every pattern dump the app sends, with slot and length
     if (bytes.size() == 123 && bytes[0] == 0xF0 && bytes[7] == 0x78)

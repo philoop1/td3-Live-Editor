@@ -2,7 +2,8 @@
 
 The TD-3 Live Pattern editor as a VST3 plugin for Ableton Live (and other hosts on Windows).
 It reads the pattern your Behringer TD-3 is playing, finds its slot, and lets you edit it with
-every change written straight back by SysEx – right next to your Live set.
+every change written straight back by SysEx – right next to your Live set. It is also a sequencer
+of its own: the pattern in the editor plays other instruments in Live, with or without a TD-3.
 
 Unofficial, not affiliated with Behringer. Use at your own risk: keep a backup of your patterns
 ("Backup all" in the Patterns tab).
@@ -12,7 +13,7 @@ Unofficial, not affiliated with Behringer. Use at your own risk: keep a backup o
 - Windows 10 or 11, 64-bit, a VST3 host (tested with Ableton Live 12).
 - The Microsoft Edge WebView2 Runtime (already installed on almost every Windows 10/11 PC; if the
   plugin window says it is missing, install it from Microsoft).
-- A Behringer TD-3 connected by USB.
+- A Behringer TD-3 connected by USB – or none, if you only want the sequencer.
 
 ## Install
 
@@ -48,22 +49,36 @@ own data (overview copies, song, settings); the folders are separate as on Windo
 
 Two TD-3s: one plugin instance per TD-3, each on its own track; pick the port in **Config**.
 
+## Play other instruments in Live (sequencer)
+
+1. **TD-3 Live Pattern** is on a MIDI track. Put the synth on a second MIDI track.
+2. On the second track, under **MIDI From**, choose the track of the plugin, and in the box below it
+   **TD-3 Live Pattern**. Set **Monitor** to **In**.
+3. Start Live: the pattern plays in Live's beat, also with the plugin window closed. **Play** in the
+   editor plays it while Live stands still; while Live runs, the button silences it and lets it in again.
+
+The pattern, the swing and the velocities (**Config**: normal and accent) are saved in the Live set.
+
 ## Use
 
 - **Editor:** play the TD-3 and press **↓ Take** (or switch **Auto** on): the plugin listens, finds
-  the slot and loads it. With **Auto-write** on, every edit is written to the TD-3. **Backup**
-  saves the slot before the first write; **Restore** writes it back as it was when you fetched it.
-- **Patterns:** all 64 slots. **Read all**, **Backup all …** (asks for a project), **Load all …**,
+  the slot and loads it. With **Auto-write** on, every edit is written to the TD-3. **Restore**
+  brings earlier versions of the slot back.
+  **Scale**, **Randomize** and **Mutate** (also by itself every bar: **Auto**) make new patterns.
+- **Patterns:** all 64 slots. **Read all**, **Backup all**, **Load all …**,
   drag a slot onto another to copy / swap / move.
-- **Song:** a list of patterns played one after another through one slot; save / load as a file.
+- **Librarian:** two whole sets side by side; drag patterns, sides or banks from one to the other,
+  listen to them, save and load sets, banks and single patterns.
+- **Song** (in Patterns): a list of patterns played one after another through one slot; save / load as a file.
 - **Config:** TD-3 port, MIDI channels, timing, and the 12 / 16 step switch by CC.
 - **?** (top right): help mode – point at anything to see what it does.
 
 ### Timing (Config)
 
-- **Trigger** – the TD-3 runs from its trigger input; the app follows its notes.
-- **Clock from Live** – Live's transport goes to the TD-3 as MIDI clock (set the TD-3 to MIDI sync).
-- **Clock from the TD-3** – the TD-3 runs on its own; the app follows its clock.
+- **Clock from Live** (new instances start with it) – the TD-3 starts and stops with Live and with
+  **Play** in the editor. It starts on the next 1. Set the TD-3's clock source to MIDI USB.
+- **Trigger input** – the TD-3 runs from its trigger input; the app follows its notes.
+- **Its own clock** – the TD-3 runs on its own; the app follows its clock.
 
 ### Length 12 / 16 by CC (Config)
 

@@ -9,7 +9,7 @@
 #   cmake -S vst3 -B vst3/build -G Xcode -DJUCE_DIR=<JUCE> -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 #   cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_AU
 cmake_minimum_required(VERSION 3.22)
-project(TD3_LIVE_PATTERN VERSION 0.1.0 LANGUAGES C CXX)
+project(TD3_LIVE_PATTERN VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,11 +20,18 @@ set(JUCE_DIR "C:/Users/Philoop/Desktop/JUCE" CACHE PATH "JUCE source folder")
 add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/juce EXCLUDE_FROM_ALL)
 
 # --- pages served to the WebView (https://juce.backend/...) ------------------
-# the web app as it is (web/), plus the Web MIDI stand-in injected before its scripts
+# the web app v2 as it is (web/v2/), plus the Web MIDI stand-in injected before its scripts
 juce_add_binary_data(td3_ui
     NAMESPACE TD3UI
     SOURCES
-        ../web/index.html
+        ../web/v2/index.html
+        ../web/v2/td3config.js
+        ../web/v2/td3fw.js
+        ../web/v2/td3scale.js
+        ../web/v2/td3random.js
+        ../web/v2/td3versions.js
+        ../web/v2/td3library.js
+        ../web/v2/td3sync.js
         ../web/td3core.js
         ../web/maxmidi.js
         ui/vstmidi.js)
@@ -48,7 +55,7 @@ juce_add_plugin(TD3LivePattern
     PLUGIN_CODE Td3L
     IS_SYNTH TRUE            # Live takes no VST3 MIDI effects: an instrument (silent) at the end of a MIDI track
     NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
+    NEEDS_MIDI_OUTPUT TRUE   # the notes of the sequencer, for other tracks (MIDI From)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     NEEDS_WEBVIEW2 TRUE      # Windows: WebView2LoaderStatic.lib, no WebView2Loader.dll next to the plugin (ignored on macOS)
@@ -66,7 +73,9 @@ target_sources(TD3LivePattern PRIVATE
     src/TD3Port.cpp
     ${TD3_MIDI_IN}
     src/MidiSender.cpp
-    src/Projects.cpp)
+    src/Projects.cpp
+    ../ios/seq.cpp)          # the sequencer, the same as in the iPad plug-in
+target_include_directories(TD3LivePattern PRIVATE ../ios)
 
 target_compile_definitions(TD3LivePattern PUBLIC
     JUCE_WEB_BROWSER=1

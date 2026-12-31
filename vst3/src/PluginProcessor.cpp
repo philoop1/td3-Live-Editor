@@ -23,7 +23,7 @@ void TD3Processor::releaseResources()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
     allNotesOff(now);
-    makeClock(nullptr, now, 1.0, 0);   // stop the clock
+    makeClock({}, now, 1.0, 0);   // stop the clock
 }
 
 // note-offs for every note this plugin turned on and did not turn off (transport stop, plugin off)
@@ -195,6 +195,7 @@ TD3Processor::~TD3Processor()
     stopTimer();
     port.onReceive = nullptr;
     port.onStatus = nullptr;
+    td3_seq_free(seq);
     td3::log("instance deleted");
 }
 
@@ -222,7 +223,7 @@ bool TD3Processor::isBusesLayoutSupported(const BusesLayout& layouts) const
 void TD3Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     buffer.clear();   // no sound: the TD-3 makes it
-    const double blockStart = juce::Time::getMillisecondCounterHiRes();
+    const double blockStart = blockTime(buffer.getNumSamples());
     const double msPerSample = 1000.0 / sr;
 
     for (const auto meta : midi)
@@ -269,7 +270,57 @@ void TD3Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuff
     if (wasPlaying && !playing) allNotesOff(blockStart + buffer.getNumSamples() * msPerSample);
     wasPlaying = playing;
 
-    makeClock(pos ? &*pos : nullptr, blockStart, msPerSample, buffer.getNumSamples());
+    // the sequencer: its notes go to the host
+    const bool hasBeat = pos && pos->getPpqPosition().hasValue();
+    TD3SeqHost host {};
+    host.moving = playing;
+    host.hasTempo = pos && pos->getBpm().hasValue();
+    host.tempo = host.hasTempo ? *pos->getBpm() : 120.0;
+    host.hasBeat = hasBeat;
+    host.beat = hasBeat ? *pos->getPpqPosition() : 0.0;
+    const int n = td3_seq_render(seq, host, sr, buffer.getNumSamples(), blockStart, seqOut.data(), (int)seqOut.size());
+    for (int i = 0; i < n; ++i) midi.addEvent(seqOut[(size_t)i].b, 3, seqOut[(size_t)i].frame);
+
+    // the clock: along with Live, or with the sequencer while Live stands still
+    double tick = 0;
+    const int runs = td3_seq_runs(seq, &tick);
+    Beat at;
+    at.bpm = host.tempo > 1.0 ? host.tempo : 120.0;
+    if (runs == 1 && playing && hasBeat) { at.playing = true; at.ppq = host.beat; }
+    else if (runs == 2) { at.playing = true; at.ppq = tick / 24.0 - buffer.getNumSamples() * msPerSample * at.bpm / 60000.0; }
+    at.source = runs;
+    makeClock(at, blockStart, msPerSample, buffer.getNumSamples());
+}
+
+// The host calls for its blocks a little early or late. The clock and the notes to the TD-3 must not
+// shake along: the time runs on by the length of the blocks and follows the real one slowly.
+double TD3Processor::blockTime(int numSamples)
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    const double off = now - blockClock;
+    if (std::abs(off) > 30.0) blockClock = now; else blockClock += off * 0.02;
+    const double t = blockClock;
+    blockClock += numSamples * 1000.0 / sr;
+    return t + 3.0;                       // room for blocks that come late
+}
+
+void TD3Processor::takePage(const juce::var& o)
+{
+    td3_seq_mute(seq, (bool)o["mute"]);
+    const auto* list = o["notes"].getArray();
+    if (list == nullptr) return;
+    std::vector<TD3SeqNote> notes;
+    for (const auto& e : *list)
+        if (e.size() == 4)
+            notes.push_back({ (int32_t)(int)e[0], { (uint8_t)(int)e[1], (uint8_t)((int)e[2] & 127), (uint8_t)((int)e[3] & 127) } });
+    const double sw = o.hasProperty("swing") ? (double)o["swing"] : 0.5;
+    td3_seq_pattern(seq, (int)o["ticks"], sw, notes.data(), (int32_t)notes.size());
+    swing = sw > 0.5 && sw <= 0.75 ? sw : 0.5;
+    auto* keep = new juce::DynamicObject();
+    for (auto* k : { "ticks", "swing", "notes", "page" }) keep->setProperty(k, o[k]);
+    const auto text = juce::JSON::toString(juce::var(keep), true);
+    const juce::SpinLock::ScopedLockType l(projectLock);
+    pageState = text;
 }
 
 void TD3Processor::emitClock(double dueMs, const juce::uint8* b, int n, bool toTd3, bool toPage)
@@ -285,64 +336,56 @@ void TD3Processor::emitClock(double dueMs, const juce::uint8* b, int n, bool toT
     }
 }
 
-// MIDI clock from Live's transport: 24 ticks per quarter at Live's song position. Start from bar
-// 1 = Start (FA); from anywhere else = Song Position Pointer (next 16th) + Continue (FB). Stop = FC.
+// MIDI clock: 24 ticks per quarter at Live's song position. The TD-3 begins with step 1 at a Start, so the
+// Start (FA) comes on a 1: at once from the beginning of a bar, else on the next one. Stop = FC.
 // Loop jumps: the ticks go on from the new position (no new start, the TD-3 keeps counting).
-void TD3Processor::makeClock(const juce::AudioPlayHead::PositionInfo* pos, double blockStart, double msPerSample, int numSamples)
+// Swing: the ticks are shifted (swingDelay in td3sync.js), so the TD-3 swings with the notes.
+void TD3Processor::makeClock(const Beat& at, double blockStart, double msPerSample, int numSamples)
 {
     const bool wantTd3 = clockToTd3.load(), wantPage = clockToPage.load();
-    const bool playing = pos != nullptr && pos->getIsPlaying() && pos->getPpqPosition().hasValue();
-    static const juce::uint8 fa[1] = { 0xFA }, fb[1] = { 0xFB }, fc[1] = { 0xFC }, f8[1] = { 0xF8 };
+    static const juce::uint8 fa[1] = { 0xFA }, fc[1] = { 0xFC }, f8[1] = { 0xF8 };
 
     // stopped, or the targets changed while running: stop for the old targets (a change starts anew)
-    if (clockRunning && (!playing || wantTd3 != clockTd3 || wantPage != clockPage))
+    if (clockRunning && (!at.playing || at.source != clockSource || wantTd3 != clockTd3 || wantPage != clockPage))
     {
         emitClock(blockStart, fc, 1, clockTd3, clockPage);
         clockRunning = false;
         clockEvent = 2;
     }
-    if (!playing || (!wantTd3 && !wantPage)) return;
+    clockTd3Runs = at.playing && wantTd3;
+    if (!at.playing || (!wantTd3 && !wantPage)) return;
 
-    const double bpm = pos->getBpm().hasValue() && *pos->getBpm() > 1.0 ? *pos->getBpm() : 120.0;
-    const double ppqPerMs = bpm / 60000.0;
-    const double ppqStart = *pos->getPpqPosition();
-    const double ppqEnd = ppqStart + numSamples * msPerSample * ppqPerMs;
-    auto dueOf = [&](double ppq) { return blockStart + (ppq - ppqStart) / ppqPerMs; };
+    const double ppqPerMs = at.bpm / 60000.0;
+    const double ppqEnd = at.ppq + numSamples * msPerSample * ppqPerMs;
+    const double sw = swing.load();
+    auto dueOf = [&](double ppq) { return blockStart + (ppq - at.ppq) / ppqPerMs; };
+    auto swung = [sw](juce::int64 tick) {
+        const auto k = (double)(((tick % 12) + 12) % 12);
+        return ((double)tick - k + 12.0 * (k < 6.0 ? k / 6.0 * sw : sw + (k - 6.0) / 6.0 * (1.0 - sw))) / 24.0;
+    };
 
     if (!clockRunning)
     {
-        if (ppqEnd <= 0.0) return;   // count-in / pre-roll
-        clockTd3 = wantTd3; clockPage = wantPage;
+        const double bar = juce::jmax(0.0, std::ceil(at.ppq / 4.0 - 1.0e-6) * 4.0);
+        if (bar >= ppqEnd) return;   // not there yet
+        clockTd3 = wantTd3; clockPage = wantPage; clockSource = at.source;
         ticksTd3 = 0; ticksPage = 0;
-        if (ppqStart <= 1.0e-6)
-        {
-            emitClock(dueOf(0.0), fa, 1, clockTd3, clockPage);
-            nextTick = 0;
-        }
-        else
-        {
-            const auto s16 = (juce::int64)std::ceil(ppqStart * 4.0 - 1.0e-9);
-            const juce::uint8 spp[3] = { 0xF2, (juce::uint8)(s16 & 127), (juce::uint8)((s16 >> 7) & 127) };
-            const double at = dueOf((double)s16 / 4.0);
-            emitClock(at, spp, 3, clockTd3, clockPage);
-            emitClock(at, fb, 1, clockTd3, clockPage);
-            nextTick = s16 * 6;
-        }
+        emitClock(dueOf(bar), fa, 1, clockTd3, clockPage);
+        nextTick = (juce::int64)std::llround(bar * 24.0);
         clockRunning = true;
         clockEvent = 1;
     }
-    else if (std::abs(ppqStart - lastPpqEnd) > 1.0 / 48.0)
+    else if (std::abs(at.ppq - lastPpqEnd) > 1.0 / 48.0)
     {
-        nextTick = (juce::int64)std::ceil(ppqStart * 24.0 - 1.0e-9);   // loop jump / relocate while playing
+        nextTick = (juce::int64)std::ceil(at.ppq * 24.0 - 1.0e-9);   // loop jump / relocate while playing
     }
     lastPpqEnd = ppqEnd;
 
-    while ((double)nextTick / 24.0 < ppqEnd)
+    for (double t; (t = swung(nextTick)) < ppqEnd; ++nextTick)
     {
-        emitClock(dueOf((double)nextTick / 24.0), f8, 1, clockTd3, clockPage);
+        emitClock(dueOf(t), f8, 1, clockTd3, clockPage);
         if (clockTd3) ++ticksTd3;
         if (clockPage) ++ticksPage;
-        ++nextTick;
     }
 }
 
@@ -362,6 +405,7 @@ void TD3Processor::getStateInformation(juce::MemoryBlock& dest)
     x.setAttribute("port", port.getPreferred());        // "" = Auto (first free TD-3)
     x.setAttribute("slotG", slotG.load());
     x.setAttribute("slotP", slotP.load());
+    x.setAttribute("page", getPage());                  // the pattern and the settings of the page
     x.setAttribute("activePort", port.getPortName());   // only for information / tests
     copyXmlToBinary(x, dest);
 }
@@ -381,6 +425,13 @@ void TD3Processor::setStateInformation(const void* data, int size)
     if (editorW > 0) { editorW = juce::jlimit(600, 3000, editorW.load()); editorH = juce::jlimit(400, 2000, editorH.load()); }
     if (x->hasAttribute("slotG")) { slotG = juce::jlimit(-1, 15, x->getIntAttribute("slotG", -1)); slotP = juce::jlimit(-1, 127, x->getIntAttribute("slotP", -1)); }
     port.setPreferred(x->getStringAttribute("port"));
+    if (const auto text = x->getStringAttribute("page"); text.isNotEmpty() && text != getPage())
+        if (const auto o = juce::JSON::parse(text); o.isObject())
+        {
+            takePage(o);
+            // the state may come from any thread, the page belongs to the message thread
+            juce::MessageManager::callAsync([w = juce::WeakReference<TD3Processor>(this)] { if (w && w->onPageLoaded) w->onPageLoaded(); });
+        }
     const auto proj = x->getStringAttribute("project");
     setProject(proj.isNotEmpty() ? proj : juce::String("Default"));
 }

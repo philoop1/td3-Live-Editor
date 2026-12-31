@@ -543,7 +543,7 @@ try {
   };
 } catch (e) { /* the page's own timers */ }
 const $ = id => document.getElementById(id);
-// iPad plug-in: the app plays the editor's pattern itself, to the beat of the host (ios/seq.cpp). See hostPush below
+// Plug-in (iPad, VST3): the app plays the editor's pattern itself, to the beat of the host (ios/seq.cpp). See hostPush below
 const HOST = window.__td3 && __td3.host || null;
 if (HOST) document.body.classList.add('inHost');
 // track builder state (Patterns tab); here so the overview can use it from the start
@@ -1941,7 +1941,7 @@ if (HOST) {
     const page = { 'td3.edit': JSON.stringify(S.edit) };
     for (const k of keys) { const v = localStorage.getItem(k); if (v != null) page[k] = v; }
     const l = TD3SYNC.loopNotes(TD3, S.edit, S.channel, VEL);
-    const o = { cmd: 'host', mute: SG.mode === 'solo', ticks: l.ticks, swing: S.edit.triplet ? 0.5 : SW.v / 100, notes: l.notes, page };
+    const o = { cmd: 'host', mute: SG.mode === 'solo' || soloSong(), ticks: l.ticks, swing: S.edit.triplet ? 0.5 : SW.v / 100, notes: l.notes, page };
     const now = JSON.stringify(o); if (now === told) return;
     told = now; HOST.post(o);
   };

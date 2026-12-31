@@ -62,6 +62,11 @@ TD3SeqState td3_seq_state(TD3Seq *s) {
     return r;
 }
 
+int32_t td3_seq_runs(TD3Seq *s, double *tick) {
+    *tick = s->pos;
+    return s->moved ? !s->silent : s->free && s->playing ? 2 : 0;
+}
+
 int32_t td3_seq_render(TD3Seq *s, TD3SeqHost h, double rate, int32_t frames, double hostMs, TD3SeqOut *out, int32_t max) {
     int32_t n = 0;
     auto put = [&](const uint8_t *b, double frame) {

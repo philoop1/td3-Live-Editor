@@ -4,10 +4,13 @@
 #include <deque>
 #include "TD3Port.h"
 #include "MidiSender.h"
+#include "seq.h"
 #include <array>
 #include <bitset>
+#include <limits>
 
-// A silent instrument: the web app in a WebView2 editor, the TD-3 port owned here (so it stays
+// A silent instrument with MIDI out: it plays the editor's pattern to Live's beat (ios/seq.cpp) and
+// gives the notes to the host, also while the window is closed. The web app in a WebView2 editor, the TD-3 port owned here (so it stays
 // open while the editor is closed). Notes / CCs on the track go to the TD-3 at their time; the
 // length CC (85) switches the running slot to 12 / 16 steps. A MIDI clock made from Live's
 // transport can go to the page and / or the TD-3.
@@ -27,9 +30,10 @@ public:
 
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // never put to sleep: Play also works while the host stands still
+    double getTailLengthSeconds() const override { return std::numeric_limits<double>::infinity(); }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -53,9 +57,9 @@ public:
     static juce::String timingName(int m) { return m == timingAbleton ? "ableton" : m == timingTd3 ? "td3" : "trigger"; }
     static int timingFromName(const juce::String& n) { return n == "ableton" ? timingAbleton : n == "td3" ? timingTd3 : timingTrigger; }
     bool isTimingAbleton() const { return timing.load() == timingAbleton; }
-    std::atomic<int> timing { timingTrigger };
-    std::atomic<bool> clockToPage { false };  // clock from Live -> page
-    std::atomic<bool> clockToTd3 { false };   // clock from Live -> TD-3
+    std::atomic<int> timing { timingAbleton };
+    std::atomic<bool> clockToPage { true };  // clock from Live -> page
+    std::atomic<bool> clockToTd3 { true };   // clock from Live -> TD-3
     std::atomic<double> liveBpm { 0.0 };      // Live's tempo (start tempo for Trigger in the page)
 
     // Live's song position (in 16ths) at a time on the plugin clock, from the last blocks; NaN if
@@ -86,6 +90,15 @@ public:
     // only the length bytes); with the window closed the plugin does the same itself. Message thread.
     void applyLength();
     void setSlot(int g, int p);   // from the page
+    // the sequencer. The page sends its pattern as notes, with what it needs to find again: {ticks, swing, notes, mute, page}
+    void takePage(const juce::var& o);
+    juce::String getPage() const { const juce::SpinLock::ScopedLockType l(projectLock); return pageState; }   // JSON of the last one
+    void press() { td3_seq_press(seq); }                                      // the Play button
+    void hostNote(const juce::uint8* b, double delayMs) { td3_seq_put(seq, b, juce::Time::getMillisecondCounterHiRes() + delayMs); }
+    void hostClear() { td3_seq_clear(seq); }
+    TD3SeqState seqState() const { return td3_seq_state(seq); }
+    bool clocksTd3() const { return clockTd3Runs.load(); }                    // the TD-3 gets the clock from here right now
+    std::function<void()> onPageLoaded;        // the host has given another state: the page has to start again
     std::function<void()> onSettingsChanged;   // learn finished etc. (editor refreshes)
 
 private:
@@ -95,12 +108,22 @@ private:
     void allNotesOff(double dueMs);
     void fromTd3(std::vector<TD3Port::Msg>& batch);
 
-    // clock from Live (audio thread)
-    void makeClock(const juce::AudioPlayHead::PositionInfo* pos, double blockStart, double msPerSample, int numSamples);
+    TD3Seq* const seq = td3_seq_new();
+    std::vector<TD3SeqOut> seqOut = std::vector<TD3SeqOut>(1024);
+    juce::String pageState;                    // under projectLock
+    std::atomic<double> swing { 0.5 };
+    std::atomic<bool> clockTd3Runs { false };
+    double blockClock = 0;                     // audio thread: when this block starts, evened out
+    double blockTime(int numSamples);
+
+    // clock from Live or from the sequencer while Live stands still (audio thread)
+    struct Beat { bool playing = false; double ppq = 0, bpm = 120; int source = 0; };   // source: 1 Live, 2 the sequencer
+    void makeClock(const Beat& at, double blockStart, double msPerSample, int numSamples);
     void emitClock(double dueMs, const juce::uint8* b, int n, bool toTd3, bool toPage);
     bool clockRunning = false, clockTd3 = false, clockPage = false;
     juce::int64 nextTick = 0;
     double lastPpqEnd = 0.0;
+    int clockSource = 0;
     std::atomic<int> ticksTd3 { 0 }, ticksPage { 0 };
     std::atomic<int> clockEvent { 0 };   // 1 started, 2 stopped (for the log)
     // clock for the page: audio thread -> timer, then into pending at its time
@@ -128,5 +151,6 @@ private:
     bool waitingTrip = false;
     bool wasPlaying = false;               // audio thread
     std::array<std::bitset<128>, 16> held; // audio thread: notes on at the TD-3
+    JUCE_DECLARE_WEAK_REFERENCEABLE(TD3Processor)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TD3Processor)
 };

@@ -1,3 +1,10 @@
+# TD-3 Live Pattern VST3 0.2.0
+
+- The new editor (web app v2): Play button, Scale, Randomize, Mutate, Librarian, swing, velocities.
+- A sequencer for Live: the pattern goes out as MIDI for other tracks, in Live's beat, also with the
+  window closed. It is saved in the Live set. Works without a TD-3.
+- Clock from Live is the timing of new instances; the TD-3 starts on the next 1.
+
 # TD-3 Live Pattern VST3 0.1.0 (Windows + macOS beta, first release)
 
 The TD-3 Live Pattern editor as a plugin for Ableton Live: VST3 on Windows, VST3 + AU on macOS.

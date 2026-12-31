@@ -5,9 +5,9 @@
 
 class TD3Processor;
 
-// The web app (web/index.html?vst) in WebView2 plus a native status line at the bottom (it
+// The web app (web/v2/index.html?vst) in WebView2 plus a native status line at the bottom (it
 // works even when the page does not load, e.g. without the WebView2 runtime).
-// Bridge: ui/vstmidi.js (injected) <-> events 'midi' / 'ready' in, 'rx' / 'port' / 'setlen' out.
+// Bridge: ui/vstmidi.js (injected), see the list of events there.
 class TD3Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -53,10 +53,6 @@ private:
     std::unique_ptr<Browser> web;
     juce::Label status;
     juce::String sentCfg;
-    juce::String pageStatus;
-    void backupAsk();                     // Backup all: which project (dialog)
-    void backupDone(const juce::var& v);  // ... saved: switch to that project
-    juce::var seedDumps;                  // slot copies for the next page (after Backup all)              // the page's last status (shown in the bar)                 // the last 'cfg' sent to the page
     void sendConfig(bool force = false);  // TD-3 port, timing, length CC -> Config in the page
     void applyConfig(const juce::var& v); // a change from Config
     void sendTiming();
@@ -64,6 +60,8 @@ private:
     juce::File filesFolder() const;       // this project's folder (Documents\TD-3 Live Pattern\<project>)
     void saveFile(const juce::var& v);
     double sentBpm = 0.0;
+    void sendHost();                      // tempo, beat and the place in the pattern
+    int ticks = 0;
     bool bridgeReady = false;   // vstmidi.js has bound its listeners: events may be emitted
     int nIn = 0, nOut = 0;
 

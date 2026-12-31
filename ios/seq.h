@@ -21,6 +21,7 @@ void td3_seq_put(TD3Seq *s, const uint8_t b[3], double host);     // a note of t
 void td3_seq_clear(TD3Seq *s);                         // drops what the page sent ahead
 int32_t td3_seq_render(TD3Seq *s, TD3SeqHost host, double rate, int32_t frames, double hostMs, TD3SeqOut *out, int32_t max);
 TD3SeqState td3_seq_state(TD3Seq *s);
+int32_t td3_seq_runs(TD3Seq *s, double *tick);         // audio thread, after render: 0 = stopped, 1 = with the host, 2 = by itself, up to tick (24 to a beat)
 #ifdef __cplusplus
 }
 #endif

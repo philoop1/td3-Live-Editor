@@ -20,9 +20,9 @@ function run({ pattern, bpm, swing, td3, clock = true, sync = false, sleeps, unt
   const S = { output: td3 ? port('td3') : null, syncOut: port('apps'), clockOut: sync ? port('sync') : null, edit: pattern, channel: 0, outNotes: new Map(), mode: '' };
   const el = { bpm: { value: bpm }, syncOutClk: { checked: clock } };
   const $ = id => el[id] || (el[id] = { classList: { add() {}, remove() {} } });
-  const page = new Function('S', '$', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'setInterval', 'clearInterval', 'exact', 'draw', 'sgTdStopped', 'syncNotesOff', 'LK',
+  const page = new Function('S', '$', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'setInterval', 'clearInterval', 'exact', 'draw', 'sgTdStopped', 'syncNotesOff', 'LK', 'VEL',
     code + '\nreturn { startPlay, stopPlay };')(S, $, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => time },
-    f => (timer = f), () => { timer = null; }, { q: [], worker: null }, () => {}, () => {}, t => { for (const [st, n] of S.outNotes.values()) S.syncOut.send([st, n, 0], t); S.outNotes.clear(); }, link && Object.assign(TD3SYNC.Link(), link));
+    f => (timer = f), () => { timer = null; }, { q: [], worker: null }, () => {}, () => {}, t => { for (const [st, n] of S.outNotes.values()) S.syncOut.send([st, n, 0], t); S.outNotes.clear(); }, link && Object.assign(TD3SYNC.Link(), link), { n: 80, a: 127 });
   page.startPlay();
   for (; time < until; time += 20) {
     if (stopAt && time >= stopAt) { stopAt = 0; page.stopPlay(); }
