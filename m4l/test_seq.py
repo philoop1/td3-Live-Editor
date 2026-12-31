@@ -35,7 +35,7 @@ def main():
     res = d / "result.json"; res.unlink(missing_ok=True)
     m = subprocess.Popen([MAX, str(d / "test.maxpat")])
     t0 = time.time()
-    while not res.exists() and time.time() - t0 < 58 and m.poll() is None: time.sleep(.5)
+    while not res.exists() and time.time() - t0 < 85 and m.poll() is None: time.sleep(.5)
     time.sleep(1)
     if m.poll() is None: m.terminate()
     if not res.exists(): sys.exit("no result from Max")
@@ -64,6 +64,11 @@ def main():
         check(not on, f"{name}: every note ends")
     check(not [e for e in r["silent"] if e[1] > 0], "Play while Live runs: silent")
     check(not r["stopped"], "nothing after Stop")
+    # Auto of Mutate, a bar a second: with the editor open, closed, open again
+    def bars(k): t = [x[0] for x in r[k]]; return len(t), [round(b - a) for a, b in zip(t, t[1:])]
+    for k, lo in (("auto open", 3), ("auto closed", 5), ("auto asleep", 4)):
+        n, d = bars(k); check(lo <= n <= lo + 3 and all(800 < x < 1200 for x in d), f"{k}: a mutation every bar ({n}, ms between {d})")
+    print("info: window closed for 6 s: timer (300), frames, steps of the play head (96), hidden:", r["info"].get("closed"), "| answers at", r["info"].get("answered"))
     for k, v in r["checks"].items(): check(v is True, k if v is True else f"{k}: {v}")
     print("info:", json.dumps(r["info"])[:1500])
     print("ALL OK" if not bad else "FAILURES"); sys.exit(bool(bad))

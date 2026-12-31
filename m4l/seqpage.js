@@ -27,7 +27,7 @@
     localStorage.removeItem('td3.clockOut');
   } catch (e) {}
   window.__td3 = { onlink: null, linkTo: function () {},
-    host: { state: null, press: function () { out('press'); },
+    host: { state: null, auto: true, press: function () { out('press'); },
       post: function (o) { big('host', { mute: o.mute, page: o.page }); } } };
 
   function toast(text) {
@@ -40,6 +40,13 @@
   }
   var FROM = {
     edit: function (p) { S.edit = TD3.normalize(p); changed(); },      // Randomize / Mutate on the device, one step in Undo
+    // Auto of Mutate went on in the device while this page was asleep: all of it one step in Undo, as in mutAutoGo
+    auto: function (p) {
+      var h = H(), n = h.undo.length, on = MA.last && TD3.patternsEqual(MA.last, S.edit);
+      if (TD3.patternsEqual(TD3.normalize(p), S.edit)) return;
+      S.edit = p; changed(); MA.last = TD3.clonePattern(S.edit);
+      if (on && h.undo.length > n) { h.undo.pop(); updateUndo(); }
+    },
     first: function (p) { firstSet(p); rnRender(); },                              // Set home on the device
     swing: function (v) { SW.v = v; swingShow(); save('td3.swing', v); },
     saved: function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); }
@@ -55,6 +62,12 @@
       parts[i] = String(s).slice(1);
       if (i === n - 1 && FROM[kind]) FROM[kind](JSON.parse(decodeURIComponent(parts.join(''))));
     });
+    // Auto of Mutate: the device says when. A closed window's page sleeps and gets this too late, then the device
+    // has mutated by itself (td3seq.js, autoDue) and only wants to know when the page is awake again.
+    window.max.bindInlet('auto', function (t) { if (Date.now() - t < 100) { out('here'); mutAutoGo(); window.__td3.host.push(); } });
+    window.max.bindInlet('probe', function (t) { if (Date.now() - t < 100) out('here'); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) out('here'); });
+    window.addEventListener('focus', function () { out('here'); });
     flush();
     out('pageready');
   }

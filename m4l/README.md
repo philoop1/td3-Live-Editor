@@ -5,6 +5,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 - **Play / Stop:** the pattern runs in Live's beat and starts and stops with Live. While Live runs, the button silences it
   and lets it in again; while Live stands still, it plays the pattern by itself.
 - **Randomize**, **Mutate** and **Swing** work with the editor closed, too, and can be mapped to MIDI controls.
+  **Auto** (beside Mutate in the editor) goes on with the window closed.
 - **Set home** (the house in the editor) makes the pattern as it is now the home: Mutate comes back to it as often as its
   setting "Back home" says, **Restore** brings it back at once. Without it, home is the pattern it all started from.
 - **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.

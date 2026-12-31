@@ -1425,6 +1425,7 @@ $('mutAuto').onclick = () => MA.key != null ? mutAutoSet(false, 'Auto mutate off
   : mutAutoSet(true, awOn() || HOST ? 'Auto mutate: once per bar while the TD-3 runs' : 'Auto mutate changes only the editor: switch on Auto-write to hear it');
 function mutAutoStep(pos) {       // called with every step of the play head
   if (MA.key == null || pos === MA.pos) return;
+  if (HOST && HOST.auto) { MA.pos = pos; if (MA.key !== slotKey()) mutAutoGo(); return; }   // Max: the device counts the bars (mutAutoGo by seqpage.js), also with the window closed
   const L = S.edit.length, last = MA.pos; MA.pos = pos;
   if (pos < 0) { MA.laps = 0; MA.done = false; return; }
   const wrapped = last >= 0 && pos < last;
@@ -2020,6 +2021,7 @@ if (HOST) {
     const now = JSON.stringify(o); if (now === told) return;
     told = now; HOST.post(o);
   };
+  HOST.push = hostPush;
   setTimeout(() => { hostPush(); setInterval(hostPush, 60); }, 0);
   setInterval(() => {                             // the play head
     const h = HOST.state, st = TD3.stepTicks(S.edit), t = h && h.tick + (performance.now() - h.t) * h.bpm / 2500;

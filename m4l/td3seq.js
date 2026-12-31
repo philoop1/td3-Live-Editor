@@ -69,7 +69,33 @@ function poll(tempo, on, ticks, t) {
     outlet(1, 'free', 0);
     gates();
   }
+  autoPoll();
   if (ready) outlet(2, 'host', bpm, raw / 480, tick, playing() ? 1 : 0, moving ? 1 : 0);
+}
+
+// ---- Auto of Mutate: once per bar, on the last step before the 1. The editor does it while it is awake (it knows what
+// the hand is doing there); the page of a closed window sleeps, then it is done here.
+const au = { lap: null, laps: 0, asked: 0, awake: false };
+function autoPoll() {
+  if (au.asked && Date.now() - au.asked > 150) { au.asked = 0; au.awake = false; autoRoll(); }   // no answer
+  if (st.page['td3.mutAuto'] !== 'true' || !playing()) { au.lap = null; au.laps = 0; au.asked = 0; return; }
+  const step = TD3.stepTicks(st.edit), len = st.edit.length * step;
+  const lap = Math.floor((tick + step) / len);             // goes up with the last step
+  if (au.lap === null || lap < au.lap) { au.lap = lap; return; }
+  if (lap === au.lap) return;
+  au.lap = lap;
+  if (++au.laps < Math.max(1, Math.round((st.edit.triplet ? 12 : 16) / st.edit.length))) return;
+  au.laps = 0;
+  if (ready && au.awake) { au.asked = Date.now(); outlet(2, 'auto', au.asked); }
+  else autoRoll();
+}
+function autoRoll() {
+  if (TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').on.change) roll('mutate', 'auto');
+  if (ready) outlet(2, 'probe', Date.now());                // awake again?
+}
+function here() {                                          // the page is awake (again): it gets what it missed
+  au.asked = 0;
+  if (!au.awake) { au.awake = true; toPage('auto', st.edit); }
 }
 
 // ---- Randomize, Mutate, Swing on the device
@@ -79,7 +105,7 @@ function env() {
   return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
 }
 function first() { const f = parse(st.page['td3.first'], null); return f && Array.isArray(f.steps) ? TD3.normalize(f) : null; }
-function roll(mode) {
+function roll(mode, kind) {
   if (!first()) st.page['td3.first'] = JSON.stringify(st.edit);
   const set = parse(st.page['td3.rnd'], {});
   const f = first();                               // home: what Mutate comes back to
@@ -87,9 +113,9 @@ function roll(mode) {
   else if (!same(st.edit, last) || !base || base.length !== st.edit.length) base = TD3.clonePattern(st.edit);
   pattern(mode === 'mutate' ? TD3RANDOM.mutate(st.edit, TD3RANDOM.clean(set.mutate, 'mutate'), env(), base) : TD3RANDOM.roll(st.edit, TD3RANDOM.clean(set.new, 'new'), env()));
   last = TD3.clonePattern(st.edit);
-  fresh();
+  fresh(kind);
 }
-function fresh() { toBeat(); keep(); if (ready) toPage('edit', st.edit); }
+function fresh(kind) { toBeat(); keep(); if (ready) toPage(kind || 'edit', st.edit); }
 // Restore: back to the first pattern. Set home: this one is the first one from now on
 function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the home pattern'); return; } pattern(f); base = null; fresh(); say('the home pattern is back'); }
 function taken() {
@@ -128,7 +154,7 @@ function toPage(kind, o) {
 }
 function path(f) { folder = String(f).replace(/\\/g, '/').replace(/[^/]*$/, ''); }     // of the device
 function load() {
-  ready = false;
+  ready = false; au.awake = false;
   outlet(2, 'url', 'file:///' + encodeURI(folder + 'web/v2/index.html') + '?maxseq#' + encodeURIComponent(JSON.stringify(st.page)));
 }
 let parts = [];
@@ -139,12 +165,15 @@ function page(kind, i, n, s) {
   const o = parse(decodeURIComponent(parts.join('')), null);
   if (!o) return;
   if (kind === 'host') {
+    if (!au.awake && ready && st.page['td3.mutAuto'] === 'true' && playing()) delete o.page['td3.edit'];   // a page half asleep has an old pattern
     const m = !!o.mute;
     take(o.page); toBeat(); keep();
     if (m !== mute) { mute = m; if (!moving) outlet(1, 'free', free && !mute ? 1 : 0); gates(); }
   } else if (kind === 'save') saveFile(o);
 }
-function pageready() { ready = true; say('editor ready'); }
+function pageready() {                                     // also when Live has loaded the page anew: it may start with an old pattern
+  ready = true; au.awake = true; toPage('auto', st.edit); say('editor ready');
+}
 function press() { play(); }
 function note(s, k, v, delay) { outlet(3, s, k, v, delay); }
 function noteclear() { outlet(1, 'noteclear'); }

@@ -8,7 +8,7 @@ steps[0] = step(36, 1); steps[2] = step(48); steps[4] = step(43); steps[5] = { m
 const page = { 'td3.edit': JSON.stringify({ length: 16, triplet: false, steps }), 'td3.swing': '50', 'td3.vel': '{"a":127,"n":80}' };
 function rec(p, v, t) { if (cur) res[cur].push([p, v, t]); }
 const part = n => { cur = n; if (n) res[n] = []; };
-const at = (s, f) => { const t = new Task(() => { try { f(); } catch (e) { res.info.error = String(e) + e.stack; } }, this); t.schedule(s * 1000); keepT.push(t); };
+const at = (s, f) => { const t = new Task(() => { try { f(); } catch (e) { res.info.error = String(e) + e.stack; post(res.info.error); } }, this); t.schedule(s * 1000); keepT.push(t); };
 const keepT = [];
 const state = () => JSON.parse(decodeURIComponent(dict.get('state') || '{}'));
 const js = s => outlet(4, 'executejavascript', s);
@@ -16,6 +16,8 @@ function tdict(a, name) { dict = new Dict(name || a); }
 function tpath() { }
 function testout(k, v) { res.info[k] = v; }
 function pageready() { res.info.ready = true; }
+function here() { res.info.answers = (res.info.answers || 0) + 1; (res.info.answered = res.info.answered || []).push(Math.round((Date.now() - begun) / 100) / 10); }
+const begun = Date.now();
 function anything() { }
 const check = (k, f) => { try { res.checks[k] = f(); } catch (e) { res.checks[k] = String(e); } };
 function loadbang() {
@@ -48,6 +50,27 @@ function loadbang() {
       const e = () => JSON.stringify(state()['td3.edit']);
       check('Restore brings the first pattern back', () => { outlet(1, 'restore'); const x = n(state()['td3.edit']), y = n(res.info.start); return x === y || x + ' instead of ' + y; });
       check('Take: Restore brings the taken pattern back', () => { outlet(1, 'mutate'); const t = e(); outlet(1, 'taken'); outlet(1, 'mutate'); outlet(1, 'mutate'); outlet(1, 'restore'); return e() === t; });
+  });
+  // Auto of Mutate at 240 bpm (a bar a second): the window open, closed, open again
+  let was = '', auto = null;
+  const watch = new Task(() => { const e = state()['td3.edit']; if (auto && was && e !== was) res[auto].push([Date.now() - t0]); was = e; }, this);
+  const t0 = Date.now(), autoPart = n => { auto = n; res[n] = []; };
+  at(27.5, () => { outlet(0, 'tempo', 240); js("$('mutAuto').click()"); });
+  at(27.9, () => { outlet(1, 'play'); watch.interval = 20; watch.repeat(-1); autoPart('auto open'); });
+  at(32.3, () => { auto = null; outlet(3, 'close'); });
+  at(33.4, () => js("window.__n=0;window.__m=0;window.__p=0;setInterval(function(){__n++;if(S.playPos!==window.__q){__q=S.playPos;__p++}},20);(function f(){__m++;requestAnimationFrame(f)})()"));
+  at(39.4, () => js("window.max.outlet('testout','closed',[__n,__m,__p].join(' ')+' '+document.hidden)"));     // in 6 s: timer (300), frames, steps of the play head (96)
+  at(33.4, () => autoPart('auto closed'));
+  at(39.5, () => { auto = null; outlet(3, 'open'); });
+  at(40.4, () => autoPart('auto again'));
+  // a page that does not answer for 5 s: the device goes on by itself
+  at(42.5, () => { autoPart('auto asleep'); js("var t=Date.now();while(Date.now()-t<5000);window.max.outlet('testout','stuck',1)"); });
+  at(47.4, () => { auto = null; });
+  at(49.6, () => { auto = null; watch.cancel(); outlet(1, 'play'); });
+  at(49.9, () => js("(function(){window.max.outlet('testout','back',encodeURIComponent(JSON.stringify(S.edit)))})()"));
+  at(50.3, () => {
+    const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));
+    check('opened again, the editor shows what Auto made', () => n(decodeURIComponent(res.info.back)) === n(state()['td3.edit']));
     const w = new File(dir + 'result.json', 'write', 'TEXT'), t = JSON.stringify(res);
     if (!w.isopen) { post('cannot write ' + dir); return; }
     for (let i = 0; i < t.length; i += 1000) w.writestring(t.slice(i, i + 1000));
