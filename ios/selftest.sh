@@ -33,6 +33,16 @@ again() {
   xcrun simctl launch "$DEV" $ID -selftest "$1"
   for _ in $(seq 180); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
+# The first start on a cold simulator: if the test broke off (not: found something wrong), once more. The reason is shown either way.
+BROKE="$(python3 -c "
+import json, sys
+try: r = json.load(open(sys.argv[1]))
+except Exception as e: print('no report from the app (%s)' % e); sys.exit()
+if r.get('at') != 'end': print('; '.join(r.get('errors') or ['stopped']))" "$DOCS/selftest.json")"
+if [ -n "$BROKE" ]; then
+  echo "::warning title=First start::the test broke off and is repeated once: $BROKE"
+  touch "$DOCS/selftest.json"; again -again
+fi
 background "as it is"; KEPT=$NOTES
 # The page, zoomed in on the way out, must be as it was before iPadOS takes its picture, and back in front (selftest.js left the editor at 1.2)
 AWAY="$(cat "$DOCS/sent.txt" 2>/dev/null || echo none)"
@@ -75,12 +85,9 @@ PY
 )"
 echo "::$([ "$PLUGOK" = 1 ] && echo notice || echo error) title=Plug-in::$PLUG"
 xcrun simctl shutdown "$DEV" || true
-even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
-even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
-[ "$PLUGOK" = 1 ] || exit 1
-[ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
-echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
-DOCS="$DOCS" python3 - <<'PY'
+# The report first: a failure below must not hide it
+SELFOK=1
+DOCS="$DOCS" python3 - <<'PY' || SELFOK=0
 import json, os, sys
 docs = os.environ['DOCS']
 try: r = json.load(open(docs + '/selftest.json'))
@@ -91,3 +98,9 @@ ok = (not r['errors'] and r.get('input') == 'TD-3' and r.get('output') == 'TD-3'
 print(('::notice' if ok else '::error') + ' title=Self-test::' + ('OK ' if ok else 'FAILED ') + json.dumps(r))
 sys.exit(0 if ok else 1)
 PY
+even() { [ "$1" -ge 98 ] && [ "$1" -le 110 ]; }
+even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::error title=Keeper::the pattern does not go on evenly while the page is asleep"; exit 1; }
+[ "$PLUGOK" = 1 ] || exit 1
+[ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
+echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
+[ "$SELFOK" = 1 ]

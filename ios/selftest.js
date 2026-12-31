@@ -5,14 +5,19 @@
   addEventListener('unhandledrejection', function (e) { errors.push('promise: ' + (e.reason && e.reason.message || e.reason)); });
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   addEventListener('load', async function () {
-    var r = { errors: errors };
+    var r = { errors: errors, at: 'start' };      // at: how far it came, for the report of an error
     try {
       await wait(4000);
+      // the first start on a cold simulator takes longer: wait for the TD-3, not for a fixed time
+      for (var k = 0; k < 120 && !(S.input && S.output); k++) await wait(250);
+      r.waited = 4000 + k * 250;
+      r.at = 'patterns';
       r.input = S.input ? S.input.name : null; r.output = S.output ? S.output.name : null;
       r.firmware = document.getElementById('fwState').textContent;
       var n = 0, t0 = performance.now();
       for (var p = 0; p < 16; p++) { var d = await fetchSlot(0, p); if (d.length === 123 && d[9] === p) n++; }
       r.dumps = n; r.msPerDump = Math.round((performance.now() - t0) / 16);
+      r.at = 'page';
       localStorage.setItem('selftest', 'x'); r.storage = localStorage.getItem('selftest') === 'x';
       r.firmwareTabHidden = getComputedStyle(document.getElementById('tabFw')).display === 'none';
       r.width = innerWidth; r.overflow = document.documentElement.scrollWidth - innerWidth;
@@ -22,6 +27,7 @@
         var s = document.getElementById(id), o = Array.from(s.options).find(function (x) { return x.textContent === 'Other iPad apps'; });
         if (o) { s.value = o.value; s.dispatchEvent(new Event('change')); } return !!o;
       };
+      r.at = 'sync';
       r.syncPorts = pick('syncSel') && pick('syncOutSel');
       r.syncOnly = Array.from(document.getElementById('clockOutSel').options).some(function (x) { return x.textContent === 'Other iPad apps: sync'; });
       window.webkit.messageHandlers.td3.postMessage({ cmd: 'testclock' });
@@ -31,6 +37,7 @@
       await wait(1500);
       // Ableton Link with a second one in the same app: they find each other, share the tempo, and Play starts on the 1
       var tell = function (o) { window.webkit.messageHandlers.td3.postMessage(o); };
+      r.at = 'link';
       tell({ cmd: 'testlink', bpm: 111 });
       document.getElementById('tempoLink').click();
       for (var w = 0; w < 60 && !(LK && LK.peers); w++) await wait(250);
@@ -47,6 +54,7 @@
       document.getElementById('tempoExt').click();
       download('selftest.syx', new Uint8Array([0xF0, 1, 2, 0xF7]));
       await wait(1000);
+      r.at = 'zoom';
       // each view keeps its own zoom
       var zoom = async function (v) { window.webkit.messageHandlers.td3.postMessage(v ? { cmd: 'testzoom', v: v } : { cmd: 'testzoom' }); await wait(v ? 2500 : 300); return Math.round(window.__zoom * 100) / 100; };
       // Frame by frame: once the new view can be seen, its zoom must no longer change. A busy test machine can stop
@@ -78,7 +86,8 @@
           && [1, 1.2].indexOf(r.zooms[0]) >= 0 && [1, 1.4].indexOf(r.zooms[1]) >= 0;
         if (r.zoomOk) break;      // the machine can stand still while a zoom is kept, too; a jump counts from every change without a standstill
       }
-    } catch (e) { errors.push('test: ' + e.message); }
+      r.at = 'end';
+    } catch (e) { errors.push('test (' + r.at + '): ' + e.message); }
     window.webkit.messageHandlers.td3.postMessage({ cmd: 'selftest', json: JSON.stringify(r) });
     if (window.__play) {                    // the page's own Play: 8 notes a second, for keeper.js
       var x = document.getElementById('syncSel'); x.value = ''; x.dispatchEvent(new Event('change'));
