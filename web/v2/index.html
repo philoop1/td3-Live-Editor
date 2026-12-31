@@ -929,11 +929,17 @@ function slideAt(h, touch) {
 function applyLen(d, h) {
   const st = S.edit.steps, L = S.edit.length, { a, snap } = d.handle;
   S.lenA = a; S.lenX = h.x;
-  for (let m = a; m < L; m++) Object.assign(st[m], snap[m]);
+  for (let m = 0; m < L; m++) Object.assign(st[m], snap[m]);
   // grabbed just behind the end: the first little bit does not count as the next step yet
   const near = Math.abs(h.x - d.x0) < S.geo.w * 0.2, i = near ? Math.min(h.i, d.handle.j0) : h.i;
   const e = Math.max(a, Math.min(L - 1, i));
   const reach = near && i < h.i ? i : (h.x - S.geo.padL) / S.geo.w;                    // pointer position in steps
+  if (h.x < S.geo.padL + a * S.geo.w) {          // pulled back over its own start: the note is gone (back again = there again)
+    for (let m = a; m < L && (m === a || snap[m].mode === 'tie'); m++) st[m] = TD3.emptyStep();
+    st[(a + L - 1) % L].slide = false;            // nothing left to slide into
+    TD3.normalize(S.edit); draw();
+    return;
+  }
   // note by note, as far as the pointer is: each one passed is held up to the next one. Same pitch = one long note,
   // else a slide into it, and from there on that note is the one that gets longer
   for (let c = a; c < L;) {
@@ -4200,7 +4206,7 @@ const HELP = {
   'label:has(> #autoLoad)': ['Auto', 'When you switch patterns on the TD-3, the new one is taken and its slot found by itself.'],
   '#takeBtn': ['↓ Take', 'Keeps the pattern as it is now: Restore brings it back, Mutate starts from it. With a TD-3 connected it also reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
-  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie); over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
+  '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie), back over its start: gone; over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
   '#grid .flags button.a': ['A', 'Accent on this step.'],
   '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
   '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
