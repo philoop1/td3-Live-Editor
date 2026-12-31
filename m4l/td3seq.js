@@ -68,6 +68,7 @@ function lamp(k, a, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, a, on ?
 function lamps() {
   lamp('auto', 'set', st.page['td3.mutAuto'] === 'true');
   lamp('restore', 'active', !!first() && !same(first(), st.edit));
+  if (lit.swing !== swingNow()) { lit.swing = swingNow(); outlet(4, 'swing', 'set', lit.swing); }       // the bar shows the editor's Swing
 }
 function autob(v) {
   if (!store) { delete lit.auto; return; }                 // Live sets the button while it loads: the set's own state counts
@@ -166,6 +167,9 @@ function taken() {
 function randomize() { roll('new'); }
 function mutate() { roll('mutate'); }
 function swing(v) {
+  lit.swing = Math.round(v);
+  // Live sets the bar while it loads: the set's own state counts, also for a set from before there was a bar
+  if (!store || Date.now() - loaded < 800) { const t = new Task(lamps); t.schedule(900); keepT = t; return; }
   if (Math.round(v) === swingNow()) return;
   st.page['td3.swing'] = String(Math.round(v));
   toBeat(); keep();
@@ -173,8 +177,9 @@ function swing(v) {
 }
 
 // ---- the Live set
+let loaded = 0, keepT = null;
 function dictionary(name) {                                // comes when the device is there, with the set's content in it
-  store = new Dict(name);
+  store = new Dict(name); loaded = Date.now(); delete lit.swing;
   const s = store.get('state');
   if (typeof s === 'string' && s) take(parse(decodeURIComponent(s), {}));
   toBeat(); gates(); lamps();

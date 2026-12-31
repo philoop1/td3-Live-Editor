@@ -51,6 +51,8 @@ function loadbang() {
       res.info.rolled = c; return a !== b && b !== c;
     });
   });
+  at(25.4, () => js("var i=document.querySelector('.swg input');i.value=57;i.oninput();i.onchange()"));       // Swing moved in the editor
+  at(26, () => { check('Swing of the editor: the bar on the device follows', () => labs.swing === 57 && state()['td3.swing'] === '57' || [labs.swing, state()['td3.swing']].join()); outlet(1, 'swing', 62); });
   at(26.2, () => js(`(function(){var o=function(k,v){window.max.outlet('testout',k,v)};try{o('page',encodeURIComponent(JSON.stringify(S.edit)));o('swing',SW.v);o('undo',H().undo.length);o('out',S.syncOut&&S.syncOut.name);
     Object.assign(S.edit.steps[1],{mode:'note',note:40});changed();download('Test.syx',new Uint8Array([240,1,2,247]));}catch(e){o('jserr',String(e))}})()`));
   at(27.2, () => {

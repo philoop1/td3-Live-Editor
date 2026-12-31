@@ -14,7 +14,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   comes back to it as often as its setting "Back home" says, **Restore** brings it back at once and is
   bright while there is something to bring back. Without a home set, home is the
   pattern it all started from.
-- Swing is set in the editor, under Config.
+- **Swing:** the bar on the device and the Swing in the editor (Config) are one value; drag it up or down.
 - **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
 - Notes on the track pass through. The device does not talk to a TD-3: use the VST plug-in for that.

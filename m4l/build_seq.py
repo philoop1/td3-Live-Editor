@@ -161,11 +161,14 @@ def button(p, id, text, rect, lamp=0, **look):            # lamp: it can stay li
 
 def device(test=None):
     p = Patch()
-    # the user's own arrangement: two columns, no texts
+    # the user's own arrangement: two columns, no title and no status line
     button(p, "bplay", "Play", [3, 5, 92, 34])
     button(p, "bopen", "Open editor", [99, 5, 104, 34])
     button(p, "brnd", "Randomize", [3, 42, 92, 34])
     button(p, "bmut", "Mutate", [99, 42, 104, 34])
+    p.box("lsw", "live.comment", [23, 119, 92, 18], show=[3, 78, 92, 18], text="Swing", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
+    p.box("dsw", "live.numbox", [23, 137, 92, 16], show=[3, 96, 92, 16], appearance=2, fontsize=12.0, numinlets=1, numoutlets=2, outlettype=["", "float"],
+          **param("Swing", 1, mmin=50, mmax=75, unitstyle=5))        # the editor's Swing: a bar to drag
     button(p, "bauto", "Auto", [99, 79, 104, 34], 1)
     button(p, "btake", "Home", [99, 116, 104, 34])                 # no lamp: Live draws it oval, as something you press
     # bright while there is something to bring back; at home (inactive) it looks like the other buttons
@@ -177,7 +180,8 @@ def device(test=None):
     p.obj("js", "v8 td3seq.js", 1, 5)
     beat(p)
     p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np")
-    p.obj("lab", "route play auto restore", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest")
+    p.obj("lab", "route play auto restore swing", 1, 5); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest"); p.wire("lab>3", "dsw")
+    p.obj("psw", "prepend swing", 1, 1); p.wire("dsw", "psw", "js")
     p.obj("pauto", "prepend autob", 1, 1); p.wire("bauto", "pauto", "js")
     for b, m in (("bplay", "play"), ("brnd", "randomize"), ("bmut", "mutate"), ("btake", "taken"), ("brest", "restore")):
         p.msg("m" + b, m); p.obj("t" + b, "t b", 1, 1); p.wire(b, "t" + b, "m" + b, "js")
