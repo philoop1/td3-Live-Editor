@@ -1,6 +1,6 @@
 // node tests/test_sync.js
 const assert = require('assert');
-const { SyncIn, Tempo, Smooth, swingDelay, Link } = require('../web/v2/td3sync.js');
+const { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes } = require('../web/v2/td3sync.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const run = (s, ...m) => m.flatMap(d => s.feed(d)).map(d => d[0].toString(16)).join(' ');
@@ -35,6 +35,13 @@ test('clock without a start (Link apps): Play begins at the next tick, later on 
   s.feed([0xFA]); assert.ok(!s.free && s.td === 'play');
 });
 test('notes and SysEx are not passed on', () => assert.strictEqual(run(SyncIn(), [0x90, 60, 100], [0xF0, 1, 0xF7], [0xFE]), ''));
+test('the notes of the plug-in take the velocities that are set', () => {
+  const TD3 = require('../web/td3core.js'), p = TD3.emptyPattern(16);
+  Object.assign(p.steps[0], { mode: 'note', note: 36 }); Object.assign(p.steps[4], { mode: 'note', note: 36, accent: true });
+  const vel = v => loopNotes(TD3, p, 0, v).notes.filter(e => e[1] === 0x90).map(e => e[3]);
+  assert.deepStrictEqual(vel(), [80, 127]);
+  assert.deepStrictEqual(vel({ n: 40, a: 101 }), [40, 101]);
+});
 test('Link: the next 1, and rounds that end on the beat', () => {
   const k = Link(); k.take({ on: true, peers: 1, blocked: 0, bpm: 120, beat: 5.5, t: 1000, n: 0 });
   assert.deepStrictEqual(k.bar(1000), { beat: 8, t: 2250 }); assert.deepStrictEqual(k.bar(2250), { beat: 8, t: 2250 });

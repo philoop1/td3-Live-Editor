@@ -69,6 +69,10 @@ Live corrects it. Next to the port: how uneven the clock comes in, and how long 
 **Internal** beside it goes back to the app's own BPM; with External sync the real tempo is shown there.
 While Live runs, the Stop button stops only the TD-3, and Play starts it again on the next 1.
 
+**Velocity normal / accent** (Config → MIDI): how hard the app plays the notes on the Notes output, without and with
+accent (at first 80 and 127). The TD-3 itself is not changed; *Accent from velocity (in)* there is the TD-3's own
+threshold for notes that come in.
+
 **Swing** (Config → Tempo, and beside Play in Song and Librarian; one value): every second 16th comes later,
 50 % = straight, 66 % = like triplets. The TD-3 swings because the app shifts its clock ticks, so it needs *Clock source* =
 MIDI USB; this works with External sync too. On the Notes output the notes swing; the clock there and on Sync stays straight. Triplet patterns stay straight.

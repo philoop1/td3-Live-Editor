@@ -100,19 +100,19 @@
   }
   // One round of a pattern as the app plays it over and over (iPad plug-in, ios/seq.cpp): [[tick, status, note, velocity], …],
   // 24 ticks to a beat, not swung. The same notes as soloStep in index.html sends.
-  function loopNotes(TD3, p, channel) {
+  function loopNotes(TD3, p, channel, vel) {
     const st = TD3.stepTicks(p), len = p.length, v = { held: null, slide: false }, out = [];
     let off = [], note = null;
     const end = is => { off = off.filter(o => { if (!is(o)) return true; note(0x80, o.note, 0); return false; }); };
     for (let n = 0; n < 3 * len * st; n++) {              // the third round: what the last one left over is in it
-      note = (s, k, vel) => { if (n >= 2 * len * st) out.push([n - 2 * len * st, s | channel & 15, k, vel]); };
+      note = (s, k, v) => { if (n >= 2 * len * st) out.push([n - 2 * len * st, s | channel & 15, k, v]); };
       for (const o of off) o.left--;
       if (n % st === 0) {
         const i = n / st % len, r = TD3.stepVoice(v, p.steps[i], p.steps[(i + 1) % len]);
         if (r.on != null) {
           end(o => o.note === r.on);
           if (r.old != null && !r.slide) note(0x80, r.old, 0);
-          note(0x90, r.on, r.accent ? 127 : 80);
+          note(0x90, r.on, r.accent ? vel ? vel.a : 127 : vel ? vel.n : 80);
           if (r.slide) off.push({ note: r.old, left: 1 });
         }
         if (r.gate) off.push({ note: r.off, left: Math.round(st / 2) });

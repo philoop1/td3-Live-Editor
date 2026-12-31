@@ -11,12 +11,12 @@ for (let c = 0; c < cases; c++) {
   const length = 1 + Math.floor(rnd() * 16), p = TD3.emptyPattern(length); p.triplet = rnd() < 0.2;
   for (const s of p.steps) { const r = rnd(); s.mode = r < 0.65 ? 'note' : r < 0.8 ? 'tie' : 'rest'; s.note = 36 + Math.floor(rnd() * 12); s.accent = rnd() < 0.3; s.slide = rnd() < 0.35; }
   TD3.normalize(p);
-  const swing = p.triplet || rnd() < 0.4 ? 50 : 50 + Math.floor(rnd() * 26), channel = Math.floor(rnd() * 16), want = [];
+  const swing = p.triplet || rnd() < 0.4 ? 50 : 50 + Math.floor(rnd() * 26), channel = Math.floor(rnd() * 16), VEL = { n: 1 + Math.floor(rnd() * 90), a: 91 + Math.floor(rnd() * 37) }, want = [];
   const S = { edit: p, channel, outNotes: new Map(), syncOut: { send: (d, t) => want.push([t / 24000, ...d]) }, mode: '' };
-  const page = new Function('S', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'exact', 'tickMs', 'player', 'draw', 'syncNotesOff', 'save', '$', code + '\nreturn soloStep;')(
-    S, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => 0 }, { worker: null, q: [] }, () => 1000, {}, () => {}, () => {}, () => {}, () => ({}));
+  const page = new Function('S', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'exact', 'tickMs', 'player', 'draw', 'syncNotesOff', 'save', '$', 'VEL', code + '\nreturn soloStep;')(
+    S, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => 0 }, { worker: null, q: [] }, () => 1000, {}, () => {}, () => {}, () => {}, () => ({}), VEL);
   page([0xFA], 0);
-  const l = TD3SYNC.loopNotes(TD3, p, channel);
+  const l = TD3SYNC.loopNotes(TD3, p, channel, VEL);
   for (let n = 0; n < 6 * l.ticks; n++) page(n ? [0xF8] : Object.assign([0xF8], { first: true }), n * 1000);
   lines.push(`${l.ticks} ${p.triplet ? 0.5 : swing / 100} ${l.notes.length}`, ...l.notes.map(e => e.join(' ')), want.length, ...want.map(e => e.join(' ')));
 }

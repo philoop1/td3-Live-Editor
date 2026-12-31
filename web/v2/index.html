@@ -115,8 +115,9 @@
   /* Config: tempo and ports, big enough for a finger */
   #cfgTempo, #cfgMidi { font-size: 16px; }
   #cfgTempo button, #cfgTempo select, #cfgTempo input[type=number], #cfgMidi select { min-height: 44px; padding: 6px 12px; }
-  #cfgTempo .swg { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
-  #cfgTempo .swg input { flex: 1; height: 32px; }
+  #cfgTempo .swg, #cfgMidi .vel { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
+  #cfgTempo .swg input, #cfgMidi .vel input { flex: 1; height: 32px; }
+  .vel span { min-width: 8.5em; }
   #bpmWrap:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
   #bpm { width: 104px; text-align: center; touch-action: pinch-zoom; appearance: textfield; -moz-appearance: textfield; }
   #bpm::-webkit-inner-spin-button { display: none; }
@@ -127,9 +128,9 @@
   .cfgG small { display: block; color: var(--dim); font-size: 12px; }
   .cfgG input[type=checkbox] { width: 24px; height: 24px; margin: 0; accent-color: var(--note); }
   @media (max-width: 560px) { .cfgG { grid-template-columns: 62px minmax(0, 1fr) 72px 48px; gap: 10px 8px; } }
-  .swg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .swg input { width: 80px; padding: 0; accent-color: var(--note); }
-  .swg b { min-width: 2.7em; font-weight: 500; }
+  .swg, .vel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .swg input, .vel input { width: 80px; padding: 0; accent-color: var(--note); }
+  .swg b, .vel b { min-width: 2.7em; font-weight: 500; }
   .libBank .tile .tn { align-items: center; }
   .libBank .lpv { min-height: 0; padding: 0 5px; font-size: 11px; line-height: 17px; color: var(--text); }
   @media (pointer: coarse) { .libBank .lpv { padding: 0 8px; line-height: 24px; font-size: 13px; } }
@@ -248,12 +249,12 @@
     input[type=checkbox] { min-height: 0; width: 18px; height: 18px; vertical-align: middle; }   /* in line with its label */
     .cell button { min-height: 30px; font-size: 13px; }
     /* sliders: the finger takes hold anywhere on them, see fingerSlide */
-    .rnRow, .swg { touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    .rnRow input, .swg input { pointer-events: none; }
+    .rnRow, .swg, .vel { touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .rnRow input, .swg input, .vel input { pointer-events: none; }
     .rnRow { height: 60px; }
     .rnRow input::-webkit-slider-thumb { height: 60px; }
     .rnRow .rnLab { top: 0; height: 60px; } .rnRow output { top: 19px; }
-    .swg { min-height: 44px; }
+    .swg, .vel { min-height: 44px; }
   }
   /* phone: less padding, tighter cells */
   @media (max-width: 820px) {
@@ -463,6 +464,8 @@
       <span>Notes out<small>synth</small></span><select id="syncOutSel" aria-label="Notes out" title="Another synth or program: it gets the notes of the pattern in the editor, with or without a TD-3"></select><select id="chSel" aria-label="Channel of the notes" title="MIDI channel of the notes"></select><input id="syncOutClk" type="checkbox" aria-label="Clock to the notes port" title="Start, stop and clock go to this port too">
       <span>Sync out<small>drums</small></span><select id="clockOutSel" aria-label="Sync out" title="A drum machine: it gets start, stop and clock, no notes"></select><span class="muted">no notes</span><span class="muted">always</span>
     </div>
+    <label class="vel" title="How hard the notes without accent are played on Notes out"><span>Velocity normal</span><input id="velN" type="range" min="1" max="127" step="1"><b></b></label>
+    <label class="vel" title="How hard the notes with accent are played on Notes out"><span>Velocity accent</span><input id="velA" type="range" min="1" max="127" step="1"><b></b></label>
     <p id="midiHint" class="warn" hidden></p>
   </div>
 </div>
@@ -1830,11 +1833,13 @@ function syncNotesOff(t) {
   if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0], t); if (again) S.syncOut.send([st, n, 0], performance.now() + 300); } catch (e) { /* port gone */ }
   S.outNotes.clear();
 }
+const VEL = (v => { const num = (x, d) => Number.isInteger(x) && x > 0 && x < 128 ? x : d, a = num(v.a, 127); return { a, n: Math.min(a, num(v.n, 80)) }; })(load('td3.vel') || {});
 function syncOutNote(d) {
   const on = (d[0] & 0xF0) === 0x90 && d[2] > 0, k = (d[0] & 15) * 128 + d[1];
   if (!on && !S.outNotes.has(k)) return;
   if (on) S.outNotes.set(k, [0x80 | d[0] & 15, d[1]]); else S.outNotes.delete(k);
-  S.syncOut.send(Array.from(d));
+  // the TD-3 itself plays 80, with accent 112
+  S.syncOut.send(on ? [d[0], d[1], d[2] > 96 ? VEL.a : VEL.n] : Array.from(d));
 }
 $('syncOutSel').onchange = () => {
   const p = S.midi.outputs.get($('syncOutSel').value);
@@ -1930,12 +1935,12 @@ function linkStart(t) {
 if (HOST) {
   // The host has the tempo and the beat, like Link with somebody else there; Play and Stop go to the app
   LK = TD3SYNC.Link();
-  const keys = ['td3.scale', 'td3.swing', 'td3.outCh', 'td3.rnd'];
+  const keys = ['td3.scale', 'td3.swing', 'td3.vel', 'td3.outCh', 'td3.rnd'];
   let told = '';
   const hostPush = () => {
     const page = { 'td3.edit': JSON.stringify(S.edit) };
     for (const k of keys) { const v = localStorage.getItem(k); if (v != null) page[k] = v; }
-    const l = TD3SYNC.loopNotes(TD3, S.edit, S.channel);
+    const l = TD3SYNC.loopNotes(TD3, S.edit, S.channel, VEL);
     const o = { cmd: 'host', mute: SG.mode === 'solo', ticks: l.ticks, swing: S.edit.triplet ? 0.5 : SW.v / 100, notes: l.notes, page };
     const now = JSON.stringify(o); if (now === told) return;
     told = now; HOST.post(o);
@@ -2123,6 +2128,14 @@ document.querySelectorAll('.swg input').forEach(i => {
 });
 swingShow();
 document.querySelectorAll('.swg').forEach(l => fingerSlide(l, l.querySelector('input')));
+// Velocity of the notes on Notes out: a pattern knows only with and without accent. Normal is never above Accent
+function velShow() { for (const k of ['N', 'A']) { const f = $('vel' + k); f.value = VEL[k.toLowerCase()]; f.parentNode.querySelector('b').textContent = f.value; } }
+$('velN').oninput = () => { VEL.n = Math.min(VEL.a, Number($('velN').value)); save('td3.vel', VEL); velShow(); };
+$('velA').oninput = () => { VEL.a = Math.max(VEL.n, Number($('velA').value)); save('td3.vel', VEL); velShow(); };
+$('velN').ondblclick = () => { $('velN').value = 80; $('velN').oninput(); };
+$('velA').ondblclick = () => { $('velA').value = 127; $('velA').oninput(); };
+document.querySelectorAll('.vel').forEach(l => fingerSlide(l, l.querySelector('input')));
+velShow();
 function tickMs() {
   if (SG.clock) return SG.clock.per || 0;
   return 2500 / (!player && S.sync && S.sync.tempo.bpm(performance.now()) || Number($('bpm').value) || 120);
@@ -2164,7 +2177,7 @@ function soloStep(d, t) {
     if (r.on != null) {
       soloOff(o => o.note === r.on, t);
       if (r.old != null && !r.slide) soloNote(0x80, r.old, 0, t);
-      soloNote(0x90, r.on, r.accent ? 127 : 80, t);
+      soloNote(0x90, r.on, r.accent ? VEL.a : VEL.n, t);
       if (r.slide) solo.off.push({ note: r.old, left: 1 });
     }
     if (r.gate) solo.off.push({ note: r.off, left: Math.round(st / 2) });
@@ -4077,6 +4090,7 @@ const HELP = {
   '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
   '#bpmWrap': ['BPM', 'The tempo of Play in the editor. With a finger: up and down on the number or the arrows. Tap an arrow = one step, hold it = on and on, tap the number = type.'],
   '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
+  '.vel': ['Velocity', 'How hard the notes on the Notes output are played: without and with accent. Normal cannot go above accent. Double click = 80 and 127. The TD-3 itself does not change.'],
   '#chSel': ['Channel of the notes', 'The MIDI channel of the notes on the Notes output. The other synth must listen to the same one.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],

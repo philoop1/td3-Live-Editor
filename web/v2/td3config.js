@@ -34,7 +34,7 @@
     { key: 'pol', idx: 6, cmd: 0x19, name: 'Trigger polarity', lo: 0, hi: 1, names: ['Fall', 'Rise'] },
     { key: 'rate', idx: 7, cmd: 0x1A, name: 'Trigger rate', lo: 0, hi: 3, names: ['1 PPS', '2 PPQ', '24 PPQ', '48 PPQ'] },
     { key: 'clock', idx: 8, cmd: 0x1B, name: 'Clock source', lo: 0, hi: 3, names: ['Internal', 'MIDI DIN', 'MIDI USB', 'TRIG'] },
-    { key: 'accent', idx: 9, cmd: 0x1C, name: 'Accent velocity', lo: 0, hi: 127, fmt: v => String(v) },
+    { key: 'accent', idx: 9, cmd: 0x1C, name: 'Accent from velocity (in)', lo: 0, hi: 127, fmt: v => String(v) },
   ];
   const SET_CMDS = new Set(SETTINGS.filter(s => s.cmd).map(s => s.cmd));
 
