@@ -631,16 +631,17 @@ function draw() {
       t.textContent = TD3.noteName(n);
     }
   }
+  const yTop = y(Math.floor(hi)) - semi / 2, yEnd = y(Math.ceil(lo)) + semi / 2;   // the step lines end with the top and bottom row
   for (let i = 0; i <= cols; i++) {
     const edge = S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
-    el('line', { x1: x(i), x2: x(i), y1: top - 6, y2: bottom + 8, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
+    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
   }
-  if (L < cols) el('rect', { x: x(L), y: top - 6, width: x(cols) - x(L), height: bottom - top + 14, fill: '#0c0f14', opacity: .6 }, svg);
+  if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
     const t = el('text', { x: x(sl.off) + 6, y: top + 13, fill: '#c3ccda', 'font-size': 13, 'font-weight': 600 }, svg);
     t.textContent = slotName(sl.g, sl.p);
   });
-  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: top - 6, width: w, height: bottom - top + 14, fill: 'var(--play)' }, svg);
+  if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
   S.slideLines = [];                             // the orange lines, for clicking them away
   const at = k => p.steps[((k % L) + L) % L];
