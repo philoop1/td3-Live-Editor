@@ -1,0 +1,56 @@
+// drives the sequencer patch in Max alone, see test_seq.py
+inlets = 1; outlets = 5;
+const res = { checks: {}, info: {} };
+let cur = null, dir = '', dict = null;
+const step = (note, accent) => ({ mode: note ? 'note' : 'rest', note: note || null, accent: !!accent, slide: false });
+const steps = Array.from({ length: 16 }, () => step());
+steps[0] = step(36, 1); steps[2] = step(48); steps[4] = step(43); steps[5] = { mode: 'tie', note: null, accent: false, slide: false }; steps[8] = step(36, 1); steps[11] = step(39);
+const page = { 'td3.edit': JSON.stringify({ length: 16, triplet: false, steps }), 'td3.swing': '50', 'td3.vel': '{"a":127,"n":80}' };
+function rec(p, v, t) { if (cur) res[cur].push([p, v, t]); }
+const part = n => { cur = n; if (n) res[n] = []; };
+const at = (s, f) => { const t = new Task(() => { try { f(); } catch (e) { res.info.error = String(e) + e.stack; } }, this); t.schedule(s * 1000); keepT.push(t); };
+const keepT = [];
+const state = () => JSON.parse(decodeURIComponent(dict.get('state') || '{}'));
+const js = s => outlet(4, 'executejavascript', s);
+function tdict(a, name) { dict = new Dict(name || a); }
+function tpath() { }
+function testout(k, v) { res.info[k] = v; }
+function pageready() { res.info.ready = true; }
+function anything() { }
+const check = (k, f) => { try { res.checks[k] = f(); } catch (e) { res.checks[k] = String(e); } };
+function loadbang() {
+  at(0.3, () => { const d = new Dict('x1td3state'); d.set('state', encodeURIComponent(JSON.stringify(page))); dir = this.patcher.filepath.replace(/\\/g, '/').replace(/[^/]*$/, ''); outlet(2, 'bang'); });
+  at(0.6, () => { outlet(0, 'tempo', 120); outlet(0, 0); outlet(3, 'open'); });
+  at(2.5, () => { part('straight'); outlet(0, 1); });
+  at(8, () => { part(null); outlet(1, 'swing', 62); });
+  at(8.4, () => part('swing'));
+  at(13, () => { check('swing is kept for the set', () => state()['td3.swing'] === '62'); outlet(1, 'play'); });
+  at(13.3, () => part('silent'));
+  at(14.3, () => { outlet(1, 'play'); part('again'); });
+  at(19, () => outlet(0, 0));
+  at(19.5, () => part('stopped'));
+  at(20.2, () => { part('free'); outlet(1, 'play'); });
+  at(25, () => outlet(1, 'play'));
+  at(25.4, () => {
+    part(null);
+    check('Mutate and Randomize change the pattern, kept for the set', () => {
+      const a = state()['td3.edit']; res.info.start = a; outlet(1, 'mutate'); const b = state()['td3.edit']; outlet(1, 'randomize'); const c = state()['td3.edit'];
+      res.info.rolled = c; return a !== b && b !== c;
+    });
+  });
+  at(26.2, () => js(`(function(){var o=function(k,v){window.max.outlet('testout',k,v)};try{o('page',encodeURIComponent(JSON.stringify(S.edit)));o('swing',SW.v);o('undo',H().undo.length);o('out',S.syncOut&&S.syncOut.name);
+    Object.assign(S.edit.steps[1],{mode:'note',note:40});changed();download('Test.syx',new Uint8Array([240,1,2,247]));}catch(e){o('jserr',String(e))}})()`));
+  at(27.2, () => {
+    const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));
+    check('the editor shows what the device rolled', () => n(decodeURIComponent(res.info.page)) === n(res.info.rolled));
+    check('an edit in the editor comes to the set', () => JSON.parse(state()['td3.edit']).steps[1].note === 40);
+    check('files are saved, bytes right', () => { const f = new File(dir + 'Files/Test.syx', 'read'); if (!f.isopen) return 'no file'; const b = f.readbytes(4), n = f.eof; f.close(); return n === 4 && Array.from(b).join() === '240,1,2,247' || n + ': ' + b; });
+      const e = () => JSON.stringify(state()['td3.edit']);
+      check('Restore brings the first pattern back', () => { outlet(1, 'restore'); const x = n(state()['td3.edit']), y = n(res.info.start); return x === y || x + ' instead of ' + y; });
+      check('Take: Restore brings the taken pattern back', () => { outlet(1, 'mutate'); const t = e(); outlet(1, 'taken'); outlet(1, 'mutate'); outlet(1, 'mutate'); outlet(1, 'restore'); return e() === t; });
+    const w = new File(dir + 'result.json', 'write', 'TEXT'), t = JSON.stringify(res);
+    if (!w.isopen) { post('cannot write ' + dir); return; }
+    for (let i = 0; i < t.length; i += 1000) w.writestring(t.slice(i, i + 1000));
+    w.close();
+  });
+}

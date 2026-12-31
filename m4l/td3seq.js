@@ -1,0 +1,159 @@
+// TD-3 Sequencer (Max for Live MIDI effect) - the part without a beat, runs in [v8].
+// The beat is made of Max objects (build_seq.py): a script runs in Max's slow thread. Here:
+//   the pattern -> [coll] (one line per tick: pitch, velocity, length in ticks; 0 = nothing)
+//   the buttons Play, Randomize, Mutate and the Swing dial, also while the editor is closed
+//   the editor in [jweb] (seqpage.js is its other end)   the Live set: [dict] holds what the editor has to find again
+// build_seq.py puts td3core, td3random, td3scale and td3sync in front: TD3, TD3RANDOM, TD3SCALE, TD3SYNC.
+inlets = 1;
+outlets = 7;   // 0 coll · 1 play path · 2 jweb · 3 notes of the editor · 4 the device's labels · 5 swing dial · 6 status line
+
+const NOTE_MIN = 24, NOTE_MAX = 60;
+const st = { edit: TD3.emptyPattern(16), page: {} };       // page: what the editor keeps, as it is in its storage
+let store = null, folder = '', ready = false, base = null, last = null;
+let bpm = 120, moving = false, raw = 0, tick = 0;          // from [transport]
+let free = false, silent = false, mute = false, shown = '';
+const parse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
+const same = (a, b) => !!a && !!b && JSON.stringify(TD3.normalize(a)) === JSON.stringify(TD3.normalize(b));
+
+// ---- the pattern for the beat
+function lines() {
+  const v = parse(st.page['td3.vel'], {}), vel = { n: v.n > 0 && v.n < 128 ? v.n : 80, a: v.a > 0 && v.a < 128 ? v.a : 127 };
+  const l = TD3SYNC.loopNotes(TD3, st.edit, 0, vel), out = Array.from({ length: l.ticks }, () => null);
+  for (const [t, s, n, v] of l.notes) {
+    if ((s & 0xF0) !== 0x90) continue;
+    let len = l.ticks;                                     // up to the next note-off of this pitch, round the loop
+    for (const [t2, s2, n2] of l.notes) if ((s2 & 0xF0) === 0x80 && n2 === n) len = Math.min(len, (t2 - t - 1 + 2 * l.ticks) % l.ticks + 1);
+    out[t % l.ticks] = [n, v, len];
+  }
+  return out;
+}
+function swingNow() { const s = Number(parse(st.page['td3.swing'], 50)); return s >= 50 && s <= 75 ? s : 50; }
+function channel() { const c = Number(parse(st.page['td3.outCh'], 0)); return c >= 0 && c < 16 ? c | 0 : 0; }
+function toBeat() {
+  const l = lines();
+  l.forEach((e, i) => e ? outlet(0, i, e[0], e[1], e[2]) : outlet(0, i, 0, 0, 0));
+  outlet(1, 'ticks', l.length);
+  outlet(1, 'swing', st.edit.triplet ? 0 : swingNow() / 50 - 1);      // 0 = straight
+  outlet(1, 'channel', channel() + 1);
+  outlet(5, 'set', swingNow());
+}
+function keep() {
+  if (store) store.set('state', encodeURIComponent(JSON.stringify(st.page)));
+}
+function pattern(p) {
+  st.edit = TD3.normalize(TD3.clonePattern(p));
+  st.page['td3.edit'] = JSON.stringify(st.edit);
+}
+
+// ---- Play. Live runs: the button silences the pattern and lets it in again. Live stands still: it plays by itself
+function gates() {
+  outlet(1, 'live', silent || mute ? 0 : 1);
+  if (!playing()) outlet(1, 'quiet');
+  label();
+}
+function playing() { return !mute && (moving ? !silent : free); }
+function play() {
+  if (moving) silent = !silent;
+  else { free = !free; outlet(1, 'free', free && !mute ? 1 : 0); }
+  gates();
+}
+function label() {
+  const now = (playing() ? 'Stop' : 'Play');
+  if (now !== shown) { shown = now; outlet(4, 'play', 'text', now); }
+}
+// 33 times a second: tempo, does Live run, its place, the last tick played
+function poll(tempo, on, ticks, t) {
+  bpm = tempo; raw = ticks; tick = t;
+  if (!!on !== moving) {
+    moving = !!on; silent = false; free = false;           // the beat has stopped the free run itself
+    outlet(1, 'free', 0);
+    gates();
+  }
+  if (ready) outlet(2, 'host', bpm, raw / 480, tick, playing() ? 1 : 0, moving ? 1 : 0);
+}
+
+// ---- Randomize, Mutate, Swing on the device
+function env() {
+  const o = parse(st.page['td3.scale'], {}), f = TD3SCALE.FAMILIES.find(x => x.key === o.key), g = f && f.groups[o.g], c = g && TD3SCALE.choices(g)[o.d];
+  const cust = Array.isArray(o.cust) && o.cust.length && o.cust.every(x => x >= 0 && x < 12) ? o.cust : null;
+  return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
+}
+function first() { const f = parse(st.page['td3.first'], null); return f && Array.isArray(f.steps) ? TD3.normalize(f) : null; }
+function roll(mode) {
+  if (!first()) st.page['td3.first'] = JSON.stringify(st.edit);
+  const set = parse(st.page['td3.rnd'], {});
+  if (!same(st.edit, last) || !base || base.length !== st.edit.length) base = TD3.clonePattern(st.edit);     // edited since: mutate from here
+  pattern(mode === 'mutate' ? TD3RANDOM.mutate(st.edit, TD3RANDOM.clean(set.mutate, 'mutate'), env(), base) : TD3RANDOM.roll(st.edit, TD3RANDOM.clean(set.new, 'new'), env()));
+  last = TD3.clonePattern(st.edit);
+  fresh();
+}
+function fresh() { toBeat(); keep(); if (ready) toPage('edit', st.edit); }
+// Restore: back to the first pattern. Take: this one is the first one from now on
+function restore() { const f = first(); if (!f || same(f, st.edit)) { say('this is the first pattern'); return; } pattern(f); base = null; fresh(); say('the first pattern is back'); }
+function taken() {
+  st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep(); say('kept, Restore brings it back');
+  if (ready) toPage('first', st.edit);
+}
+function say(t) { outlet(6, 'set', t); }
+function randomize() { roll('new'); }
+function mutate() { roll('mutate'); }
+function swing(v) {
+  if (Math.round(v) === swingNow()) return;
+  st.page['td3.swing'] = String(Math.round(v));
+  toBeat(); keep();
+  if (ready) toPage('swing', Math.round(v));
+}
+
+// ---- the Live set
+function dictionary(name) {                                // comes when the device is there, with the set's content in it
+  store = new Dict(name);
+  const s = store.get('state');
+  if (typeof s === 'string' && s) take(parse(decodeURIComponent(s), {}));
+  toBeat(); gates();
+  if (folder) load();
+}
+function take(page) {
+  for (const k of Object.keys(page)) if (k.startsWith('td3.') && typeof page[k] === 'string') st.page[k] = page[k];
+  const e = parse(st.page['td3.edit'], null);
+  if (e && Array.isArray(e.steps)) { try { st.edit = TD3.normalize(e); } catch (x) { /* keep the pattern there is */ } }
+}
+
+// ---- the editor
+const CHUNK = 1500;
+function toPage(kind, o) {
+  const s = encodeURIComponent(JSON.stringify(o)), n = Math.ceil(s.length / CHUNK);
+  for (let i = 0; i < n; i++) outlet(2, 'part', kind, i, n, 'x' + s.slice(i * CHUNK, (i + 1) * CHUNK));
+}
+function path(f) { folder = String(f).replace(/\\/g, '/').replace(/[^/]*$/, ''); }     // of the device
+function load() {
+  ready = false;
+  outlet(2, 'url', 'file:///' + encodeURI(folder + 'web/v2/index.html') + '?maxseq#' + encodeURIComponent(JSON.stringify(st.page)));
+}
+let parts = [];
+function page(kind, i, n, s) {
+  if (i === 0) parts = [];
+  parts[i] = String(s).slice(1);
+  if (i < n - 1) return;
+  const o = parse(decodeURIComponent(parts.join('')), null);
+  if (!o) return;
+  if (kind === 'host') {
+    const m = !!o.mute;
+    take(o.page); toBeat(); keep();
+    if (m !== mute) { mute = m; if (!moving) outlet(1, 'free', free && !mute ? 1 : 0); gates(); }
+  } else if (kind === 'save') saveFile(o);
+}
+function pageready() { ready = true; say('editor ready'); }
+function press() { play(); }
+function note(s, k, v, delay) { outlet(3, s, k, v, delay); }
+function noteclear() { outlet(1, 'noteclear'); }
+function saveFile(o) {
+  const name = String(o.name).replace(/[\\/:*?"<>|]/g, '_'), dot = name.lastIndexOf('.');
+  let f = folder + 'Files/' + name;
+  for (let k = 2; k < 1000 && there(f); k++) f = folder + 'Files/' + (dot > 0 ? name.slice(0, dot) + ' ' + k + name.slice(dot) : name + ' ' + k);
+  const w = new File(f, 'write', 'TEXT');
+  const ok = w.isopen;
+  if (ok) { for (let i = 0; i < o.d.length; i += 512) w.writebytes(o.d.slice(i, i + 512)); w.eof = o.d.length; w.close(); }
+  toPage('saved', { ok: !!ok, path: f });
+}
+function there(f) { const r = new File(f, 'read'), ok = r.isopen; if (ok) r.close(); return ok; }
+function anything() { }                                    // onloadstart, title ... of [jweb]

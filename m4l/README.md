@@ -1,3 +1,22 @@
+# TD-3 Sequencer for Max for Live (Live 12.2 or newer, Max 9)
+
+The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same track. No second track, no "MIDI From".
+
+- **Play / Stop:** the pattern runs in Live's beat and starts and stops with Live. While Live runs, the button silences it
+  and lets it in again; while Live stands still, it plays the pattern by itself.
+- **Randomize**, **Mutate** and **Swing** work with the editor closed, too, and can be mapped to MIDI controls.
+- **Take** keeps the pattern as it is now, **Restore** brings it back (without Take: the pattern it all started from).
+- **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
+- Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
+- Notes on the track pass through. The device does not talk to a TD-3: use the VST plug-in for that.
+
+Build and install: `python m4l/build_seq.py` (makes `m4l/dist/TD-3 Sequencer` and copies it to the User Library, `Presets/MIDI
+Effects/Max MIDI Effect/TD-3 Sequencer`; the `.amxd` needs the files beside it). The beat is made of Max objects (`beat()` in
+`build_seq.py`), `td3seq.js` does the rest, `seqpage.js` joins the editor to it. Test in Max alone, without Live and without a
+MIDI output: `python m4l/test_seq.py`.
+
+---
+
 # TD-3 Live Pattern for Max for Live (Live 12)
 
 Two Max MIDI Effects, built by `build_device.py` from Live's own Max MIDI Effect template and

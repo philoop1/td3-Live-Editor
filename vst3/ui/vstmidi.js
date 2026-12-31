@@ -48,6 +48,7 @@
   // ---- Live as the host. The Live set has its own pattern; the rest is shared by the project
   var kept = window.__host || {};
   try {
+    if (kept['td3.edit']) localStorage.removeItem('td3.first');      // another set's
     Object.keys(kept).forEach(function (k) { if (k.indexOf('td3.') === 0) localStorage.setItem(k, kept[k]); });
     localStorage.setItem('td3.syncOut', JSON.stringify({ id: live.id, name: live.name }));
     localStorage.setItem('td3.syncOutNotes', 'true'); localStorage.setItem('td3.syncOff', 'true');
