@@ -516,6 +516,7 @@ int main(int argc, char** argv)
         bool loaded = false, bridge = false, standIn = false, portLine = false;
         if (ed)
         {
+            const auto opened = juce::Time::getMillisecondCounter();
             ed->addToDesktop(0);   // WebView2 needs a real window
             ed->setVisible(true);
             for (int i = 0; i < 100 && !(loaded && bridge); ++i)
@@ -531,6 +532,8 @@ int main(int argc, char** argv)
                     portLine = log.loadFileAsString().contains("port: ");
                 }
             }
+            // the plugin takes a size in the first 1.5 s for the host's: a page that loads fast must not make us drag too early
+            while (juce::Time::getMillisecondCounter() - opened < 2000) juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
             ed->setSize(1200, 650);   // dragged by the user ...
             juce::MessageManager::getInstance()->runDispatchLoopUntil(1200);   // ... and held
 
