@@ -50,7 +50,11 @@ function loadbang() {
   at(t + .3, () => {
     check('notes on the track come through as late as the rest (12 ms)', () => Math.abs(through - sent - 12) < 3 || through - sent);
     res.info.through = through - sent;
-    check('the pattern stays as it is written', () => { const s = JSON.parse(decodeURIComponent(dict.get('state') || '{}'))['td3.edit'] || ''; return !s || s.startsWith('{') || s.split('|').slice(1, 17).join() === steps.map(x => x.mode[0] + (x.note == null ? '' : x.note) + (x.slide ? 's' : '')).join() || s; });
+    outlet(1, 'taken');                                   // has the device write its state; the pattern itself is not touched
+    check('the pattern stays as it is written', () => {
+      const s = JSON.parse(decodeURIComponent(dict.get('state') || '{}'))['td3.edit'] || 'nothing saved', bare = x => x[0] === 't' ? 't' : x;      // a tie may carry the pitch it holds
+      return s.split('|').slice(1, 17).map(bare).join() === steps.map(x => bare(x.mode[0] + x.note + (x.slide ? 's' : ''))).join() || s;
+    });
     const w = new File(dir + 'result.json', 'write', 'TEXT'), j = JSON.stringify(res);
     for (let i = 0; i < j.length; i += 1000) w.writestring(j.slice(i, i + 1000));
     w.close();
