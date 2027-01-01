@@ -120,14 +120,28 @@
   #scaleBtn { font-weight: 600; display: inline-flex; gap: 6px; max-width: 290px; }
   #scaleName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Config: tempo and ports, big enough for a finger */
-  #cfgTempo, #cfgMidi { font-size: 16px; }
+  #cfgTd, #cfgTempo, #cfgMidi, #cfgPlay { font-size: 16px; }
+  #tdBtn { min-width: 170px; min-height: 44px; font-weight: 600; } #tdBtn.on, .vel .rnd.on { background: var(--note); color: #0b0e13; border-color: var(--note); } #cfgTd .row { gap: 12px 22px; }
   #cfgTempo button, #cfgTempo select, #cfgTempo input[type=number], #cfgMidi select { min-height: 44px; padding: 6px 12px; }
-  #cfgTempo .swg, #cfgMidi .vel { display: flex; gap: 12px; margin-top: 14px; max-width: 620px; }
-  #cfgTempo .swg input, #cfgMidi .vel input { flex: 1; height: 32px; }
-  .vel span { min-width: 8.5em; }
-  #cfgMidi.velNums .vel { display: inline-flex; margin-right: 28px; } #cfgMidi.velNums .vel span { min-width: 0; } #cfgMidi.velNums .vel b { display: none; }
-  #cfgMidi.velNums .vel input { flex: none; width: 84px; height: 40px; text-align: center; padding: 4px 6px; cursor: ns-resize; }
-  #cfgMidi.velNums .vel input:focus { cursor: text; }
+  #cfgPlay :is(.swg, .vel) { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) 5.2em 64px; gap: 12px; align-items: center; margin-top: 8px; max-width: 700px; min-height: 44px; }
+  #cfgPlay :is(.swg, .vel) > input { width: 100%; height: 32px; margin: 0; } #cfgPlay [hidden] { display: none; } #cfgPlay b { text-align: right; }
+  .vel .rnd { min-height: 40px; font-weight: 600; }
+  @media (max-width: 640px) {       /* a phone: the sliders in a row of their own */
+    #cfgPlay :is(.swg, .vel) { grid-template-columns: minmax(0, 1fr) 5.2em 64px; row-gap: 2px; } #cfgPlay :is(.swg, .vel) > :is(input, .win) { grid-row: 2; grid-column: 1 / -1; }
+  }
+  #cfgPlay.velNums .vel:not(.r) b { visibility: hidden; }
+  #cfgPlay.velNums .vel > input { width: 84px; height: 40px; text-align: center; padding: 4px 6px; cursor: ns-resize; }
+  #cfgPlay.velNums .vel > input:focus { cursor: text; }
+  /* a slider with two points (RND): take one, or the band between them to move both */
+  .win { position: relative; height: 40px; cursor: pointer; touch-action: pan-y pinch-zoom; --w: calc(100% - 22px); }
+  .win::before, .win i { content: ""; position: absolute; top: 17px; height: 6px; border-radius: 3px; }
+  .win::before { left: 0; right: 0; background: #56627a; }
+  .win i { background: var(--note); left: calc(11px + var(--w) * var(--lo)); width: calc(var(--w) * (var(--hi) - var(--lo))); } .vel[data-k=a] .win i { background: var(--accent); }
+  .vel .win input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .win input::-webkit-slider-runnable-track { background: none; } .win input::-moz-range-track { background: none; }
+  .win input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #e6ecf5; border: 3px solid var(--note); }
+  .win input::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #e6ecf5; border: 3px solid var(--note); }
+  .vel[data-k=a] .win input::-webkit-slider-thumb { border-color: var(--accent); } .vel[data-k=a] .win input::-moz-range-thumb { border-color: var(--accent); }
   body.numDrag, body.numDrag * { cursor: ns-resize !important; user-select: none; }
   #bpmWrap:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
   #bpm { width: 104px; text-align: center; touch-action: pinch-zoom; appearance: textfield; -moz-appearance: textfield; }
@@ -305,6 +319,7 @@
   .noTd :is(#midiState, #runState, #td3cfgView, #verBtn, #instantWrap, #readAllBtn, #backupAllBtn, #backupSqsBtn, #loadAllBtn, #ovUndoBtn, #ovRedoBtn, #tkRead, #tkWrite, #libSlot, #sgSide, #sgSlot),
   .noTd label:has(> :is(#autoWrite, #autoLoad, #libTd, #sgGrp)), .noTd #libSets :is([data-k="td3"], [data-k="write"]) { display: none !important; }
   .noTd #restoreBtn { border-radius: 6px; }
+  .tdOff :is(#tabFw, .cfgG > :nth-child(n + 5):nth-child(-n + 12)) { display: none !important; }      /* the switch in Config */
 </style>
 </head>
 <body>
@@ -463,6 +478,10 @@
   <div id="tkBars"></div>
 </div>
 <div id="configView" hidden>
+  <div class="panel" id="cfgTd" hidden>
+    <h2>TD-3</h2>
+    <div class="row"><button id="tdBtn">Search for TD-3</button><span id="tdText"></span></div>
+  </div>
   <div class="panel" id="cfgTempo">
     <h2>Tempo</h2>
     <div class="row">
@@ -473,7 +492,6 @@
       <label id="syncWrap" title="Another program starts and stops the TD-3 and gives the tempo: its MIDI clock comes in here (Ableton: through a loopMIDI port) and goes on to all outputs">From <select id="syncSel"></select></label>
       <span id="syncState" class="muted"></span>
     </div>
-    <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight">Swing <input type="range" min="50" max="75" step="1"><b></b></label>
   </div>
   <div id="cfgMidi" class="panel">
     <h2>MIDI</h2>
@@ -484,9 +502,13 @@
       <span>Notes out<small>synth</small></span><select id="syncOutSel" aria-label="Notes out" title="Another synth or program: it gets the notes of the pattern in the editor, with or without a TD-3"></select><select id="chSel" aria-label="Channel of the notes" title="MIDI channel of the notes"></select><input id="syncOutClk" type="checkbox" aria-label="Clock to the notes port" title="Start, stop and clock go to this port too">
       <span>Sync out<small>drums</small></span><select id="clockOutSel" aria-label="Sync out" title="A drum machine: it gets start, stop and clock, no notes"></select><span class="muted">no notes</span><span class="muted">always</span>
     </div>
-    <label class="vel" title="How hard the notes without accent are played on Notes out"><span>Velocity normal</span><input id="velN" type="range" min="1" max="127" step="1"><b></b></label>
-    <label class="vel" title="How hard the notes with accent are played on Notes out"><span>Velocity accent</span><input id="velA" type="range" min="1" max="127" step="1"><b></b></label>
     <p id="midiHint" class="warn" hidden></p>
+  </div>
+  <div id="cfgPlay" class="panel">
+    <h2>Swing and velocity</h2>
+    <label class="swg" title="Swing: every second 16th comes later. 50 % = straight, 66 % = triplet feel. Triplet patterns stay straight"><span>Swing</span><input type="range" min="50" max="75" step="1"><b></b></label>
+    <div class="vel" data-k="n" title="How hard the notes without accent are played on Notes out"><span>Velocity normal</span><input id="velN" type="range" min="1" max="127" step="1" aria-label="Velocity normal"><span class="win" hidden><i></i><input type="range" min="1" max="127" step="1" aria-label="Velocity normal, softest"><input type="range" min="1" max="127" step="1" aria-label="Velocity normal, loudest"></span><b></b><button class="rnd" title="Every note gets a velocity of its own, somewhere between the two points">RND</button></div>
+    <div class="vel" data-k="a" title="How hard the notes with accent are played on Notes out"><span>Velocity accent</span><input id="velA" type="range" min="1" max="127" step="1" aria-label="Velocity accent"><span class="win" hidden><i></i><input type="range" min="1" max="127" step="1" aria-label="Velocity accent, softest"><input type="range" min="1" max="127" step="1" aria-label="Velocity accent, loudest"></span><b></b><button class="rnd" title="Every note gets a velocity of its own, somewhere between the two points">RND</button></div>
   </div>
 </div>
 <div id="td3cfgView" class="panel" hidden></div>
@@ -2015,6 +2037,8 @@ $('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); chang
 $('rotR').onclick = () => { S.edit = TD3.rotate(S.edit, -1); S.sel.clear(); changed(); };
 
 // ---------- MIDI ----------
+const TD = { sw: !window.TD3_IN_VST && !MAXSEQ, off: false, say: '' };
+TD.off = TD.sw && load('td3.tdOff') === true;
 function midiHint(t) { $('midiHint').textContent = t || ''; $('midiHint').hidden = !t; }
 // requestMIDIAccess can hang when the browser's MIDI service is stuck (e.g. after a crash)
 setTimeout(() => { if (!S.midi && navigator.requestMIDIAccess && !/no MIDI/.test($('midiState').textContent))
@@ -2026,19 +2050,44 @@ function fillPorts() {
     for (const p of ports.values()) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
   }
   const pick = (sel, keep, ports) => {
+    if (TD.off) return;
     if (keep && [...ports.keys()].includes(keep)) sel.value = keep;
     else { const td = [...ports.values()].find(p => /td-?3/i.test(p.name)); if (td) sel.value = td.id; }
   };
   pick($('inSel'), keepIn, S.midi.inputs); pick($('outSel'), keepOut, S.midi.outputs);
   syncPorts();
   const td = [...S.midi.outputs.values()].some(p => /td-?3/i.test(p.name));
-  midiHint(td ? '' : S.midi.outputs.size ? 'No TD-3 among the MIDI ports. Is it plugged in? Another program (SynthTribe, the flasher, a second tab with this page) may hold it: close that, unplug and plug in the TD-3.'
+  midiHint(td || TD.off ? '' : S.midi.outputs.size ? 'No TD-3 among the MIDI ports. Is it plugged in? Another program (SynthTribe, the flasher, a second tab with this page) may hold it: close that, unplug and plug in the TD-3.'
     : 'The browser lists no MIDI ports at all. Plug in the TD-3; if it is plugged in, close other MIDI programs and Opera completely, replug it and start again.');
   bindPorts();
 }
+// The TD-3 is optional: off = the app is a sequencer, its port stays free and everything that needs a TD-3 is gone.
+// In the PC plug-in and in Max the switch is not here (vstmidi.js has its own)
+function tdShow() {
+  if (!TD.sw) return;
+  const b = $('tdBtn'), there = !!(S.input && S.output);
+  $('cfgTd').hidden = false;
+  document.body.classList.toggle('noTd', TD.off); document.body.classList.toggle('tdOff', TD.off);
+  b.textContent = TD.off ? 'Search for TD-3' : there ? 'TD-3 connected' : 'Searching …'; b.classList.toggle('on', !TD.off); b.setAttribute('aria-pressed', !TD.off);
+  b.title = TD.off ? 'Click: looks for a TD-3 on USB' : 'Click: off. The app is a sequencer only, the port is free for other programs';
+  $('tdText').textContent = TD.say || (TD.off ? 'Off: the app is a sequencer. Editor, Librarian and songs work without a TD-3.' : '');
+}
+$('tdBtn').onclick = () => {
+  TD.say = '';
+  if (!TD.off) {
+    // the slot a song plays through must get its old pattern back first
+    if (SG.backup || SG.restoring || SG.follower && SG.mode !== 'solo') { TD.say = 'A song uses a slot of the TD-3: stop it first, then the slot gets its old pattern back.'; tdShow(); return; }
+    if (TD3FW.busy()) { TD.say = 'The firmware is being written.'; tdShow(); return; }
+    if (player) stopPlay();
+    else if (S.output && S.sync && S.sync.in.td === 'play') S.output.send([0xFC]);
+  }
+  TD.off = !TD.off; save('td3.tdOff', TD.off);
+  if (TD.off) $('inSel').value = $('outSel').value = '';
+  if (S.midi) fillPorts(); else midiPill();
+};
 // the MIDI pill shows only when something is wrong; the firmware pill next to it says that all is well
 function midiPill() {
-  $('midiState').hidden = !!(HOST || S.input && S.output);
+  $('midiState').hidden = !!(HOST || TD.off || S.input && S.output); tdShow();
   $('midiState').textContent = 'TD-3 not connected'; $('midiState').className = 'pill bad';
 }
 function bindPorts() {
@@ -2108,7 +2157,9 @@ function syncNotesOff(t) {
   if (S.syncOut) for (const [st, n] of S.outNotes.values()) try { S.syncOut.send([st, n, 0], t); if (again) S.syncOut.send([st, n, 0], performance.now() + 300); } catch (e) { /* port gone */ }
   S.outNotes.clear();
 }
-const VEL = (v => { const num = (x, d) => Number.isInteger(x) && x > 0 && x < 128 ? x : d, a = num(v.a, 127); return { a, n: Math.min(a, num(v.n, 80)) }; })(load('td3.vel') || {});
+// n, a: without and with accent. rn, ra = RND is on, nr, ar = its range [softest, loudest]
+const VEL = (v => { const num = (x, d) => Number.isInteger(x) && x > 0 && x < 128 ? x : d, a = num(v.a, 127), two = r => Array.isArray(r) && r.length === 2 && num(r[0]) && num(r[1]) && r[0] <= r[1] ? r : undefined;
+  return { a, n: Math.min(a, num(v.n, 80)), rn: !!v.rn && !!two(v.nr), ra: !!v.ra && !!two(v.ar), nr: two(v.nr), ar: two(v.ar) }; })(load('td3.vel') || {});
 function syncOutNote(d) {
   const on = (d[0] & 0xF0) === 0x90 && d[2] > 0, k = (d[0] & 15) * 128 + d[1];
   if (!on && !S.outNotes.has(k)) return;
@@ -2326,6 +2377,8 @@ if (navigator.requestMIDIAccess) {
   });
 } else { $('midiState').textContent = 'browser without Web MIDI (use Chrome/Edge)'; $('midiState').className = 'pill bad'; }
 
+tdShow();
+
 // reload / close: stop all MIDI traffic and close the ports before the page goes, so the browser
 // does not tear down Web MIDI while SysEx reads (every 25 ms with plus) are still in flight
 function midiShutdown() {
@@ -2406,14 +2459,47 @@ document.querySelectorAll('.swg input').forEach(i => {
 swingShow();
 document.querySelectorAll('.swg').forEach(l => fingerSlide(l, l.querySelector('input')));
 // Velocity of the notes on Notes out: a pattern knows only with and without accent. Normal is never above Accent
-function velShow() { for (const k of ['N', 'A']) { const f = $('vel' + k); f.value = VEL[k.toLowerCase()]; f.parentNode.querySelector('b').textContent = f.value; } }
+function velShow() {
+  for (const box of document.querySelectorAll('.vel')) {
+    const k = box.dataset.k, f = box.querySelector('input'), w = box.querySelector('.win'), on = VEL['r' + k], r = VEL[k + 'r'];
+    f.value = VEL[k]; f.hidden = f.disabled = on; w.hidden = !on; box.classList.toggle('r', on);
+    const b = box.querySelector('.rnd'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    box.querySelector('b').textContent = !on ? VEL[k] : r[0] === r[1] ? r[0] : r[0] + ' – ' + r[1];
+    if (on) { w.querySelectorAll('input').forEach((h, i) => { h.value = r[i]; }); w.style.setProperty('--lo', (r[0] - 1) / 126); w.style.setProperty('--hi', (r[1] - 1) / 126); }
+  }
+}
+for (const box of document.querySelectorAll('.vel')) {
+  const k = box.dataset.k, w = box.querySelector('.win'), lim = v => Math.max(1, Math.min(127, Math.round(v)));
+  const around = () => [lim(VEL[k] - 20), lim(VEL[k] + 20)], put = (a, b) => { VEL[k + 'r'] = [lim(Math.min(a, b)), lim(Math.max(a, b))]; save('td3.vel', VEL); velShow(); };
+  box.querySelector('.rnd').onclick = () => { VEL['r' + k] = !VEL['r' + k]; const r = VEL[k + 'r'] || around(); put(r[0], r[1]); };
+  w.querySelectorAll('input').forEach((h, i) => { h.oninput = () => { const r = VEL[k + 'r'].slice(); r[i] = Number(h.value); if (r[0] > r[1]) r[1 - i] = r[i]; put(r[0], r[1]); }; });      // arrow keys
+  w.ondblclick = () => put(...around());
+  // g.i: which point is held, 2 = the band between them
+  let g = null;
+  const at = ev => { const b = w.getBoundingClientRect(), edge = 11 * b.height / 40; return 1 + (ev.clientX - b.left - edge) / (b.width - 2 * edge) * 126; };
+  w.onpointerdown = ev => {
+    if (ev.button) return;
+    const v = at(ev), r = VEL[k + 'r'], d = r.map(x => Math.abs(x - v)), near = 18 * 126 / w.clientWidth;
+    const i = v > r[0] && v < r[1] && Math.min(...d) > near ? 2 : r[0] === r[1] ? (v < r[0] ? 0 : 1) : d[0] < d[1] ? 0 : 1;
+    g = { i, v, r: r.slice(), x: ev.clientX, on: false }; w.setPointerCapture(ev.pointerId);
+  };
+  w.onpointermove = ev => {
+    if (!g || !g.on && Math.abs(ev.clientX - g.x) < 3) return;
+    g.on = true;
+    const d = at(ev) - g.v, r = g.r.slice();
+    if (g.i === 2) { const m = Math.max(1 - r[0], Math.min(127 - r[1], d)); put(r[0] + m, r[1] + m); }
+    else { r[g.i] = lim(r[g.i] + d); put(r[0], r[1]); }
+  };
+  w.onpointerup = ev => { if (g && !g.on && g.i < 2 && Math.abs(g.v - g.r[g.i]) > 18 * 126 / w.clientWidth) { g.r[g.i] = g.v; put(g.r[0], g.r[1]); } g = null; };      // a click beside them: the nearer one comes
+  w.onpointercancel = () => { g = null; };
+}
 $('velN').oninput = () => { VEL.n = Math.min(VEL.a, Number($('velN').value)); save('td3.vel', VEL); velShow(); };
 $('velA').oninput = () => { VEL.a = Math.max(VEL.n, Number($('velA').value)); save('td3.vel', VEL); velShow(); };
 $('velN').ondblclick = () => { $('velN').value = 80; $('velN').oninput(); };
 $('velA').ondblclick = () => { $('velA').value = 127; $('velA').oninput(); };
 const velNums = !!window.TD3_IN_VST || MAXSEQ;   // VST and Max for Live
 if (velNums) {                                    // on the PC: numbers to type, no sliders. They count when typing is done
-  $('cfgMidi').classList.add('velNums');
+  $('cfgPlay').classList.add('velNums');
   for (const k of ['velN', 'velA']) {
     const f = $(k), take = f.oninput;
     f.type = 'number'; f.oninput = f.ondblclick = null;
@@ -2479,7 +2565,7 @@ function soloStep(d, t) {
     if (r.on != null) {
       soloOff(o => o.note === r.on, t);
       if (r.old != null && !r.slide) soloNote(0x80, r.old, 0, t);
-      soloNote(0x90, r.on, r.accent ? VEL.a : VEL.n, t);
+      soloNote(0x90, r.on, TD3SYNC.velRange(VEL, r.accent), t);
       if (r.slide) solo.off.push({ note: r.old, left: 1 });
     }
     if (r.gate) solo.off.push({ note: r.off, left: Math.round(st / 2) });
@@ -2488,11 +2574,13 @@ function soloStep(d, t) {
 }
 function soloHead(pos) { if ((!S.output || overLong()) && !player && pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); } }
 function soloOff(is, t) { solo.off = solo.off.filter(o => { if (!is(o)) return true; soloNote(0x80, o.note, 0, t); return false; }); }
-function soloNote(st, note, vel, t) {
+function soloNote(st, note, vel, t) {                      // vel: a number, or [softest, loudest]
   if (!S.syncOut) return;
   const c = S.channel & 15;
   S.outNotes.set(c * 128 + note, [0x80 | c, note]);   // all of them get a note off again when it stops
-  outLater(S.syncOut, [st | c, note, vel], t);
+  const d = [st | c, note, vel && vel.length ? TD3SYNC.velPick(vel) : vel];
+  if (vel && vel[0] < vel[1]) d.vel = vel;             // iPad: the app plays on by itself behind another app, with new ones (ios/keeper.js)
+  outLater(S.syncOut, d, t);
 }
 function send(data, t) {
   if (t == null || !exact.worker || data[0] < 0xF8) { midiOut(data, t); return; }
@@ -4417,8 +4505,9 @@ const HELP = {
   '#tempoExt': ['External sync', 'Another program (Ableton) starts and stops the TD-3 and gives the tempo. While it runs, Stop in the editor stops the TD-3 at once and Play starts it on the next 1.'],
   '#bpmWrap': ['BPM', 'The tempo of Play in the editor. With a finger: up and down on the number or the arrows. Tap an arrow = one step, hold it = on and on, tap the number = type.'],
   '#outSel': ['TD-3 out', 'The MIDI output to the TD-3: patterns, start, stop and clock.'],
-  '.vel': ['Velocity', 'How hard the notes on the Notes output are played: without and with accent. Normal cannot go above accent. ' + (velNums ? 'Click and type a number, or drag it up and down (Shift: slowly).' : 'Double click = 80 and 127.') + ' The TD-3 itself does not change.'],
+  '.vel': ['Velocity', 'How hard the notes on the Notes output are played: without and with accent. Normal cannot go above accent. ' + (velNums ? 'Click and type a number, or drag it up and down (Shift: slowly).' : 'Double click = 80 and 127.') + ' RND = every note gets a velocity of its own between the two points; drag a point, or the band between them. The TD-3 itself does not change.'],
   '#chSel': ['Channel of the notes', 'The MIDI channel of the notes on the Notes output. The other synth must listen to the same one.'],
+  '#tdBtn': ['Search for TD-3', 'On: the app looks for a TD-3 and connects to it. Off: the app is a sequencer, and everything that needs a TD-3 is gone.'],
   '#midiState': ['MIDI', 'Shown only when something is wrong: no MIDI access, or no TD-3 chosen as In and Out (⚙ Config).'],
   '#runState': ['TD-3 running / stopped', 'Whether the TD-3 is playing right now (from its notes or clock).'],
   '#tabEditor': ['Editor', 'One pattern: notes, accent, slide, length.'],

@@ -369,8 +369,8 @@ final class Keeper {
         }
     }
     /// False: the app has played it already.
-    func page(_ uid: Int32, _ bytes: [UInt8], at: Double?, first: Bool, now: Double, mute: Bool) -> Bool {
-        guard let r = call("page", [String(uid), bytes.map { Int($0) }, at.map { $0 as Any } ?? NSNull(), first, now, mute]), r.isBoolean else { return true }
+    func page(_ uid: Int32, _ bytes: [UInt8], at: Double?, first: Bool, now: Double, mute: Bool, vel: [Int]?) -> Bool {
+        guard let r = call("page", [String(uid), bytes.map { Int($0) }, at.map { $0 as Any } ?? NSNull(), first, now, mute, vel.map { $0 as Any } ?? NSNull()]), r.isBoolean else { return true }
         return r.toBool()
     }
     func tick(_ now: Double) -> [(uid: Int32, bytes: [UInt8], at: Double?)] { list(call("tick", [now])) }
@@ -781,7 +781,7 @@ final class PageController: UIViewController, WKScriptMessageHandler, WKUIDelega
             let at = (o["at"] as? NSNumber)?.doubleValue, now = (o["now"] as? NSNumber)?.doubleValue
             let mute = o["mute"] as? Bool ?? false      // only the beat for the keeper, nothing goes out
             if hosted { midi.send(uid, bytes, at: at, now: now); break }
-            guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0, mute: mute), !mute else { break }
+            guard !bytes.isEmpty, keeper.page(uid, bytes, at: at, first: o["first"] as? Bool ?? false, now: now ?? 0, mute: mute, vel: (o["vel"] as? [NSNumber])?.map { $0.intValue }), !mute else { break }
             if let b = bytes.first, (0x90...0x9F).contains(b) || b == 0xF8 {
                 if mayStayAwake { awake.use() }
                 sent += 1

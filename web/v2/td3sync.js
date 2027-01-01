@@ -100,20 +100,30 @@
   }
   // One round of a pattern as the app plays it over and over (iPad plug-in, ios/seq.cpp): [[tick, status, note, velocity], …],
   // 24 ticks to a beat, not swung. The same notes as soloStep in index.html sends.
+  // How hard: vel = {n, a} without and with accent, 1 to 127. With rn / ra it is a range [softest, loudest] (nr / ar),
+  // and every note gets one of its own. -> [lo, hi], the same twice = fixed
+  function velRange(vel, accent) {
+    const k = accent ? 'a' : 'n', r = vel && vel['r' + k] && vel[k + 'r'], ok = x => x >= 1 && x <= 127;
+    if (Array.isArray(r) && ok(r[0]) && ok(r[1]) && r[0] <= r[1]) return [r[0], r[1]];
+    const v = vel && ok(vel[k]) ? vel[k] : accent ? 127 : 80;
+    return [v, v];
+  }
+  const velPick = r => r[0] + Math.floor(Math.random() * (r[1] - r[0] + 1));
+  // notes: [tick, status, pitch, velocity], with a range [tick, status, pitch, softest, loudest]
   function loopNotes(TD3, p, channel, vel) {
     p = TD3.heard(p);                                     // without the muted notes
     const st = TD3.stepTicks(p), len = p.length, v = { held: null, slide: false }, out = [];
     let off = [], note = null;
     const end = is => { off = off.filter(o => { if (!is(o)) return true; note(0x80, o.note, 0); return false; }); };
     for (let n = 0; n < 3 * len * st; n++) {              // the third round: what the last one left over is in it
-      note = (s, k, v) => { if (n >= 2 * len * st) out.push([n - 2 * len * st, s | channel & 15, k, v]); };
+      note = (s, k, v, hi) => { if (n >= 2 * len * st) out.push([n - 2 * len * st, s | channel & 15, k, v].concat(hi > v ? [hi] : [])); };
       for (const o of off) o.left--;
       if (n % st === 0) {
         const i = n / st % len, r = TD3.stepVoice(v, p.steps[i], p.steps[(i + 1) % len]);
         if (r.on != null) {
           end(o => o.note === r.on);
           if (r.old != null && !r.slide) note(0x80, r.old, 0);
-          note(0x90, r.on, r.accent ? vel ? vel.a : 127 : vel ? vel.n : 80);
+          note(0x90, r.on, ...velRange(vel, r.accent));
           if (r.slide) off.push({ note: r.old, left: 1 });
         }
         if (r.gate) off.push({ note: r.off, left: Math.round(st / 2) });
@@ -122,6 +132,6 @@
     }
     return { ticks: len * st, notes: out };
   }
-  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes };
+  root.TD3SYNC = { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes, velRange, velPick };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3SYNC;
 })(typeof window !== 'undefined' ? window : globalThis);

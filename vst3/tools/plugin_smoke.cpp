@@ -5,6 +5,7 @@
 // Checks: registered as instrument, two instances, 44.1/48/96 kHz and odd block sizes stay
 // silent and finite, MIDI in does not crash, state save/restore, editor opens and the page in
 // WebView2 loads: the web app on the Web MIDI stand-in, with the JUCE bridge (seen in the log).
+#include <set>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_events/juce_events.h>
@@ -242,6 +243,20 @@ int main(int argc, char** argv)
         check(on.size() == 2 && on[0].m.getNoteNumber() == 36 && on[0].m.getVelocity() == 50 && std::abs(on[0].at - 2400) <= 1
                   && on[1].m.getNoteNumber() == 38 && on[1].m.getVelocity() == 127 && std::abs(on[1].at - 26400) <= 1,
               "sequencer: notes on the beat to the sample, with their velocities");
+        // a range of velocities (RND in the editor)
+        {
+            const auto was = strAttr(*a, "page");
+            setAttrs(*a, [&](juce::XmlElement& x) { x.setAttribute("page", juce::String(page).replace("[0,144,36,50]", "[0,144,36,20,29]")); });
+            std::set<int> vels; bool fixedOk = true;
+            for (int i = 0; i < 60; ++i)
+            {
+                run(true, 3.9 + 4 * i, 60);
+                for (auto& n : got) if (n.m.isNoteOn()) { if (n.m.getNoteNumber() == 36) vels.insert(n.m.getVelocity()); else if (n.m.getNoteNumber() == 38) fixedOk = fixedOk && n.m.getVelocity() == 127; }
+            }
+            check(vels.size() >= 6 && *vels.begin() >= 20 && *vels.rbegin() <= 29 && fixedOk, "sequencer: random velocity inside its range, the fixed one stays");
+            setAttrs(*a, [&](juce::XmlElement& x) { x.setAttribute("page", was); });
+            run(false, 3.8, 5); run(true, 3.9, 60);
+        }
         run(false, 5.1, 1);
         juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
         check(data.getChildFile("log.txt").loadFileAsString().contains("clock from Live: stop (27 ticks to the TD-3"),

@@ -23,7 +23,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   scale, and the notes on its track choose the degree; everything this device plays moves along by that many notes of the scale.
   The pattern stays as written; the editor shows Harmony's scale meanwhile ("A: C Minor"). A note that already sounds ends with its own pitch. Randomize and Mutate take
   Harmony's scale, too. Notes you listen to in the Librarian and songs of the editor are not moved.
-- **Swing** is in the editor: Config.
+- **Swing** and the velocities are in the editor: Config. **RND** = every note gets a velocity of its own between two points.
 - All notes leave 12 ms later, and the device tells Live (latency), so Live keeps the tracks together. In that time a
   Harmony key from another track still counts for the note it came with.
 - **Editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.

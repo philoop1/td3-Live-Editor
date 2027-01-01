@@ -15,7 +15,7 @@ int main() {
         // a pattern, then what the page's own player sends for it: beats and notes
         int ticks, n, m; double swing;
         if (scanf("%d %lf %d", &ticks, &swing, &n) != 3) return 2;
-        std::vector<TD3SeqNote> ev(n); for (auto &e : ev) { int t, a, b, v; if (scanf("%d %d %d %d", &t, &a, &b, &v) != 4) return 2; e = {t, {uint8_t(a), uint8_t(b), uint8_t(v)}}; }
+        std::vector<TD3SeqNote> ev(n); for (auto &e : ev) { int t, a, b, v; if (scanf("%d %d %d %d", &t, &a, &b, &v) != 4) return 2; e = {t, {uint8_t(a), uint8_t(b), uint8_t(v)}, 0}; }
         if (scanf("%d", &m) != 1) return 2;
         std::vector<Got> want(m); for (auto &w : want) if (scanf("%lf %d %d %d", &w.t, &w.st, &w.k, &w.v) != 4) return 2;
         TD3Seq *s = td3_seq_new(); td3_seq_pattern(s, ticks, swing, ev.data(), n);
@@ -41,7 +41,7 @@ int main() {
     // stop, jump, new pattern, Play without the host, notes of the page: nothing hangs
     for (int c = 0; c < 300; ++c) {
         TD3Seq *s = td3_seq_new(); std::map<int, int> on; TD3SeqOut out[512]; double beat = 0, ms = 1000; bool moving = false; int ons = 0;
-        auto fresh = [&] { std::vector<TD3SeqNote> ev; for (int i = 0; i < 16; ++i) if (rnd() % 3) { uint8_t k = uint8_t(36 + rnd() % 12); ev.push_back({i * 6, {0x90, k, 100}}); if (i < 15 || rnd() % 2) ev.push_back({(i * 6 + 3 + int(rnd() % 8)) % 96, {0x80, k, 0}}); }
+        auto fresh = [&] { std::vector<TD3SeqNote> ev; for (int i = 0; i < 16; ++i) if (rnd() % 3) { uint8_t k = uint8_t(36 + rnd() % 12); ev.push_back({i * 6, {0x90, k, 100}, 0}); if (i < 15 || rnd() % 2) ev.push_back({(i * 6 + 3 + int(rnd() % 8)) % 96, {0x80, k, 0}, 0}); }
             td3_seq_pattern(s, 96, 0.5 + (rnd() % 20) / 100.0, ev.data(), int(ev.size())); };
         std::map<int, double> since;
         auto go = [&](int blocks) { for (int i = 0; i < blocks; ++i) {
@@ -56,6 +56,17 @@ int main() {
         for (int i = 0; i < 40; ++i) { const uint8_t a[3] = {0x90, 50, 90}, b[3] = {0x80, 50, 0}; td3_seq_put(s, b, ms + 60 + i * 30); td3_seq_put(s, a, ms + 40 + i * 30); }
         go(60); CHECK(ons >= 18, "notes of the page: %d", ons); td3_seq_clear(s); { const uint8_t b[3] = {0x80, 50, 0}; td3_seq_put(s, b, 0); } go(2); const int then = ons; go(50); CHECK(ons == then && on.empty(), "clear");
         td3_seq_free(s);
+    }
+    // a range of velocities: all of them come, nothing beside them, and a fixed one stays
+    {
+        TD3Seq *s = td3_seq_new(); TD3SeqOut out[64]; std::map<int, int> soft, hard;
+        const TD3SeqNote ev[] = {{0, {0x90, 40, 20}, 29}, {3, {0x80, 40, 0}, 0}, {6, {0x90, 41, 77}, 0}, {9, {0x80, 41, 0}, 0}};
+        td3_seq_pattern(s, 12, 0.5, ev, 4); double beat = 0; int ons = 0;
+        for (int i = 0; i < 40000; ++i) { const int k = td3_seq_render(s, {true, true, true, 240, beat}, 48000, 512, 0, out, 64); beat += 512 / 48000.0 * 4;
+            for (int j = 0; j < k; ++j) if (out[j].b[0] == 0x90) { ++(out[j].b[1] == 40 ? soft : hard)[out[j].b[2]]; ++ons; } }
+        CHECK(soft.size() == 10 && soft.begin()->first == 20 && soft.rbegin()->first == 29, "random velocity: %zu values", soft.size());
+        for (auto &[v, n] : soft) CHECK(n > ons / 2 / 10 * 0.7 && n < ons / 2 / 10 * 1.3, "velocity %d came %d of %d times", v, n, ons / 2);
+        CHECK(hard.size() == 1 && hard.begin()->first == 77, "the fixed velocity changes"); td3_seq_free(s);
     }
     printf("seq: %d patterns, %d notes, never more than %.3f ms off, %d failures\n", cases, played, worst, bad);
     return bad ? 1 : 0;

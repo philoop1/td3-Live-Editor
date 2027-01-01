@@ -29,9 +29,12 @@ var keeper = (function () {
     });
   }
 
+  // vel = [softest, loudest]: random velocities go on being random
+  function bytes(e) { return e.vel ? [e.b[0], e.b[1], e.vel[0] + Math.floor(Math.random() * (e.vel[1] - e.vel[0] + 1))] : e.b; }
+
   return {
     // The page sends something. at: when it is due, null = now. mute: only the beat, nothing goes out. False: it has been played already.
-    page: function (id, b, at, first, now, mute) {
+    page: function (id, b, at, first, now, mute, vel) {
       if (b[0] === 0xFA || b[0] === 0xFC) { reset(); return true; }
       if (at == null) return true;
       if (skip) {
@@ -41,7 +44,7 @@ var keeper = (function () {
       if (first && (!cur || id === cur.id)) cur = { id: id, t0: at, ev: [], ticks: [], closed: false };
       if (!cur) return true;
       cur.heard = now;
-      cur.ev.push({ id: id, b: b, off: at - cur.t0, mute: !!mute });
+      cur.ev.push({ id: id, b: b, off: at - cur.t0, mute: !!mute, vel: vel && vel.length === 2 ? vel : null });
       if (b[0] === 0xF8 && id === cur.id) cur.ticks.push(at - cur.t0);
       return true;
     },
@@ -56,7 +59,7 @@ var keeper = (function () {
       if (behind > 0) cur.t0 += behind * dur;                      // the app itself was asleep: on with the beat, not with all it missed
       while (now >= cur.t0 + dur - 100) {
         cur.t0 += dur; rounds++;
-        for (var i = 0; i < cur.ev.length; i++) if (!cur.ev[i].mute) out.push([cur.ev[i].id, cur.ev[i].b, cur.t0 + cur.ev[i].off]);
+        for (var i = 0; i < cur.ev.length; i++) if (!cur.ev[i].mute) out.push([cur.ev[i].id, bytes(cur.ev[i]), cur.t0 + cur.ev[i].off]);
       }
       filled = cur.t0 + dur; skip = true;
       return out;

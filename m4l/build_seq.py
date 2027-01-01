@@ -111,7 +111,9 @@ def beat(p):
     # T must reach [expr] before the length does
     p.wire("lenT", "bd"); p.wire("bd>1", "ms:1"); p.wire("bd>0", "dur"); p.wire("dur", "ms")
     p.obj("pipe", "pipe 0 0 0. 0.", 4, 3)
-    p.wire("ms", "pipe:2"); p.wire("un>1", "pipe:1"); p.wire("un>0", "pipe:0"); p.wire("lat2>0", "hold", "pipe:3")
+    # velocity: softest + 128 * loudest = a new one in between each time
+    p.obj("vel", "expr $i1 % 128 + int(random(0\\, 30000)) % max($i1 / 128 - $i1 % 128 + 1\\, 1)", 1, 1)
+    p.wire("ms", "pipe:2"); p.wire("un>1", "vel", "pipe:1"); p.wire("un>0", "pipe:0"); p.wire("lat2>0", "hold", "pipe:3")
     p.obj("dsp", "dspstate~", 1, 4); p.obj("holdms", f"expr {HOLD}000. / max($f1\\, 8000.)", 1, 1); p.obj("hold", "+ 12.", 2, 1)
     p.wire("dsp>1", "holdms", "hold:1")
     p.obj("mk", "makenote 80 100 @repeatmode 1", 3, 2)

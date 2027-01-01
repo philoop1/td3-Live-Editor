@@ -73,6 +73,8 @@ function loadbang() {
   const t0 = Date.now(), autoPart = n => { auto = n; res[n] = []; };
   at(27.5, () => { outlet(0, 'tempo', 240); outlet(1, 'autob', 1); });
   at(27.7, () => js("window.max.outlet('testout','pageauto',MA.key!=null?1:0)"));
+  at(27.4, () => js("Object.assign(VEL,{rn:true,nr:[20,40],ra:true,ar:[90,100]});save('td3.vel',VEL);velShow()"));      // RND in the editor
+  at(27.85, () => part('random')); at(32.2, () => part(null));
   at(27.9, () => { outlet(1, 'play'); watch.interval = 20; watch.repeat(-1); autoPart('auto open'); });
   at(32.3, () => { auto = null; outlet(3, 'close'); });
   at(33.4, () => js("window.__n=0;window.__m=0;window.__p=0;setInterval(function(){__n++;if(S.playPos!==window.__q){__q=S.playPos;__p++}},20);(function f(){__m++;requestAnimationFrame(f)})()"));

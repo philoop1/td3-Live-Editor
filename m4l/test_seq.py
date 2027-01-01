@@ -145,6 +145,8 @@ def main():
     check(on0("again")[:2] == [36, 127] and d < 4, f"late start: step 1 on the next 1 ({d:.2f} ms beside it)")
     check(not [e for e in r["silent"] if e[1] > 0], "Play while Live runs: silent")
     check(not r["stopped"], "nothing after Stop")
+    v = [e[1] for e in r["random"] if e[1] > 0]
+    check(len(v) > 15 and all(20 <= x <= 40 or 90 <= x <= 100 for x in v) and len(set(v)) > 6, f"random velocity inside its ranges ({len(v)} notes, {len(set(v))} values: {min(v, default=0)} .. {max(v, default=0)})")
     # Auto of Mutate, a bar a second: with the editor open, closed, open again
     def bars(k): t = [x[0] for x in r[k]]; return len(t), [round(b - a) for a, b in zip(t, t[1:])]
     for k, lo in (("auto open", 3), ("auto closed", 5), ("auto asleep", 4)):

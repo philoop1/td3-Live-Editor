@@ -17,13 +17,12 @@ const same = (a, b) => !!a && !!b && !!a.triplet === !!b.triplet && TD3.patterns
 
 // ---- the pattern for the beat
 function lines() {
-  const v = parse(st.page['td3.vel'], {}), vel = { n: v.n > 0 && v.n < 128 ? v.n : 80, a: v.a > 0 && v.a < 128 ? v.a : 127 };
-  const l = TD3SYNC.loopNotes(TD3, st.edit, 0, vel), out = Array.from({ length: l.ticks }, () => null);
-  for (const [t, s, n, v] of l.notes) {
+  const l = TD3SYNC.loopNotes(TD3, st.edit, 0, parse(st.page['td3.vel'], {})), out = Array.from({ length: l.ticks }, () => null);
+  for (const [t, s, n, v, hi] of l.notes) {
     if ((s & 0xF0) !== 0x90) continue;
     let len = l.ticks;                                     // up to the next note-off of this pitch, round the loop
     for (const [t2, s2, n2] of l.notes) if ((s2 & 0xF0) === 0x80 && n2 === n) len = Math.min(len, (t2 - t - 1 + 2 * l.ticks) % l.ticks + 1);
-    out[t % l.ticks] = [n, v, len];
+    out[t % l.ticks] = [n, hi ? v + 128 * hi : v, len];     // a range: the Max objects pick one each time ('vel' in build_seq.py)
   }
   return out;
 }

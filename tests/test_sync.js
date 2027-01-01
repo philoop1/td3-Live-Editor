@@ -1,6 +1,6 @@
 // node tests/test_sync.js
 const assert = require('assert');
-const { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes } = require('../web/v2/td3sync.js');
+const { SyncIn, Tempo, Smooth, swingDelay, Link, loopNotes, velPick } = require('../web/v2/td3sync.js');
 let failures = 0;
 function test(name, fn) { try { fn(); console.log('ok   ' + name); } catch (e) { failures++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const run = (s, ...m) => m.flatMap(d => s.feed(d)).map(d => d[0].toString(16)).join(' ');
@@ -41,6 +41,12 @@ test('the notes of the plug-in take the velocities that are set', () => {
   const vel = v => loopNotes(TD3, p, 0, v).notes.filter(e => e[1] === 0x90).map(e => e[3]);
   assert.deepStrictEqual(vel(), [80, 127]);
   assert.deepStrictEqual(vel({ n: 40, a: 101 }), [40, 101]);
+  // RND: the note carries its range; switched off or broken = the fixed one
+  const on = v => loopNotes(TD3, p, 0, v).notes.filter(e => e[1] === 0x90).map(e => e.slice(3));
+  assert.deepStrictEqual(on({ n: 40, a: 101, rn: true, nr: [20, 60], ar: [90, 99] }), [[20, 60], [101]]);
+  assert.deepStrictEqual(on({ n: 40, a: 101, rn: true, nr: [60, 20], ra: true, ar: [99, 99] }), [[40], [99]]);
+  const seen = new Set(); for (let i = 0; i < 2000; i++) seen.add(velPick([20, 29]));
+  assert.deepStrictEqual([...seen].sort(), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
 });
 test('Link: the next 1, and rounds that end on the beat', () => {
   const k = Link(); k.take({ on: true, peers: 1, blocked: 0, bpm: 120, beat: 5.5, t: 1000, n: 0 });

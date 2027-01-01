@@ -81,6 +81,13 @@ for (let i = 0; i < 100; i++) {
     for (const n in on) assert(t - on[n] < 2200, `note ${n} hangs`); }
   assert(last > 0 && !Object.keys(on).length && !r.list.some(e => e[0] > last + 1), 'Stop does not end everything');
 }
+// Random velocities go on being random, inside their range; the rest stays as it was sent
+{
+  const k = fresh(), vels = new Set();
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 96; i++) { k.page('a', [0xF8], r * 1920 + i * 20, i === 0, 0); if (i === 0) k.page('a', [0x90, 40, 25], r * 1920, false, 0, false, [20, 29]); if (i === 6) k.page('a', [0x90, 41, 77], r * 1920 + 120, false, 0, false, null); }
+  for (let t = 1000; t < 400000; t += 20) for (const [, b] of k.tick(t)) { if (b[0] === 0x90 && b[1] === 40) vels.add(b[2]); if (b[1] === 41) assert(b[2] === 77 || b[0] === 0x80); }
+  assert(vels.size === 10 && [...vels].every(v => v >= 20 && v <= 29), 'random velocity while asleep: ' + [...vels]);
+}
 // The app itself was asleep: it goes on with the beat and does not send everything at once.
 {
   const k = fresh(); for (let r = 0; r < 2; r++) for (let i = 0; i < 96; i++) k.page('a', [0xF8], r * 1920 + i * 20, i === 0, 0);

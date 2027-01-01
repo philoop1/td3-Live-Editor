@@ -115,9 +115,9 @@ final class PluginUnit: AUAudioUnit, PageHost {
     private func take(_ o: [String: Any]) {
         guard let ticks = o["ticks"] as? Int, let list = o["notes"] as? [[Int]] else { return }
         var notes: [TD3SeqNote] = []
-        for e in list where e.count == 4 {
+        for e in list where e.count == 4 || e.count == 5 {
             let status = UInt8(truncatingIfNeeded: e[1]), key = UInt8(truncatingIfNeeded: e[2]), velocity = UInt8(truncatingIfNeeded: e[3])
-            notes.append(TD3SeqNote(tick: Int32(truncatingIfNeeded: e[0]), b: (status, key, velocity)))
+            notes.append(TD3SeqNote(tick: Int32(truncatingIfNeeded: e[0]), b: (status, key, velocity), hi: e.count == 5 ? UInt8(truncatingIfNeeded: e[4]) : 0))
         }
         let swing = (o["swing"] as? NSNumber)?.doubleValue ?? 0.5
         td3_seq_pattern(wires.seq, Int32(truncatingIfNeeded: ticks), swing, notes, Int32(notes.count))

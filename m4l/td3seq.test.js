@@ -21,6 +21,8 @@ X.dictionary('d'); X.take({ 'td3.edit': JSON.stringify(p), 'td3.first': JSON.str
 out.length = 0; X.toBeat();
 const coll = out.filter(a => a[0] === 0); assert.strictEqual(coll.length, 768); assert.ok(out.some(a => a[1] === 'ticks' && a[2] === 768));
 for (let i = 0; i < 128; i++) assert.strictEqual(coll[i * 6][2], 24 + i % 37);
+X.take({ 'td3.vel': '{"n":70,"a":120,"rn":true,"nr":[20,40]}' }); out.length = 0; X.toBeat();      // RND: both ends in one number
+assert.strictEqual(out.filter(a => a[0] === 0)[0][3], 20 + 128 * 40); X.take({ 'td3.vel': '{"n":70,"a":120}' });
 X.autob(1); assert.ok(kept.state.length < 6000, 'short enough for the set: ' + kept.state.length);
 // Auto: on the last step before the 1, once per bar, a longer pattern once per round and then all over it
 const every = [];

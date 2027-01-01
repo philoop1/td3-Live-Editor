@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 typedef struct TD3Seq TD3Seq;
-typedef struct { int32_t tick; uint8_t b[3]; } TD3SeqNote;                  // tick: 24 to a beat, from the start of the round
+typedef struct { int32_t tick; uint8_t b[3], hi; } TD3SeqNote;              // tick: 24 to a beat, from the start of the round; hi above b[2]: a velocity in between, a new one each time
 typedef struct { bool moving, hasTempo, hasBeat; double tempo, beat; } TD3SeqHost;
 typedef struct { int32_t frame; uint8_t b[3]; } TD3SeqOut;
 typedef struct { bool playing, moving; double tempo, beat, tick, host; } TD3SeqState;   // the host's beat and the pattern's tick at host time (ms)

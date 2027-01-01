@@ -7,6 +7,7 @@
 - New look: slides stand upright between the steps, as thick as the notes, from blue to green; accents purple.
 - Held notes, slides and the notes behind them follow when something is dragged.
 - Librarian: sets to and from the 303 emulator ro-mono-303.
+- Config: Swing and the velocities in a box of their own; **RND** = every note gets a velocity of its own between two points.
 
 # TD-3 Live Pattern VST3 0.2.0
 

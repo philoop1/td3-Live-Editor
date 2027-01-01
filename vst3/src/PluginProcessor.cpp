@@ -311,8 +311,8 @@ void TD3Processor::takePage(const juce::var& o)
     if (list == nullptr) return;
     std::vector<TD3SeqNote> notes;
     for (const auto& e : *list)
-        if (e.size() == 4)
-            notes.push_back({ (int32_t)(int)e[0], { (uint8_t)(int)e[1], (uint8_t)((int)e[2] & 127), (uint8_t)((int)e[3] & 127) } });
+        if (e.size() == 4 || e.size() == 5)     // five: a range of velocities
+            notes.push_back({ (int32_t)(int)e[0], { (uint8_t)(int)e[1], (uint8_t)((int)e[2] & 127), (uint8_t)((int)e[3] & 127) }, (uint8_t)(e.size() == 5 ? (int)e[4] & 127 : 0) });
     const double sw = o.hasProperty("swing") ? (double)o["swing"] : 0.5;
     td3_seq_pattern(seq, (int)o["ticks"], sw, notes.data(), (int32_t)notes.size());
     swing = sw > 0.5 && sw <= 0.75 ? sw : 0.5;

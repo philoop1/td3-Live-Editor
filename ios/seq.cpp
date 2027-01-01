@@ -32,10 +32,15 @@ struct TD3Seq {
     int pressed = 0, cleared = 0;
     bool moved = false, silent = false, free = false, playing = false;
     double pos = 0, seenBeat = -1e9;                    // pos: up to here (ticks, as heard) it has played
+    uint32_t dice = 0;
     bool on[16][128] = {}, orphan[16][128] = {}; int orphans = 0; double orphanAt = 0;
 };
 
-TD3Seq *td3_seq_new(void) { return new TD3Seq(); }
+TD3Seq *td3_seq_new(void) {
+    TD3Seq *s = new TD3Seq();
+    s->dice = uint32_t(reinterpret_cast<uintptr_t>(s) >> 4) | 1;       // two plug-ins do not play the same velocities
+    return s;
+}
 void td3_seq_free(TD3Seq *s) { delete s; }
 
 void td3_seq_pattern(TD3Seq *s, int32_t ticks, double swing, const TD3SeqNote *notes, int32_t n) {
@@ -137,7 +142,13 @@ int32_t td3_seq_render(TD3Seq *s, TD3SeqHost h, double rate, int32_t frames, dou
                     if (t < a || t >= z) continue;
                     const double f = std::floor((warp(t, p.swing) - base) / perFrame + 1e-6);
                     if (s->orphans && (p.note[i].b[0] & 0xF0) == 0x90) off(true, f);
-                    put(p.note[i].b, f);
+                    const TD3SeqNote &e = p.note[i];
+                    uint8_t b[3] = {e.b[0], e.b[1], e.b[2]};
+                    if (e.hi > b[2] && e.hi < 128 && (b[0] & 0xF0) == 0x90) {
+                        s->dice ^= s->dice << 13; s->dice ^= s->dice >> 17; s->dice ^= s->dice << 5;
+                        b[2] = uint8_t(b[2] + s->dice % uint32_t(e.hi - b[2] + 1));
+                    }
+                    put(b, f);
                 }
             }
         }

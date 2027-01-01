@@ -1,6 +1,6 @@
 // iPad app: Web MIDI, saving and clipboard for the page (web/v2), which stays as it is.
 // Injected before the page's scripts; the other side is App.swift.
-//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first, mute} {cmd:'clear', id}
+//   page -> app: {cmd:'start'} {cmd:'send', id, d:[bytes], at, now, first, mute, vel} {cmd:'clear', id}
 //                {cmd:'save', name, b64} {cmd:'copy', text}
 //                {cmd:'link', now, n, on, bpm, zero}      Ableton Link: on or off, tempo, where the 1 is
 //   app -> page: __td3.ports({inputs:[{id,name}], outputs:[…]})  __td3.rx([[id, ms ago, bytes…], …], host ms)
@@ -24,6 +24,7 @@
       o.send = function (data, t, mute) {
         var m = { cmd: 'send', id: o.id, d: Array.prototype.slice.call(data) };
         if (mute) m.mute = true;
+        if (data.vel) m.vel = data.vel;                           // random velocity: its range, for keeper.js
         if (data[0] === 0xFA || data[0] === 0xFC) filled = -1;
         if (t) {
           if (t < filled - 4) return;                             // the app has played it, see keeper.js
