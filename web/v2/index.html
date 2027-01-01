@@ -694,8 +694,8 @@ function draw() {
   const slideW = (j, level) => FAT_SLIDES ? (level ? thick * 0.4 : thick) + (S.hoverSlide === j ? 3 : 0) : S.hoverSlide === j ? 5 : 2.2;
   const slideColor = (j, a, b, x1, y1, x2, y2) => {
     if (!FAT_SLIDES) return 'var(--slide)';
-    if (x1 == null || a === b) return a;
-    const blue = (a === ACC) !== (b === ACC);                         // from or to an accent: through blue
+    const blue = a === ACC || b === ACC;                              // from or to an accent: through blue
+    if (x1 == null || a === b && !blue) return a;
     const g = el('linearGradient', { id: 'slide' + j, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 }, glides);
     el('stop', { offset: 0.1, 'stop-color': a }, g); if (blue) el('stop', { offset: 0.5, 'stop-color': 'var(--note)' }, g); el('stop', { offset: 0.9, 'stop-color': b }, g);
     return `url(#slide${j})`;
