@@ -14,6 +14,26 @@ xcrun simctl launch "$DEV" $ID -selftest
 DOCS="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
 for _ in $(seq 180); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 xcrun simctl io "$DEV" screenshot build/selftest.png || true
+# Why the app crashed, from the reports macOS has written since the last look: the test goes on, but ends red.
+CRASHED=0; SEEN=""; REPORTS=~/Library/Logs/DiagnosticReports
+crashes() {
+  local f
+  for f in "$REPORTS"/TD3*.ips; do
+    [ -f "$f" ] || continue
+    case "$SEEN" in *"|$f|"*) continue;; esac
+    SEEN="$SEEN|$f|"; CRASHED=1
+    echo "::error title=Crash ($1)::$(python3 - "$f" <<'PY' || true
+import json, sys
+t = open(sys.argv[1]).read().split('\n', 1)[1]
+try:
+    r = json.loads(t); th = r['threads'][r.get('faultingThread', 0)]; im = r.get('usedImages', [])
+    name = lambda f: '%s %s' % (im[f['imageIndex']].get('name', '?') if f.get('imageIndex', -1) < len(im) else '?', f.get('symbol', hex(f.get('imageOffset', 0))))
+    print(json.dumps([r.get('exception'), r.get('termination'), r.get('asi'), th.get('queue'), [name(f) for f in th['frames'][:14]]]))
+except Exception as e: print('%s: %s' % (e, t[:900].replace('\n', ' ')))
+PY
+)"
+  done
+}
 # Another app in front for a minute: do the notes go on? Each run ends with the notes of its last 30 seconds.
 # A line every 10 s: notes, seconds the app lived, its state (2 = background), the sound of StayAwake, answers of the page, clock, zoom.
 background() {
@@ -26,10 +46,12 @@ background() {
   done
   NOTES=$((b - a))
   echo "::notice title=Background $name::$NOTES of 300 notes. $all. Crashes: $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -c TD3 || true)"
+  crashes "$name"
 }
 again() {
   xcrun simctl terminate "$DEV" $ID || true
-  rm -f "$DOCS/again.json"; mv "$DOCS/selftest.json" "$DOCS/again.json"; rm -f "$DOCS/sent.txt"
+  rm -f "$DOCS/again.json"; [ ! -f "$DOCS/selftest.json" ] || mv "$DOCS/selftest.json" "$DOCS/again.json"     # none after a crash
+  rm -f "$DOCS/sent.txt"
   xcrun simctl launch "$DEV" $ID -selftest "$1"
   for _ in $(seq 180); do [ -f "$DOCS/selftest.json" ] && break; sleep 2; done
 }
@@ -41,7 +63,7 @@ except Exception as e: print('no report from the app (%s)' % e); sys.exit()
 if r.get('at') != 'end': print('; '.join(r.get('errors') or ['stopped']))" "$DOCS/selftest.json")"
 if [ -n "$BROKE" ]; then
   echo "::warning title=First start::the test broke off and is repeated once: $BROKE"
-  touch "$DOCS/selftest.json"; again -again
+  crashes "first start"; again -again
 fi
 background "as it is"; KEPT=$NOTES
 # The page, zoomed in on the way out, must be as it was before iPadOS takes its picture, and back in front (selftest.js left the editor at 1.2)
@@ -103,4 +125,4 @@ even "$FRONT" && even "$ASLEEP" && even "$AGAIN" && even "$ALL" || { echo "::err
 [ "$PLUGOK" = 1 ] || exit 1
 [ "$KEPT" -gt 270 ] || { echo "::error title=Background::the notes stop behind another app"; exit 1; }
 echo "$PULLED ${AWAY##* } ${BACK##* }" | awk 'function ok(z) { return z > 1.15 && z < 1.25 } { exit !($1 == 1.5 && ok($2) && ok($3) && ok($4)) }' || { echo "::error title=Zoom::the page does not come back with its zoom"; exit 1; }
-[ "$SELFOK" = 1 ]
+[ "$SELFOK" = 1 ] && [ "$CRASHED" = 0 ]

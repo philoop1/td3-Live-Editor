@@ -82,8 +82,9 @@
         r.zooms = [await go('tabEditor')]; await zoom(1.2);
         r.zooms.push(await go('tabOver')); await zoom(1.4);
         r.zooms.push(await go('tabEditor'), await go('tabConfig'), await go('tabOver'), await go('tabEditor'));
+        // dark: back in sight well before go() stops looking (1500 ms). GitHub's simulator needs 1100 to 1250
         // later rounds and runs start with what the one before left; a round that stood may have left the first two otherwise
-        r.zoomOk = !stood && r.jump < 0.02 && r.dark > 0 && r.dark < 1200 && r.zooms.slice(2).join() === '1.2,1,1.4,1.2'
+        r.zoomOk = !stood && r.jump < 0.02 && r.dark > 0 && r.dark < 1400 && r.zooms.slice(2).join() === '1.2,1,1.4,1.2'
           && [1, 1.2].indexOf(r.zooms[0]) >= 0 && [1, 1.4].indexOf(r.zooms[1]) >= 0;
         if (r.zoomOk) break;      // the machine can stand still while a zoom is kept, too; a jump counts from every change without a standstill
       }
