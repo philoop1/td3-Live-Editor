@@ -339,6 +339,7 @@
         <label id="edTrWrap" hidden>Transpose <select id="edTr"></select></label>
         <span id="undoSlot" class="muted" hidden title="Undo applies to this slot only"></span>
         <label style="margin-left:8px">Length <select id="editLen"></select></label>
+        <span id="partBox" hidden>× <select id="partSel" aria-label="Number of patterns" title="How many patterns of this length in a row, up to 8. More = what is there is repeated"></select> <span id="partSum"></span></span>
         <label title="Triplet flag of the pattern: the TD-3 plays its steps as triplets (on MIDI clock / internal; with trigger every pulse is one step). On = length 12, off = the length from before"><input id="tripSw" type="checkbox"> tripl</label>
         <button id="dblBtn" title="Double the length: steps 1–8 are copied to 9–16 (up to 8 steps)">×2</button>
         <button id="halfBtn" title="Half the length: the first half stays">/2</button>
@@ -661,9 +662,10 @@ function draw() {
   }
   const yTop = top, yEnd = bottom;                          // the step lines end with the top and bottom row
   for (let i = 0; i <= cols; i++) {
-    if (cols > 64 && i % 4) continue;            // 5 to 8 bars: a line per beat is enough
-    const edge = p.length > 16 && !S.chain ? i % barLen(p) === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
-    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
+    const part = TD3.partLen(p), many = p.length > part && !S.chain, beat = (many && i < L ? i % part : i) % 4 === 0;     // the beats count from the start of each pattern
+    const edge = many ? i <= L && i % part === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between patterns
+    if (cols > 64 && !beat && !edge) continue;   // more than 64 steps: a line per beat is enough
+    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : beat ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
   }
   if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
@@ -762,6 +764,7 @@ function draw() {
   drawGrid(p, pos);
 }
 
+const LONG = LEN_MAX > 16;       // Max: several patterns in a row, the Length is that of one of them
 function barLen(p) { return p.triplet ? 12 : 16; }
 
 // ---------- step editor ----------
@@ -775,7 +778,7 @@ function drawGrid(p, pos) {
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
   const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
   const sigs = Array.from({ length: cols }, (_, i) => i < p.length ? (TD3.flagged(p, 'mute', i) ? 'm' : '') + (TD3.flagged(p, 'lock', i) ? 'l' : '') : '');
-  const sig = frame + sigs.join();
+  const sig = frame + TD3.partLen(p) + sigs.join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
     return;
@@ -796,7 +799,7 @@ function drawGrid(p, pos) {
       b.setAttribute('aria-label', `Step ${i + 1}: ${key}`);
       b.disabled = !editable || i >= p.length;
       b.onclick = () => { TD3.setFlag(S.edit, key, i, !TD3.flagged(S.edit, key, i)); changed(); };
-      if (cols > 32 && !S.chain) b.title = `Bar ${Math.floor(i / barLen(p)) + 1}, step ${i % barLen(p) + 1}: ${name}`;     // narrow cells: what they are, under the mouse
+      if (cols > 32 && !S.chain) b.title = `Pattern ${Math.floor(i / TD3.partLen(p)) + 1}, step ${i % TD3.partLen(p) + 1}: ${name}`;     // narrow cells: what they are, under the mouse
       fl.append(b);
     }
     c.appendChild(fl);
@@ -821,12 +824,17 @@ function targetName() { return S.chain ? chainName() : S.target ? slotName(S.tar
 function sigOf(p) { return p.steps.slice(0, p.length).map(TD3.stepSig).join(' '); }
 // the Length field: a chain's patterns keep their length
 function syncLen() {
-  const len = S.chain ? S.chain.slots[0].len : S.edit.length;
+  const len = S.chain ? S.chain.slots[0].len : LONG ? TD3.partLen(S.edit) : S.edit.length;
   if (![...$('editLen').options].some(o => Number(o.value) === len)) $('editLen').add(new Option(len, len), [...$('editLen').options].find(o => Number(o.value) > len) || null);
   $('editLen').value = len; $('editLen').disabled = !!S.chain;
-  $('dblBtn').disabled = !!S.chain || 2 * S.edit.length > LEN_MAX;
+  $('dblBtn').disabled = !!S.chain || 2 * S.edit.length > LEN_MAX || LONG && 2 * S.edit.length / len > 8;
   $('halfBtn').disabled = !!S.chain || S.edit.length < 2;
   $('tripSw').checked = !!S.edit.triplet; $('tripSw').disabled = !!S.chain;
+  if (LONG) {
+    const L = S.edit.length, bar = barLen(S.edit), b = Math.floor(L / bar), r = L % bar;
+    $('partSel').value = Math.ceil(L / len);
+    $('partSum').textContent = `= ${L} step${L > 1 ? 's' : ''}` + (b ? ` (${b} bar${b > 1 ? 's' : ''}${r ? ' + ' + r : ''})` : '');
+  }
 }
 function openHistory(key, p) {
   histKey = key;
@@ -1779,7 +1787,9 @@ function updateInfo() {
 }
 for (let v = 1; v <= 16; v++) { const o = document.createElement('option'); o.value = v; o.textContent = v; $('editLen').appendChild(o); }
 if (LEN_MAX > 16) {
-  for (const v of [24, 32, 48, 64, 96, 128]) $('editLen').add(new Option(v, v));
+  $('partBox').hidden = false;
+  for (let v = 1; v <= 8; v++) $('partSel').add(new Option(v, v));
+  $('partSel').onchange = () => { if (!S.chain) { TD3.setParts(S.edit, TD3.partLen(S.edit), Number($('partSel').value)); S.sel.clear(); changed(); } };
   $('dblBtn').title = 'Double the length: the pattern twice in a row, up to 128 steps = 8 bars';
 }
 
@@ -1969,13 +1979,13 @@ async function doTake() {
   $('info').textContent = 'taken · searching its slot …';
   try { await scanSlots(); } finally { S.scanning = false; $('takeBtn').disabled = false; updateInfo(); }
 }
-$('editLen').onchange = () => { S.edit.length = Number($('editLen').value); while (S.edit.steps.length < S.edit.length) S.edit.steps.push(TD3.emptyStep()); changed(); };
+$('editLen').onchange = () => { if (LONG) { TD3.setParts(S.edit, Number($('editLen').value), Number($('partSel').value)); S.sel.clear(); changed(); return; } S.edit.length = Number($('editLen').value); while (S.edit.steps.length < S.edit.length) S.edit.steps.push(TD3.emptyStep()); changed(); };
 // triplets go with 12 steps (two beats): switching on sets the length to 12, switching off brings back
 // the length and the steps from before (16 when not known); a length chosen by hand since then stays
 let tripBefore = null;
 $('tripSw').onchange = () => {
   const on = $('tripSw').checked, key = slotKey();
-  if (S.edit.length > 16) tripBefore = null;                 // a long pattern keeps its steps
+  if (LONG && S.edit.length > TD3.partLen(S.edit)) { S.edit.part = TD3.partLen(S.edit); tripBefore = null; }     // several patterns keep their steps
   else if (on) {
     tripBefore = { key, length: S.edit.length, tail: S.edit.steps.slice(12, 16).map(o => Object.assign({}, o)) };
     S.edit.length = 12;
@@ -1992,15 +2002,17 @@ $('tripSw').onchange = () => {
 // ×2: the pattern twice in a row; /2: the first half
 $('dblBtn').onclick = () => {
   const L = S.edit.length; if (S.chain || 2 * L > LEN_MAX) return;
+  if (LONG) { const q = TD3.partLen(S.edit); if (2 * L / q <= 8) { TD3.setParts(S.edit, q, 2 * L / q); S.sel.clear(); changed(); } return; }
   for (let i = 0; i < L; i++) S.edit.steps[L + i] = Object.assign({}, S.edit.steps[i]);
   TD3.mapFlags(S.edit, i => i < L ? [i, i + L] : []);
   S.edit.length = 2 * L; S.sel.clear(); changed();
 };
 $('halfBtn').onclick = () => {
   const L = S.edit.length; if (S.chain || L < 2) return;
+  if (LONG && L > TD3.partLen(S.edit)) { const q = TD3.partLen(S.edit); TD3.setParts(S.edit, q, Math.floor(L / q / 2)); S.sel.clear(); changed(); return; }
   S.edit.length = Math.floor(L / 2); TD3.mapFlags(S.edit, i => i < S.edit.length ? [i] : []); S.sel.clear(); changed();
 };
-$('clearBtn').onclick = () => { const L = S.edit.length; S.edit = TD3.emptyPattern(L); S.sel.clear(); changed(); };
+$('clearBtn').onclick = () => { const L = S.edit.length, q = TD3.partLen(S.edit); S.edit = TD3.emptyPattern(L); if (L > q) S.edit.part = q; S.sel.clear(); changed(); };
 // rotate inside the pattern length; one undo step each, written like any other edit
 $('rotL').onclick = () => { S.edit = TD3.rotate(S.edit, 1); S.sel.clear(); changed(); };
 $('rotR').onclick = () => { S.edit = TD3.rotate(S.edit, -1); S.sel.clear(); changed(); };
@@ -2734,7 +2746,7 @@ async function setLength(len, trip) {
   if (was === len && tripWas === tripNow) { $('sysState').textContent = tag + slotName(t.g, t.p) + ' has it already'; return; }
   sysWrite(Uint8Array.from(d)); cachePut(d);
   t.backup = d.slice();
-  if (!S.chain) { S.edit.length = len; $('editLen').value = len; setRef(S.edit); }
+  if (!S.chain) { S.edit.length = len; delete S.edit.part; $('editLen').value = len; setRef(S.edit); }
   S.writeGraceUntil = Date.now() + 6000;   // Auto: the TD-3 plays the new length from its next loop
   $('sysState').textContent = tag + slotName(t.g, t.p) + ' written ' + new Date().toLocaleTimeString();
 }
@@ -3318,7 +3330,7 @@ $('toLib').onclick = () => {
     toLibT = setTimeout(() => { b.textContent = '→ Librarian'; b.classList.remove('on'); }, 2200);
   };
   if (LB.busy) { say('Librarian is busy', false); return; }
-  const ed = TD3.heard(S.edit), L = ed.length, bar = barLen(ed);              // without the muted notes; a long one: a pattern for each bar
+  const ed = TD3.heard(S.edit), L = ed.length, bar = TD3.partLen(ed);              // without the muted notes; more than 16 steps: one by one
   const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(ed, sl.off, sl.len)) : L <= 16 ? [ed]
     : Array.from({ length: Math.ceil(L / bar) }, (_, k) => TD3.chainPiece(ed, k * bar, Math.min(bar, L - k * bar)));
   const dumps = pats.map(p => Array.from(TD3.encodeDump(TD3.normalize(TD3.clonePattern(p)), 0, 0, S.codec, [0, 0])));
@@ -4433,8 +4445,9 @@ const HELP = {
   '#fsBtn': ['Full screen', 'The editor fills the screen.'],
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
-  'label:has(> #editLen)': ['Length', 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
-  '#dblBtn': ['×2', LEN_MAX > 16 ? 'Doubles the length: the pattern twice in a row, up to 128 steps = 8 bars.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
+  '#partBox': ['Patterns', 'How many patterns of this length play in a row, up to 8, then all of it starts again, also after an odd number of steps. More of them repeats what is there; each can then be edited on its own. Behind it: the steps of all together, and how many bars that is.'],
+  'label:has(> #editLen)': ['Length', LONG ? 'Steps of one pattern (1–16). With several in a row it is the length of each of them.' : 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
+  '#dblBtn': ['×2', LEN_MAX > 16 ? 'Twice as many patterns: everything once more behind it, up to 8 patterns.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],
   '#rndGo': ['🎲 Roll', 'Rolls the marked steps (or all) at once with the settings of Randomize. Undo or Original brings the pattern back.'],

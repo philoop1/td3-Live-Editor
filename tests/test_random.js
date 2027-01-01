@@ -135,6 +135,20 @@ test('a muted note is a rest in what sounds, with its held steps; the pattern ke
   assert.deepStrictEqual(TD3.rotate(p, 5).mute, [15]); assert.deepStrictEqual(TD3.rotate(p, -1).mute, [5]);
   TD3.setFlag(p, 'mute', 4, false); assert.ok(!('mute' in p));
 });
+test('patterns in a row: 7 steps, one more each time up to 8; shorter cuts each; flags go along', () => {
+  const p = base(), notes = q => q.steps.slice(0, q.length).map(TD3.stepSig);
+  TD3.setParts(p, 7, 1); assert.strictEqual(p.length, 7); const one = notes(p); TD3.setFlag(p, 'lock', 2, true);
+  for (let n = 2; n <= 8; n++) {
+    TD3.setParts(p, 7, n); assert.deepStrictEqual([p.length, TD3.partLen(p)], [7 * n, 7]);
+    for (let i = 0; i < 7 * n; i++) assert.strictEqual(notes(p)[i], one[i % 7]);
+    assert.deepStrictEqual(p.lock, Array.from({ length: n }, (_, k) => 7 * k + 2));
+  }
+  p.steps[9].note = 50;                                   // the second one is its own pattern now
+  TD3.setParts(p, 5, 3); assert.strictEqual(p.length, 15); assert.strictEqual(p.steps[7].note, 50); assert.strictEqual(p.steps[2].note, 38);
+  TD3.setParts(p, 5, 1); assert.deepStrictEqual(p.lock, [2]);
+  const q = base(), sig = notes(q); TD3.setParts(q, 4, 1); TD3.setParts(q, 16, 1); assert.deepStrictEqual(notes(q), sig);
+  const old = TD3.emptyPattern(64); assert.strictEqual(TD3.partLen(old), 16); old.length = 24; assert.strictEqual(TD3.partLen(old), 12);
+});
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });

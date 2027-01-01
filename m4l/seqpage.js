@@ -21,7 +21,7 @@
     if (s[0] !== '~') return s;
     var q = s.slice(1).split('|'), h = q.shift();
     var list = function (k) { var m = h.match(new RegExp(k + '([\\d,]+)')); return m ? m[1].split(',').map(Number) : undefined; };
-    return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), mute: list('m'), lock: list('k'), steps: q.map(function (x) {
+    return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), part: (list('p') || [])[0], mute: list('m'), lock: list('k'), steps: q.map(function (x) {
       return { mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]], note: /\d/.test(x) ? parseInt(x.slice(1), 10) : null, accent: /a/.test(x), slide: /s/.test(x) };
     }) });
   }

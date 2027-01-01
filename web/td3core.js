@@ -58,7 +58,31 @@
     return p;
   }
   function mapFlags(p, fn) { for (const k of ['mute', 'lock']) if (p[k]) { p[k] = [...new Set(p[k].flatMap(fn))].sort((a, b) => a - b); if (!p[k].length) delete p[k]; } return p; }
-  function flagSig(p) { return ['mute', 'lock'].map(k => (p[k] || []).filter(i => i < p.length).join()).join('|'); }
+  function flagSig(p) { return ['mute', 'lock'].map(k => (p[k] || []).filter(i => i < p.length).join()).join('|') + '|' + partLen(p); }
+  // A long pattern is up to 8 patterns of the same length (1 to 16 steps) in a row; p.part = that length.
+  // Missing: up to 16 steps it is one pattern, a longer one is cut into bars (or what fits).
+  const PARTS = 8;
+  function partLen(p) {
+    const L = p.length, fits = q => q >= 1 && q <= 16 && L % q === 0 && L / q <= PARTS;
+    if (fits(p.part)) return p.part;
+    if (L <= 16) return L;
+    for (let q = p.triplet ? 12 : 16; q > 1; q--) if (fits(q)) return q;
+    return 16;
+  }
+  // n patterns of len steps: shorter cuts every one of them, more of them repeat what is there, over and over
+  function setParts(p, len, n) {
+    const q = partLen(p), m = Math.ceil(p.length / q), old = p.steps, src = (k, i) => m === 1 ? old[i] : i < q ? old[(k % m) * q + i] : null;
+    const out = [];
+    for (let k = 0; k < n; k++) for (let i = 0; i < len; i++) out.push(Object.assign({}, src(k, i) || emptyStep()));
+    if (n === 1 && m === 1) for (let i = len; i < old.length; i++) out.push(old[i]);          // one pattern: what it had behind its end comes back with a longer one
+    else mapFlags(p, x => {
+      const a = m === 1 ? 0 : Math.floor(x / q), i = m === 1 ? x : x % q, to = [];
+      if (i < len && a < m) for (let k = a; k < n; k += m) to.push(k * len + i);
+      return to;
+    });
+    p.steps = out; p.length = n * len; p.part = len;
+    return normalize(p);
+  }
   // the pattern as it sounds: muted notes are rests, and nothing slides into them
   function heard(p) {
     if (!p || !p.mute || !p.mute.some(i => i < p.length)) return p;
@@ -994,7 +1018,7 @@
   const api = {
     SongFollower, stepTicks, NoteClock,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
-    emptyStep, emptyPattern, clonePattern, normalize, noteName, flagged, setFlag, withFlags, mapFlags, flagSig, heard, stepSig, patternsEqual, matchScore,
+    emptyStep, emptyPattern, clonePattern, normalize, noteName, flagged, setFlag, withFlags, mapFlags, flagSig, partLen, setParts, heard, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents, stepVoice,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
     MAX_CHAIN, chainPiece, joinChain, findChain, repeatTo,

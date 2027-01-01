@@ -43,14 +43,14 @@ function keep() {
 // a pattern in few letters: 128 steps as JSON would be too long for the set's [dict] and for the page's address
 function pack(j) {
   const p = parse(j, null);
-  return !p || !Array.isArray(p.steps) ? j : '~' + p.length + (p.triplet ? 't' : '') + (p.mute ? 'm' + p.mute : '') + (p.lock ? 'k' + p.lock : '') + '|' +
+  return !p || !Array.isArray(p.steps) ? j : '~' + p.length + (p.triplet ? 't' : '') + (p.part ? 'p' + p.part : '') + (p.mute ? 'm' + p.mute : '') + (p.lock ? 'k' + p.lock : '') + '|' +
     p.steps.slice(0, Math.max(16, p.length)).map(s => s.mode[0] + (s.note == null ? '' : s.note) + (s.accent ? 'a' : '') + (s.slide ? 's' : '')).join('|');
 }
 function unpack(s) {                                       // the same in seqpage.js
   if (s[0] !== '~') return s;
   const [h, ...q] = s.slice(1).split('|');
   const list = k => { const m = h.match(new RegExp(k + '([\\d,]+)')); return m ? m[1].split(',').map(Number) : undefined; };
-  return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), mute: list('m'), lock: list('k'), steps: q.map(x => ({ mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]],
+  return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), part: (list('p') || [])[0], mute: list('m'), lock: list('k'), steps: q.map(x => ({ mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]],
     note: /\d/.test(x) ? parseInt(x.slice(1), 10) : null, accent: /a/.test(x), slide: /s/.test(x) })) });
 }
 function short() {

@@ -12,6 +12,7 @@ const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));
 for (let r = 0; r < 300; r++) {                             // pack and back
   const p = TD3.emptyPattern([1, 7, 12, 16, 24, 64, 128][r % 7]); p.triplet = r % 3 === 0;
   for (let i = 0; i < p.length; i++) Object.assign(p.steps[i], [{ mode: 'rest' }, { mode: 'tie' }, { mode: 'note', note: rnd(24, 61), accent: !!rnd(0, 2), slide: !!rnd(0, 2) }][rnd(0, 3)]);
+  if (r % 5 === 0) p.part = TD3.partLen(p);
   if (r % 2) { TD3.setFlag(p, 'mute', rnd(0, p.length), true); TD3.setFlag(p, 'lock', 0, true); TD3.setFlag(p, 'lock', p.length - 1, true); }
   TD3.normalize(p); assert.deepStrictEqual(JSON.parse(X.unpack(X.pack(JSON.stringify(p)))), JSON.parse(JSON.stringify(p)));
 }
