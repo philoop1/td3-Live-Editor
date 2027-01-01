@@ -57,6 +57,12 @@
       S.edit = p; changed(); MA.last = TD3.clonePattern(S.edit);
       if (on && h.undo.length > n) { h.undo.pop(); updateUndo(); }
     },
+    change: function (v) {                                                         // the fader Change on the device
+      var m = RN.set.mutate;
+      if (m.change === v && m.on.change) return;
+      RN.set.mutate = TD3RANDOM.clean(Object.assign({}, m, { change: v, on: Object.assign({}, m.on, { change: true }) }), 'mutate');
+      save('td3.rnd', RN.set); rnRender();
+    },
     first: function (p) { firstSet(p); rnRender(); },                              // Home on the device
     lead: function (o) { scLead(o); },                                             // Follow on the device: this scale counts
     saved: function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); }

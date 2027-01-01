@@ -30,6 +30,7 @@ function lines() {
 function swingNow() { const s = Number(parse(st.page['td3.swing'], 50)); return s >= 50 && s <= 75 ? s : 50; }
 function channel() { const c = Number(parse(st.page['td3.outCh'], 0)); return c >= 0 && c < 16 ? c | 0 : 0; }
 function toBeat() {
+  face();
   const l = lines();
   l.forEach((e, i) => e ? outlet(0, i, e[0], e[1], e[2]) : outlet(0, i, 0, 0, 0));
   outlet(1, 'ticks', l.length);
@@ -69,7 +70,25 @@ function lamp(k, a, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, a, on ?
 function lamps() {
   lamp('auto', 'set', st.page['td3.mutAuto'] === 'true');
   lamp('restore', 'active', !!first() && !same(first(), st.edit));
+  const c = TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').change;
+  if (lit.change !== c) { lit.change = c; outlet(4, 'change', 'set', c); }
 }
+// the fader Change: how much of the pattern a Mutate changes, in %; the same setting as in the editor
+let moved = 0;
+function change(v) {
+  if (!store) { delete lit.change; return; }               // Live sets the fader while it loads: the set's own state counts
+  const set = parse(st.page['td3.rnd'], {}), m = TD3RANDOM.clean(set.mutate, 'mutate');
+  v = Math.max(1, Math.min(100, Math.round(v))); lit.change = v; moved = Date.now();
+  if (m.change === v && m.on.change) return;
+  m.change = v; m.on.change = true; set.mutate = m;        // moving it also switches it on
+  st.page['td3.rnd'] = JSON.stringify(set);
+  keep();
+  if (ready) toPage('change', v);
+}
+// the small screen
+let drawn = '', head = -1;
+function face() { const s = pack(JSON.stringify(st.edit)) ; if (s !== drawn) { drawn = s; outlet(4, 'view', 'pattern', s); } }
+function faceHead(n) { if (n !== head) { head = n; outlet(4, 'view', 'at', n); } }
 function autob(v) {
   if (!store) { delete lit.auto; return; }                 // Live sets the button while it loads: the set's own state counts
   lit.auto = !!v;
@@ -109,6 +128,8 @@ function poll(tempo, on, ticks, t) {
     gates();
   }
   autoPoll();
+  const len = st.edit.length;
+  faceHead(playing() ? ((Math.floor(tick / TD3.stepTicks(st.edit)) % len) + len) % len : -1);
   if (ready) outlet(2, 'host', bpm, raw / 480, tick, playing() ? 1 : 0, moving ? 1 : 0);
 }
 
@@ -134,7 +155,7 @@ function autoRoll() {
 }
 function here() {                                          // the page is awake (again): it gets what it missed
   au.asked = 0;
-  if (!au.awake) { au.awake = true; toPage('auto', st.edit); }
+  if (!au.awake) { au.awake = true; toPage('auto', st.edit); toPage('change', lit.change); }
 }
 
 // ---- Randomize, Mutate on the device; while it follows, with root and scale of the Harmony device
@@ -238,6 +259,9 @@ function page(kind, i, n, s) {
   if (!o) return;
   if (kind === 'host') {
     if (!au.awake && ready && st.page['td3.mutAuto'] === 'true' && playing()) delete o.page['td3.edit'];   // a page half asleep has an old pattern
+    if (Date.now() - moved < 500 && o.page['td3.rnd']) {     // the hand is on the fader: what the page says is from before
+      const r = parse(o.page['td3.rnd'], {}); if (r.mutate) { r.mutate.change = lit.change; o.page['td3.rnd'] = JSON.stringify(r); }
+    }
     const m = !!o.mute;
     take(o.page); toBeat(); keep();
     if (m !== mute) { mute = m; if (late) { late = false; outlet(1, 'late', 0); } if (!moving) outlet(1, 'free', free && !mute ? 1 : 0); gates(); }

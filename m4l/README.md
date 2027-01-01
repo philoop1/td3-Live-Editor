@@ -9,6 +9,8 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   so up to 128 steps); beside it stand all steps together. 7 steps × 3 loops after 21 steps. More patterns repeat what is there, ×2 and /2 double and halve their number. All of them stand side by side in the
   graph; from 5 bars on the M and L fields below have no letters. Auto then mutates once per round: 2 bars every 2 bars, 8 bars every 8.
   **→ Librarian** makes one TD-3 pattern out of each (the TD-3 has 16 steps).
+- The **screen** on the device shows the pattern and where it plays; a click opens the editor.
+- **Change** (fader, 1 to 100 %): how much of the pattern one Mutate changes, the same setting as Change in the editor. Can be automated and mapped.
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, or per round of a longer pattern; lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
 - **M** and **L** under the steps: M mutes a note (it stays in the pattern, drawn hollow), L locks it: Randomize, Mutate and Auto, also
@@ -24,10 +26,10 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 - **Swing** is in the editor: Config.
 - All notes leave 12 ms later, and the device tells Live (latency), so Live keeps the tracks together. In that time a
   Harmony key from another track still counts for the note it came with.
-- **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
+- **Editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
   Its window can have any size, full screen too: everything grows with it. The button with the three bars behind the scale
   (Fold, on from the start) shows only the notes of the scale in higher rows.
-- **F** (beside Follow, off from the start, kept in the Live set): the editor window floats, it stays in front of Live.
+- **F** (beside Editor, off from the start, kept in the Live set): the editor window floats, it stays in front of Live.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
 - **.303** in the Librarian saves a set for the 303 emulator ro-mono-303 (there: Load a saved state). **File …** opens the emulator's own files:
   their patterns, and their knob settings for the next .303.
@@ -35,7 +37,8 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 
 Build and install: `python m4l/build_seq.py` (makes `m4l/dist/TD-3 Sequencer` and copies it to the User Library, `Presets/MIDI
 Effects/Max MIDI Effect/TD-3 Sequencer`; the `.amxd` needs the files beside it). The beat is made of Max objects (`beat()` in
-`build_seq.py`), `td3seq.js` does the rest, `seqpage.js` joins the editor to it. Test in Max alone, without Live and without a
+`build_seq.py`), `td3seq.js` does the rest, `td3face.js` and `td3fader.js` draw the screen and the fader (colours after "APC Minimal" of
+audio-plugin-coder, MIT), `seqpage.js` joins the editor to it. Test in Max alone, without Live and without a
 MIDI output: `python m4l/test_seq.py`; Follow: the same with `--follow`, F: with `--float`; without Max: `node m4l/td3seq.test.js`.
 
 ---

@@ -177,37 +177,53 @@ def param(longname, type, **kw):
     return {"parameter_enable": 1, "varname": longname, "saved_attribute_attributes": {"valueof": v}}
 
 
-def button(p, id, text, rect, lamp=0, **look):            # lamp: it can stay lit (on / off)
-    saved = param(text, 2, enum=["off", "on"], mmax=1)
-    saved["saved_attribute_attributes"].update(look.pop("colors", {}))
-    p.box(id, "live.text", [20 + rect[0], 40 + rect[1], rect[2], rect[3]], show=rect, text=text, texton=text, mode=lamp, fontsize=12.0,
-          numinlets=1, numoutlets=2, outlettype=["", ""], **saved, **look)
+# Colours after "APC Minimal" of audio-plugin-coder (MIT): teal plate, light ink, coral = lit or in use, cyan = the notes
+def rgb(h, a=1.0): return [round(int(h[i:i + 2], 16) / 255, 4) for i in (0, 2, 4)] + [a]
+PLATE, BODY, WELL, RULE, INK, DIM, CORAL = (rgb(h) for h in ("122935", "224A5A", "0E222C", "5A8492", "EAF2F3", "B9D0D7", "FB543D"))
+NIGHT = rgb("1A0A08")                                   # text on coral
+WIDTH = 372.0
+
+
+def button(p, id, text, rect, lamp=0, name=None, **look):            # lamp: it can stay lit (on / off)
+    saved = param(name or text, 2, enum=["off", "on"], mmax=1)
+    colors = dict(activebgcolor=BODY, activebgoncolor=CORAL, bgcolor=PLATE, bgoncolor=BODY, activetextcolor=INK, activetextoncolor=NIGHT, textcolor=RULE,
+                  textoffcolor=RULE, bordercolor=RULE, focusbordercolor=INK)
+    colors.update(look.pop("colors", {}))
+    look = {"fontsize": 12.0, "rounded": 8.0, **look}
+    p.box(id, "live.text", [20 + rect[0], 40 + rect[1], rect[2], rect[3]], show=rect, text=text, texton=text, mode=lamp,
+          numinlets=1, numoutlets=2, outlettype=["", ""], **saved, **colors, **look)
 
 
 def device(test=None):
     p = Patch()
-    # the user's own arrangement: two columns, no title and no status line
-    button(p, "bplay", "Play", [3, 5, 92, 34])
-    button(p, "bopen", "Open editor", [99, 5, 104, 34])
-    button(p, "brnd", "Randomize", [3, 42, 92, 34])
-    button(p, "bmut", "Mutate", [99, 42, 104, 34])
-    p.box("lfo", "live.comment", [23, 119, 64, 18], show=[3, 78, 64, 18], text="Follow", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
-    p.box("dfo", "live.menu", [23, 137, 92, 16], show=[3, 96, 92, 16], fontsize=11.0, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
+    # the small screen on top (a click opens the editor), then four columns
+    X, W4 = [8, 99, 190, 281], 83
+    p.box("face", "v8ui", [20, 400, 356, 54], show=[8, 8, 356, 54], filename="td3face.js", numinlets=1, numoutlets=1, outlettype=[""], parameter_enable=0, border=0,
+          hint="The pattern. A click opens the editor")
+    button(p, "bplay", "Play", [X[0], 69, W4, 27])
+    button(p, "bopen", "Editor", [X[1], 69, 55, 27], name="Open editor")
+    button(p, "bfl", "F", [X[1] + 59, 69, 24, 27], 1, name="Float", hint="Floating: the editor window stays in front of Live")
+    button(p, "brnd", "Randomize", [X[2], 69, W4, 27])
+    button(p, "bmut", "Mutate", [X[3], 69, W4, 27])
+    button(p, "btake", "Home", [X[0], 102, W4, 27])                 # no lamp: Live draws it oval, as something you press
+    button(p, "brest", "Restore", [X[1], 102, W4, 27])              # bright while there is something to bring back
+    button(p, "bauto", "Auto", [X[2], 102, 174, 27], 1)
+    p.box("dfo", "live.menu", [20, 137, 174, 18], show=[8, 141, 174, 18], fontsize=12.0, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
+          activebgcolor=WELL, bordercolor=RULE, focusbordercolor=INK, textcolor=INK, tricolor=DIM, hltcolor=CORAL, hlttextcolor=NIGHT,
           **param("Follow", 2, enum=["Follow off", "Harmony A", "Harmony B"], mmax=2))        # Live keeps it in the set
-    p.box("bfl", "live.text", [93, 117, 24, 16], show=[71, 78, 24, 16], text="F", texton="F", mode=1, fontsize=11.0, numinlets=1, numoutlets=2, outlettype=["", ""],
-          hint="Floating: the editor window stays in front of Live", **param("Float", 2, enum=["off", "on"], mmax=1))
-    button(p, "bauto", "Auto", [99, 79, 104, 34], 1)
-    button(p, "btake", "Home", [99, 116, 104, 34])                 # no lamp: Live draws it oval, as something you press
-    # bright while there is something to bring back; at home (inactive) it looks like the other buttons
-    button(p, "brest", "Restore", [3, 116, 92, 34], colors={k: {"expression": "themecolor." + v} for k, v in
-           (("activebgcolor", "live_control_fg"), ("activetextcolor", "live_surface_bg"), ("bgcolor", "live_control_bg"),
-            ("textcolor", "live_control_fg"), ("textoffcolor", "live_control_fg"))})
+    # how much a Mutate changes, the same as Change in the editor
+    p.box("fch", "v8ui", [200, 180, 174, 27], show=[X[2], 136, 174, 27], filename="td3fader.js", numinlets=1, numoutlets=0, parameter_enable=0, border=0, ignoreclick=1)   # only the look
+    p.box("dch", "live.slider", [200, 137, 174, 34], show=[X[2], 136, 174, 27], orientation=1, showname=0, shownumber=0, fontsize=12.0, slidercolor=RULE, trioncolor=CORAL, tricolor=CORAL,
+          tribordercolor=INK, textcolor=INK, focusbordercolor=INK, numinlets=1, numoutlets=2, outlettype=["", "float"],
+          **param("Change", 1, mmin=1.0, mmax=100.0, unitstyle=5, initial=[10], initial_enable=1))
+    p.box("plate", "panel", [400, 400, 100, 100], show=[0, 0, WIDTH, 170], background=1, bgfillcolor=PLATE, bgcolor=PLATE, border=0, rounded=0, mode=0, numinlets=1, numoutlets=0)
     p.box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 
     p.obj("js", "v8 td3seq.js", 1, 5)
     beat(p)
     p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np")
-    p.obj("lab", "route play auto restore", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest")
+    p.obj("lab", "route play auto restore change view", 1, 6); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest"); p.wire("lab>3", "dch"); p.wire("lab>3", "fch"); p.wire("dch", "fch"); p.wire("lab>4", "face")
+    p.obj("pch", "prepend change", 1, 1); p.wire("dch", "pch", "js")
     p.obj("pfo", "prepend follow", 1, 1); p.wire("dfo", "pfo", "js")
     p.obj("pauto", "prepend autob", 1, 1); p.wire("bauto", "pauto", "js")
     for b, m in (("bplay", "play"), ("brnd", "randomize"), ("bmut", "mutate"), ("btake", "taken"), ("brest", "restore")):
@@ -236,7 +252,7 @@ def device(test=None):
     p.wire("js>2", "ed", "js")
     p.obj("pfl", "prepend float", 1, 1); p.msg("mfl", "outputvalue"); p.wire("bfl", "pfl", "ed"); p.wire("mfl", "bfl")
     p.obj("tbopen", "t b", 1, 1); p.msg("mopen", "open"); p.obj("pc", "pcontrol", 1, 1)
-    p.wire("bopen", "tbopen", "mopen", "pc", "ed")
+    p.wire("bopen", "tbopen", "mopen", "pc", "ed"); p.wire("face", "tbopen")
     # start: where is the device, then what the set holds
     p.obj("start", "t b b b b", 1, 4); p.obj("td", "thispatcher" if test else "live.thisdevice", 1, 3 if not test else 2)
     p.msg("mpath", "path"); p.obj("tp", "thispatcher", 1, 2); p.obj("ppath", "prepend path", 1, 1)
@@ -267,7 +283,8 @@ def folder(out):
     (out / "web/v2").mkdir(parents=True, exist_ok=True)
     (out / "Files").mkdir(exist_ok=True)
     (out / "td3seq.js").write_text(script(), "utf-8")
-    shutil.copy2(HERE / "edsize.js", out / "edsize.js")
+    for f in ("edsize.js", "td3face.js", "td3fader.js"):
+        shutil.copy2(HERE / f, out / f)
     for f in ("td3core.js", "maxmidi.js"):
         shutil.copy2(WEB / f, out / "web" / f)
     for f in V2:
@@ -294,7 +311,7 @@ def main():
             b = next(b["box"] for b in p.boxes if b["box"]["id"] == end[0])
             assert end[1] < b[n], (l, b.get("text"))
     pt = patch["patcher"]
-    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=218.0, openinpresentation=1, latency=HOLD)
+    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=WIDTH, openinpresentation=1, latency=HOLD)
     pt.pop("parameters", None)
     out = test or HERE / "dist" / NAME
     folder(out)
