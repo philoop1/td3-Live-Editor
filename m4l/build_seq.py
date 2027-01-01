@@ -5,7 +5,7 @@
     python m4l/build_seq.py --test DIR   the same patch for Max alone, with a recorder instead of the MIDI output
 
 The beat is made of Max objects, they run in Max's exact thread:
-  [metro 20 ticks] on Live's transport (24 per quarter) -> place in the pattern -> [coll] -> [pipe] (swing) -> [makenote]
+  [metro 20 ticks] on Live's transport (24 per quarter) -> place in the pattern -> [coll] -> [pipe] (swing, HOLD) -> Follow -> [makenote]
 td3seq.js ([v8]) fills the [coll] and does everything that has no beat; seqpage.js joins the editor (web/v2) to it.
 """
 import json, shutil, struct, sys
@@ -17,6 +17,11 @@ NAME = "TD-3 Sequencer"
 TEMPLATE = Path(r"C:\ProgramData\Ableton\Live 12 Suite\Resources\Misc\Max Devices\Max MIDI Effect.amxd")
 DEST = Path(r"E:\2014 Ableton\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect") / NAME
 V2 = ["td3config", "td3fw", "td3scale", "td3random", "td3versions", "td3library", "td3sync"]
+
+
+# All notes leave this many samples later, and the device tells Live so (latency): Live moves the other tracks along. In that time
+# a key for the Harmony device (Follow) that came with the note, but from another track and a little later, still counts for it.
+HOLD = 529                                              # 12 ms at 44.1 kHz
 
 
 class Patch:
@@ -48,7 +53,7 @@ class Patch:
 
 def beat(p):
     """Everything with a beat. In: messages of [v8] outlet 1 (id 'path') and lines for the coll. Out: 'raw' (MIDI bytes)."""
-    p.obj("path", "route live free quiet ticks swing channel noteclear late offset", 1, 10)
+    p.obj("path", "route live free quiet ticks swing channel noteclear late offset group ask degree keys lifts", 1, 15)
     # Live's transport, 24 times a quarter
     p.obj("met", "metro 20 ticks @quantize 20 ticks @active 1", 2, 1)
     p.obj("tr", "transport", 2, 9)
@@ -106,9 +111,11 @@ def beat(p):
     # T must reach [expr] before the length does
     p.wire("lenT", "bd"); p.wire("bd>1", "ms:1"); p.wire("bd>0", "dur"); p.wire("dur", "ms")
     p.obj("pipe", "pipe 0 0 0. 0.", 4, 3)
-    p.wire("ms", "pipe:2"); p.wire("un>1", "pipe:1"); p.wire("un>0", "pipe:0"); p.wire("lat2>0", "pipe:3")
+    p.wire("ms", "pipe:2"); p.wire("un>1", "pipe:1"); p.wire("un>0", "pipe:0"); p.wire("lat2>0", "hold", "pipe:3")
+    p.obj("dsp", "dspstate~", 1, 4); p.obj("holdms", f"expr {HOLD}000. / max($f1\\, 8000.)", 1, 1); p.obj("hold", "+ 12.", 2, 1)
+    p.wire("dsp>1", "holdms", "hold:1")
     p.obj("mk", "makenote 80 100 @repeatmode 1", 3, 2)
-    p.wire("pipe>2", "mk:2"); p.wire("pipe>1", "mk:1"); p.wire("pipe>0", "mk:0")
+    p.wire("pipe>2", "mk:2"); p.wire("pipe>1", "mk:1"); follow(p, "pipe>0", "mk:0")
     p.obj("pk", "pack 0 0", 2, 1)
     p.obj("raw", "midiformat", 7, 2)
     p.wire("mk>1", "pk:1"); p.wire("mk>0", "pk:0"); p.wire("pk", "raw"); p.wire("path>5", "raw:6")
@@ -146,6 +153,24 @@ def beat(p):
     p.wire("path>6", "nc"); p.wire("nc>1", "nclear", "np"); p.wire("nc>0", "fl")
 
 
+def follow(p, src, dst):
+    """Follow: the degree a Harmony device (Midi Mutator) has now moves each note right before it starts. [makenote] behind it
+    ends a note with the pitch it began with. In: keys from [r mutator-harmony], the tables of td3seq.js (keys, lifts)."""
+    p.obj("har", "r mutator-harmony", 0, 1); p.obj("harw", "route note scale", 1, 3)
+    p.wire("har", "harw")
+    p.obj("lead", "prepend lead", 1, 1); p.wire("harw>1", "lead", "js")
+    p.obj("hask", "s mutator-harmony-ask", 1, 0); p.wire("path>10", "hask")
+    p.obj("hkey", "expr ($i3 > 0 && $i1 == $i4) * ($i2 + 1) - 1", 4, 1)        # a key down of our group, else -1
+    p.obj("hk", "split 0 127", 3, 2); p.obj("keys", "coll ---td3keys", 1, 4); p.obj("hin", "split 0 9999", 3, 2)
+    p.wire("harw>0", "hkey", "hk", "keys", "hin", "deg"); p.wire("path>9", "hkey:3"); p.wire("path>12", "keys")
+    p.obj("deg", "t i i", 1, 2); p.wire("path>11", "deg")                       # octave and place in one number, see code()
+    p.obj("row", "expr ($i1 % 16) * 128", 1, 1); p.obj("octv", "expr ($i1 / 16 - 20) * 12", 1, 1)
+    p.obj("at", "+ 0", 2, 1); p.obj("lifts", "coll ---td3lifts", 1, 4); p.obj("up", "+ 0", 2, 1)
+    p.obj("fold", "expr $i1 - 12 * ($i1 > 127) + 12 * ((11 - $i1) / 12) * ($i1 < 0)", 1, 1)     # stay among the MIDI notes
+    p.wire("deg>1", "octv", "up:1"); p.wire("deg>0", "row", "at:1"); p.wire("path>13", "lifts")
+    p.wire(src, "at", "lifts", "up", "fold", dst)
+
+
 def param(longname, type, **kw):
     v = {"parameter_longname": longname, "parameter_shortname": longname, "parameter_type": type}
     v.update({"parameter_" + k: x for k, x in kw.items()})
@@ -166,9 +191,9 @@ def device(test=None):
     button(p, "bopen", "Open editor", [99, 5, 104, 34])
     button(p, "brnd", "Randomize", [3, 42, 92, 34])
     button(p, "bmut", "Mutate", [99, 42, 104, 34])
-    p.box("lsw", "live.comment", [23, 119, 92, 18], show=[3, 78, 92, 18], text="Swing", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
-    p.box("dsw", "live.numbox", [23, 137, 92, 16], show=[3, 96, 92, 16], appearance=2, fontsize=12.0, numinlets=1, numoutlets=2, outlettype=["", "float"],
-          **param("Swing", 1, mmin=50, mmax=75, unitstyle=5))        # the editor's Swing: a bar to drag
+    p.box("lfo", "live.comment", [23, 119, 92, 18], show=[3, 78, 92, 18], text="Follow", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
+    p.box("dfo", "live.menu", [23, 137, 92, 16], show=[3, 96, 92, 16], fontsize=11.0, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
+          **param("Follow", 2, enum=["Follow off", "Harmony A", "Harmony B"], mmax=2))        # Live keeps it in the set
     button(p, "bauto", "Auto", [99, 79, 104, 34], 1)
     button(p, "btake", "Home", [99, 116, 104, 34])                 # no lamp: Live draws it oval, as something you press
     # bright while there is something to bring back; at home (inactive) it looks like the other buttons
@@ -180,8 +205,8 @@ def device(test=None):
     p.obj("js", "v8 td3seq.js", 1, 5)
     beat(p)
     p.wire("pp", "js"); p.wire("js>0", "coll"); p.wire("js>1", "path"); p.wire("js>3", "np")
-    p.obj("lab", "route play auto restore swing", 1, 5); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest"); p.wire("lab>3", "dsw")
-    p.obj("psw", "prepend swing", 1, 1); p.wire("dsw", "psw", "js")
+    p.obj("lab", "route play auto restore", 1, 4); p.wire("js>4", "lab", "bplay"); p.wire("lab>1", "bauto"); p.wire("lab>2", "brest")
+    p.obj("pfo", "prepend follow", 1, 1); p.wire("dfo", "pfo", "js")
     p.obj("pauto", "prepend autob", 1, 1); p.wire("bauto", "pauto", "js")
     for b, m in (("bplay", "play"), ("brnd", "randomize"), ("bmut", "mutate"), ("btake", "taken"), ("brest", "restore")):
         p.msg("m" + b, m); p.obj("t" + b, "t b", 1, 1); p.wire(b, "t" + b, "m" + b, "js")
@@ -204,16 +229,19 @@ def device(test=None):
     p.obj("tbopen", "t b", 1, 1); p.msg("mopen", "open"); p.obj("pc", "pcontrol", 1, 1)
     p.wire("bopen", "tbopen", "mopen", "pc", "ed")
     # start: where is the device, then what the set holds
-    p.obj("start", "t b b", 1, 2); p.obj("td", "thispatcher" if test else "live.thisdevice", 1, 3 if not test else 2)
+    p.obj("start", "t b b b b", 1, 4); p.obj("td", "thispatcher" if test else "live.thisdevice", 1, 3 if not test else 2)
     p.msg("mpath", "path"); p.obj("tp", "thispatcher", 1, 2); p.obj("ppath", "prepend path", 1, 1)
     p.wire("start>1", "mpath", "tp"); p.wire("tp>1", "ppath", "js"); p.wire("start>0", "dict")
+    p.wire("start>2", "dfo"); p.wire("start>3", "dsp")     # Follow as the set has it, the sample rate for HOLD
+    # what does not come from the beat waits as long: notes on the track, notes the editor sends itself
+    p.obj("thru", "pipe 0 12.", 2, 1); p.wire("holdms", "thru:1"); p.wire("fl", "thru")
     if test:
         import test_seq
         test_seq.add(p)
     else:
         p.wire("td", "start")
         p.obj("min", "midiin", 1, 1); p.obj("mout", "midiout", 1, 0)
-        p.wire("min", "mout"); p.wire("raw", "mout"); p.wire("fl", "mout")
+        p.wire("min", "thru", "mout"); p.wire("raw", "mout")
     return p
 
 
@@ -257,7 +285,7 @@ def main():
             b = next(b["box"] for b in p.boxes if b["box"]["id"] == end[0])
             assert end[1] < b[n], (l, b.get("text"))
     pt = patch["patcher"]
-    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=218.0, openinpresentation=1)
+    pt.update(boxes=p.boxes, lines=p.lines, title=NAME, devicewidth=218.0, openinpresentation=1, latency=HOLD)
     pt.pop("parameters", None)
     out = test or HERE / "dist" / NAME
     folder(out)

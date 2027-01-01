@@ -68,7 +68,6 @@ function lamp(k, a, on) { if (lit[k] !== on) { lit[k] = on; outlet(4, k, a, on ?
 function lamps() {
   lamp('auto', 'set', st.page['td3.mutAuto'] === 'true');
   lamp('restore', 'active', !!first() && !same(first(), st.edit));
-  if (lit.swing !== swingNow()) { lit.swing = swingNow(); outlet(4, 'swing', 'set', lit.swing); }       // the bar shows the editor's Swing
 }
 function autob(v) {
   if (!store) { delete lit.auto; return; }                 // Live sets the button while it loads: the set's own state counts
@@ -137,10 +136,11 @@ function here() {                                          // the page is awake 
   if (!au.awake) { au.awake = true; toPage('auto', st.edit); }
 }
 
-// ---- Randomize, Mutate, Swing on the device
+// ---- Randomize, Mutate on the device; while it follows, with root and scale of the Harmony device
 function env() {
   const o = parse(st.page['td3.scale'], {}), f = TD3SCALE.FAMILIES.find(x => x.key === o.key), g = f && f.groups[o.g], c = g && TD3SCALE.choices(g)[o.d];
   const cust = Array.isArray(o.cust) && o.cust.length && o.cust.every(x => x >= 0 && x < 12) ? o.cust : null;
+  if (leader) return { ks: null, root: leader.root, steps: leader.steps, lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
   return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
 }
 function first() { const f = parse(st.page['td3.first'], null); return f && Array.isArray(f.steps) ? TD3.normalize(f) : null; }
@@ -163,23 +163,52 @@ function taken() {
 }
 function randomize() { roll('new'); }
 function mutate() { roll('mutate'); }
-function swing(v) {
-  lit.swing = Math.round(v);
-  // Live sets the bar while it loads: the set's own state counts, also for a set from before there was a bar
-  if (!store || Date.now() - loaded < 800) { const t = new Task(lamps); t.schedule(900); keepT = t; return; }
-  if (Math.round(v) === swingNow()) return;
-  st.page['td3.swing'] = String(Math.round(v));
-  toBeat(); keep();
-  if (ready) toPage('swing', Math.round(v));
+// ---- Follow: a "Midi Mutator Harmony" device on another track says root, scale and degree, all notes that leave move with it.
+// The pattern stays as it is written. Keys and notes have a beat, so the Max objects (lift() in build_seq.py) move the notes;
+// here two tables are made for them: key -> degree (one number: octave and place in the scale) and place, pitch -> pitch
+let group = 0, leader = null, lifted = '';                 // group 0 = off, 1 = A, 2 = B
+const ALL12 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], mod = (a, b) => ((a % b) + b) % b;
+// degree and lift: the same as in Midi Mutator (scales.js). A key: [octave, place], the root from C3 (60) up is [0, 0]; null = not in the scale
+function degree(note, tonic, steps) { const d = note - 60 - tonic, k = steps.indexOf(mod(d, 12)); return k < 0 ? null : [Math.floor(d / 12), k]; }
+// a note moved by so many notes of the scale; one between two notes of it keeps its distance to the lower one
+function lift(note, by, tonic, s) {
+  if (!by) return note;
+  const d = note - tonic, c = mod(d, 12); let o = Math.floor(d / 12), i = s.length - 1;
+  while (i >= 0 && s[i] > c) i--;
+  if (i < 0) { i = s.length - 1; o--; }
+  const rest = d - o * 12 - s[i], k = i + by;
+  return tonic + (o + Math.floor(k / s.length)) * 12 + s[mod(k, s.length)] + rest;
+}
+const code = (oct, at) => at + 16 * (oct + 20);
+function tables() {
+  const r = leader ? leader.root : 0, s = leader ? leader.steps || ALL12 : null, now = s ? r + ':' + s : 'none';
+  if (now === lifted) return;
+  lifted = now;
+  for (let k = 0; k < 128; k++) { const d = s && degree(k, r, s); outlet(1, 'keys', k, d ? code(d[0], d[1]) : -1); }
+  for (let at = 0; at < (s ? s.length : 1); at++) for (let n = 0; n < 128; n++) outlet(1, 'lifts', at * 128 + n, s ? lift(n, at, r, s) : n);
+}
+function follow(g) {
+  g = Math.max(0, Math.min(2, g | 0));
+  if (g === group) return;
+  group = g; leader = null;
+  outlet(1, 'group', 0); outlet(1, 'degree', code(0, 0)); tables();        // no shift until the Harmony device has answered
+  if (ready) toPage('lead', null);
+  if (g) { outlet(1, 'group', g); outlet(1, 'ask', g); }
+}
+function lead(g, root, mask, oct, at, ...name) {           // what a Harmony device says about itself
+  if (!group || g !== group) return;
+  const steps = mask >= 4095 || mask <= 0 ? null : ALL12.filter(s => mask >> s & 1), was = leader;
+  leader = { root, steps, name: steps ? name.join(' ') : '', group };
+  tables(); outlet(1, 'degree', code(oct, Math.min(at, (steps || ALL12).length - 1)));
+  if (ready && JSON.stringify(was) !== JSON.stringify(leader)) toPage('lead', leader);
 }
 
 // ---- the Live set
-let loaded = 0, keepT = null;
 function dictionary(name) {                                // comes when the device is there, with the set's content in it
-  store = new Dict(name); loaded = Date.now(); delete lit.swing;
+  store = new Dict(name);
   const s = store.get('state');
   if (typeof s === 'string' && s) take(parse(decodeURIComponent(s), {}));
-  toBeat(); gates(); lamps();
+  tables(); toBeat(); gates(); lamps();
   if (folder) load();
 }
 function take(page) {
@@ -214,7 +243,7 @@ function page(kind, i, n, s) {
   } else if (kind === 'save') saveFile(o);
 }
 function pageready() {                                     // also when Live has loaded the page anew: it may start with an old pattern
-  ready = true; au.awake = true; toPage('auto', st.edit);
+  ready = true; au.awake = true; toPage('auto', st.edit); toPage('lead', leader);
 }
 function press() { play(); }
 function note(s, k, v, delay) { outlet(3, s, k, v, delay); }

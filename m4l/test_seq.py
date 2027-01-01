@@ -1,5 +1,6 @@
 """Test of the sequencer in Max alone (no Live, no MIDI output): python m4l/test_seq.py [DIR]
-Starts Max, lets td3seqtest.js play through Max's own transport and compares what came out with the pattern."""
+Starts Max, lets td3seqtest.js play through Max's own transport and compares what came out with the pattern.
+python m4l/test_seq.py DIR --follow: Follow (25 s, td3followtest.js): a played Harmony device, keys right before, with and after the notes."""
 import json, os, subprocess, sys, time
 from pathlib import Path
 
@@ -8,7 +9,19 @@ MAX = r"C:\ProgramData\Ableton\Live 12 Beta\Resources\Max\Max.exe"
 
 
 def add(p):
-    p.obj("tjs", "v8 td3seqtest.js", 1, 5)          # 0 transport · 1 js · 2 start · 3 the editor window · 4 jweb
+    fo = "--follow" in sys.argv
+    p.obj("tjs", "v8 td3followtest.js" if fo else "v8 td3seqtest.js", 1, 8)      # 0 transport · 1 js · 2 start · 3 the editor window · 4 jweb · 5 keys · 6 the menu · 7 through
+    if fo:
+        # keys of the Harmony device in the thread of the notes: place in the pattern -> [coll] -> key, ms later
+        p.obj("tk", "coll ---tkeys", 1, 4); p.obj("tkp", "pipe 0 0.", 2, 1); p.obj("tku", "unpack 0 0.", 1, 2); p.obj("tkn", "sprintf note %ld %ld 100", 2, 1)
+        p.obj("tks", "s mutator-harmony", 1, 0); p.obj("tkg", "route group raw", 1, 3)
+        p.wire("tjs>5", "tkg"); p.wire("tkg>0", "tkg1"); p.wire("tkg>1", "tks"); p.wire("tkg>2", "tk"); p.wire("mod", "tk", "tku")
+        p.obj("tkg1", "int 1", 2, 1); p.obj("tkt", "t b i", 1, 2); p.wire("tku>1", "tkp:1"); p.wire("tku>0", "tkp", "tkt"); p.wire("tkt>1", "tkn:1"); p.wire("tkt>0", "tkg1", "tkn", "tks")
+        p.obj("task", "r mutator-harmony-ask", 0, 1); p.obj("taskp", "prepend asked", 1, 1); p.wire("task", "taskp", "tjs")
+        p.wire("tjs>6", "dfo")
+        p.obj("tth", "t i i", 1, 2); p.wire("tjs>7", "tth"); p.obj("tt1", "cpuclock", 1, 1); p.obj("tt0", "cpuclock", 1, 1); p.obj("ttb", "t b", 1, 1); p.obj("ttc", "t b i", 1, 2)
+        p.obj("tp1", "prepend through", 1, 1); p.obj("tp0", "prepend sent", 1, 1)
+        p.wire("tth>1", "ttb", "tt0", "tp0", "tjs"); p.wire("tth>0", "thru", "ttc"); p.wire("ttc>0", "tt1", "tp1", "tjs")
     p.obj("ttr", "transport", 2, 9)
     p.obj("tl", "t l b", 1, 2); p.obj("tcpu", "cpuclock", 1, 1); p.obj("tj", "pack 0 0 0.", 3, 1); p.obj("tu", "unpack 0 0", 1, 2)
     p.obj("tb2", "t i b", 1, 2)
@@ -29,9 +42,23 @@ def fit(ons, per):
     return a, min(e), max(e)
 
 
+def follow_results(r, check):
+    import itertools
+    for name, run in r["runs"].items():
+        ev = sorted(run["ev"], key=lambda e: e[2]); ons = [e for e in ev if e[1]]; want = run["want"]; n = len(want)
+        off = next((o for o in range(n) if all(e[0] == want[(o + i) % n] for i, e in enumerate(ons))), None)
+        good = max(sum(e[0] == want[(o + i) % n] for i, e in enumerate(ons)) for o in range(n))
+        check(len(ons) >= 20 and off is not None, f"{name}: {good} of {len(ons)} notes with the right pitch")
+        on = {}; bad = 0
+        for p, v, _ in ev:
+            on[p] = on.get(p, 0) + (1 if v else -1); bad += on[p] < 0
+        check(not any(on.values()) and not bad, f"{name}: every note ends, with the pitch it began with")
+
+
 def main():
     d = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ["TEMP"] + "/td3seqtest").resolve()
-    subprocess.run([sys.executable, str(HERE / "build_seq.py"), "--test", str(d)], check=True)
+    subprocess.run([sys.executable, str(HERE / "build_seq.py"), "--test", str(d), *[a for a in sys.argv if a == "--follow"]], check=True)
+    (d / "td3followtest.js").write_text((HERE / "td3followtest.js").read_text("utf-8"), "utf-8")
     (d / "td3seqtest.js").write_text((HERE / "td3seqtest.js").read_text("utf-8"), "utf-8")
     res = d / "result.json"; res.unlink(missing_ok=True)
     m = subprocess.Popen([MAX, str(d / "test.maxpat")])
@@ -43,6 +70,10 @@ def main():
     r = json.loads(res.read_text("utf-8")); bad = 0
     def check(ok, t):
         nonlocal bad; bad += not ok; print("ok   " if ok else "FAIL ", t)
+    if "--follow" in sys.argv:
+        follow_results(r, check)
+        for k, v in r["checks"].items(): check(v is True, k if v is True else f"{k}: {v}")
+        print("info:", json.dumps(r["info"])[:1500]); print("ALL OK" if not bad else "FAILURES"); sys.exit(bool(bad))
     notes = {0: (36, 127), 2: (48, 80), 4: (43, 80), 8: (36, 127), 11: (39, 80)}       # as in td3seqtest.js
     ms = 125.0                                                                            # a 16th at 120 bpm
     for k in ("straight", "swing", "silent", "again", "free"): r[k].sort(key=lambda e: e[2])      # they come to the script from two threads

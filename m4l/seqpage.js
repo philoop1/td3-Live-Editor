@@ -57,7 +57,7 @@
       if (on && h.undo.length > n) { h.undo.pop(); updateUndo(); }
     },
     first: function (p) { firstSet(p); rnRender(); },                              // Home on the device
-    swing: function (v) { SW.v = v; swingShow(); save('td3.swing', v); },
+    lead: function (o) { window.__lead = o; rnRender(); },                          // Follow on the device: Randomize / Mutate take this scale
     saved: function (o) { toast((o.ok ? 'Saved: ' : 'Could not save: ') + o.path); }
   };
   var parts = [];

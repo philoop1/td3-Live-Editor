@@ -14,7 +14,13 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   comes back to it as often as its setting "Back home" says, **Restore** brings it back at once and is
   bright while there is something to bring back. Without a home set, home is the
   pattern it all started from.
-- **Swing:** the bar on the device and the Swing in the editor (Config) are one value; drag it up or down.
+- **Follow** (off / Harmony A / Harmony B, kept in the Live set): the device **Midi Mutator Harmony** on another track says root and
+  scale, and the notes on its track choose the degree; everything this device plays moves along by that many notes of the scale.
+  The pattern and the editor stay as written. A note that already sounds ends with its own pitch. Randomize and Mutate take
+  Harmony's scale meanwhile. Notes you listen to in the Librarian and songs of the editor are not moved.
+- **Swing** is in the editor: Config.
+- All notes leave 12 ms later, and the device tells Live (latency), so Live keeps the tracks together. In that time a
+  Harmony key from another track still counts for the note it came with.
 - **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
   Its window can have any size, full screen too: everything grows with it. The button with the three bars behind the scale
   (Fold, on from the start) shows only the notes of the scale in higher rows.
@@ -26,7 +32,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 Build and install: `python m4l/build_seq.py` (makes `m4l/dist/TD-3 Sequencer` and copies it to the User Library, `Presets/MIDI
 Effects/Max MIDI Effect/TD-3 Sequencer`; the `.amxd` needs the files beside it). The beat is made of Max objects (`beat()` in
 `build_seq.py`), `td3seq.js` does the rest, `seqpage.js` joins the editor to it. Test in Max alone, without Live and without a
-MIDI output: `python m4l/test_seq.py`; without Max: `node m4l/td3seq.test.js`.
+MIDI output: `python m4l/test_seq.py`; Follow: the same with `--follow`; without Max: `node m4l/td3seq.test.js`.
 
 ---
 

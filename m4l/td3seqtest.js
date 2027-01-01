@@ -31,7 +31,7 @@ function loadbang() {
   at(0.3, () => { const d = new Dict('x1td3state'); d.set('state', encodeURIComponent(JSON.stringify(page))); dir = this.patcher.filepath.replace(/\\/g, '/').replace(/[^/]*$/, ''); outlet(2, 'bang'); });
   at(0.6, () => { outlet(0, 'tempo', 120); outlet(0, 0); outlet(3, 'open'); });
   at(2.5, () => { part('straight'); outlet(0, 1); });
-  at(8, () => { part(null); outlet(1, 'swing', 62); });
+  at(8, () => { part(null); outlet(1, 'page', 'host', 0, 1, 'x' + encodeURIComponent(JSON.stringify({ mute: false, page: { 'td3.swing': '62' } }))); });
   at(8.4, () => part('swing'));
   at(13, () => { check('swing is kept for the set', () => state()['td3.swing'] === '62'); outlet(1, 'play'); });
   at(13.3, () => part('silent'));
@@ -52,8 +52,8 @@ function loadbang() {
     });
   });
   at(25.4, () => js("var i=document.querySelector('.swg input');i.value=57;i.oninput();i.onchange()"));       // Swing moved in the editor
-  at(26, () => { check('Swing of the editor: the bar on the device follows', () => labs.swing === 57 && state()['td3.swing'] === '57' || [labs.swing, state()['td3.swing']].join()); outlet(1, 'swing', 62); });
-  at(26.2, () => js(`(function(){var o=function(k,v){window.max.outlet('testout',k,v)};try{o('page',encodeURIComponent(JSON.stringify(S.edit)));o('swing',SW.v);o('undo',H().undo.length);o('out',S.syncOut&&S.syncOut.name);
+  at(26, () => check('Swing of the editor comes to the set', () => state()['td3.swing'] === '57' || state()['td3.swing']));
+  at(26.2, () => js(`(function(){var o=function(k,v){window.max.outlet('testout',k,v)};try{o('page',encodeURIComponent(JSON.stringify(S.edit)));o('undo',H().undo.length);o('out',S.syncOut&&S.syncOut.name);
     Object.assign(S.edit.steps[1],{mode:'note',note:40});changed();download('Test.syx',new Uint8Array([240,1,2,247]));}catch(e){o('jserr',String(e))}})()`));
   at(27.2, () => {
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));

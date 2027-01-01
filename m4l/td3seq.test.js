@@ -6,7 +6,7 @@ for (const [n, f] of [['TD3', 'td3core.js'], ['TD3RANDOM', 'v2/td3random.js'], [
   src += `const ${n} = (function () { const module = { exports: {} }, window = {};\n${read(path.join(web, f))}\nreturn module.exports; })();\n`;
 const out = [], kept = {};
 const c = vm.createContext({ console, outlet: (...a) => out.push(a), Dict: function () { this.get = k => kept[k]; this.set = (k, v) => { kept[k] = v; }; }, File: function () { this.isopen = false; } });
-vm.runInContext(src + read(path.join(__dirname, 'td3seq.js')) + '\nthis.X = { st, au, take, toBeat, poll, play, autob, pack, unpack, dictionary, here, pageready, TD3 };', c);
+vm.runInContext(src + read(path.join(__dirname, 'td3seq.js')) + '\nthis.X = { st, au, take, toBeat, poll, play, autob, pack, unpack, dictionary, here, pageready, TD3, degree, lift, follow, lead, roll };', c);
 const X = c.X, TD3 = X.TD3;
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));
 for (let r = 0; r < 300; r++) {                             // pack and back
@@ -36,4 +36,23 @@ for (const L of [8, 16, 32, 64, 128]) {
   assert.strictEqual(bars.size, Math.ceil(L / 16), L + ' steps: every bar takes part');
   every.push(`${L} steps: every ${round / 96}`);
 }
+// Follow: the tables for the Max objects give what degree and lift say; off = nothing moves
+const coll2 = { keys: new Map(), lifts: new Map() }; let now = null, grp = null;
+const hear = f => { out.length = 0; f(); for (const a of out) if (a[0] === 1) { if (coll2[a[1]]) coll2[a[1]].set(a[2], a[3]); if (a[1] === 'degree') now = a[2]; if (a[1] === 'group') grp = a[2]; } return out.filter(a => a[1] === 'ask').map(a => a[2]); };
+const play = (key, n) => { const d = key == null ? now : coll2.keys.get(key); if (d >= 0) now = d; return coll2.lifts.get(now % 16 * 128 + n) + (Math.floor(now / 16) - 20) * 12; };
+const MAJOR = 0b101010110101;
+const J = x => JSON.stringify(x);                       // the script's arrays come from another room
+hear(() => { X.follow(2); X.lead(2, 1, MAJOR, 0, 3, 'x'); }); hear(() => X.follow(0));
+assert.strictEqual(J(hear(() => X.follow(1))), '[1]'); assert.strictEqual(grp, 1);
+for (let n = 24; n <= 60; n++) assert.strictEqual(play(65, n), n, 'no answer yet: nothing moves');
+hear(() => X.lead(2, 5, MAJOR, 1, 2, 'x')); assert.strictEqual(play(null, 48), 48, 'the other group');
+hear(() => X.lead(1, 0, MAJOR, 0, 0, 'Major'));
+assert.strictEqual([48, 52, 55].map(n => play(65, n)).join(), '53,57,60'); assert.strictEqual(play(77, 48), 65); assert.strictEqual(play(61, 48), 65, 'a key outside the scale'); assert.strictEqual(play(60, 49), 49);
+for (const [root, mask] of [[0, MAJOR], [9, 0b10010101101], [11, 4095], [3, 0b1001]]) {
+  hear(() => X.lead(1, root, mask, 0, 0, 'x')); const s = [...Array(12).keys()].filter(i => mask >> i & 1);
+  for (let k = 0; k < 128; k++) { const d = X.degree(k, root, s); if (d) for (let n = 24; n <= 60; n++) assert.strictEqual(play(k, n), X.lift(n, d[0] * s.length + d[1], root, s)); }
+}
+hear(() => X.lead(1, 2, MAJOR, 1, 4, 'Major')); assert.strictEqual(play(null, 50), 50 + 12 + 7, 'the degree that is valid now comes with the scale');
+X.roll('new'); assert.ok(X.st.edit.steps.every(q => q.mode !== 'note' || MAJOR >> (q.note + 10) % 12 & 1), 'Randomize takes the scale of the Harmony device');
+hear(() => X.follow(0)); assert.strictEqual(grp, 0); for (let n = 0; n < 128; n++) assert.strictEqual(play(null, n), n, 'off');
 console.log('all passed: 128 steps, Auto in bars: ' + every.join(', '));

@@ -1397,6 +1397,8 @@ function scPut(noteOf) {
 }
 // the scale that is on: { root, steps, name }, null = off
 function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
+// what Randomize and Mutate take their notes from: in Max, while the device follows a Harmony device, its scale
+function rnFrom() { return window.__lead || scOn(); }
 function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; foldShow(); }
 // Fold: the graph shows only the notes of the scale. In the iPad app (fingers) and in Max for Live on from the start,
 // elsewhere off. Without a scale there is nothing to fold: the button then opens the scales
@@ -1496,8 +1498,8 @@ function rnRender() {
       return w;
     }));
   $('rndBox').classList.toggle('mut', mut);
-  const u = scOn();
-  $('rnScaleT').textContent = u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : `Scale off: all twelve notes, root ${SC_NOTES[u ? u.root : SC.root]}`;
+  const u = rnFrom(), led = window.__lead;
+  $('rnScaleT').textContent = led ? `Notes from Harmony ${led.group === 2 ? 'B' : 'A'}: ${SC_NOTES[led.root]} ${led.name || 'chromatic'}` : u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : `Scale off: all twelve notes, root ${SC_NOTES[u ? u.root : SC.root]}`;
   for (const [k, , lo, hi, unit, tip, tipMut] of RN_ROWS) {
     const row = $('rn_' + k), idle = ['root', 'range', 'repeat'].includes(k) && !o.on.notes && !mut, off = idle || k in o.on && !o.on[k];
     row.classList.toggle('off', off); row.title = mut ? tipMut : tip;
@@ -1561,7 +1563,7 @@ function rnRoll(mode) {           // also with the box closed
   if (S.mode !== 'edit') return;
   if (mode === 'mutate' && !RN.set.mutate.on.change) { $('rnInfo').textContent = $('sysState').textContent = 'Change is off: the pattern is held'; return; }
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
-  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scOn();
+  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = rnFrom();
   const env = { ks: sel.length ? sel : null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
   const q = TD3.normalize(mode === 'mutate' ? TD3RANDOM.mutate(S.edit, RN.set.mutate, env, homePat()) : TD3RANDOM.roll(S.edit, RN.set.new, env));
   let n = 0; for (let i = 0; i < L; i++) if (TD3.stepSig(q.steps[i]) !== TD3.stepSig(S.edit.steps[i])) n++;
