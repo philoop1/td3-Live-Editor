@@ -604,10 +604,9 @@ function el(tag, attrs, parent) {
   return e;
 }
 
-// A trial in Max for Live: slides as thick as the notes, upright on the line between the steps with round corners (radius r),
+// Slides as thick as the notes, upright on the line between the steps with round corners (radius r),
 // in the colour of the notes, from one colour into the other. On one pitch thinner, else it would look like one long note.
 // out: the slide into step 1 of the next round ends at the edge
-const FAT_SLIDES = MAXSEQ;
 // t = 0 blue (--note) to 1 green
 function mixGreen(t) { return t ? `rgb(${[[0x4f, 0x5f], [0xd1, 0xe0], [0xe8, 0x7a]].map(([a, b]) => Math.round(a + (b - a) * t)).join()})` : 'var(--note)'; }
 function fatSlide(x0, y0, xv, x1, y1, r, out) {
@@ -674,16 +673,16 @@ function draw() {
   });
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
-  S.slideLines = [];                             // the orange lines, for clicking them away
+  S.slideLines = [];                             // the slides, for clicking them away
   const glides = el('g', {}, svg);               // under the notes: clean joints
   // a note as a bar that stays inside its steps; grow: bigger on all sides (the glow of a marked note)
   const bar = (x0, x1, y, color, h, opacity, grow = 0) => el('rect', { x: x0 + 1 - grow, y: y - h / 2 - grow, width: Math.max(2, x1 - x0 - 1) + 2 * grow, height: h + 2 * grow, rx: Math.min(2.5, h / 2) + grow, fill: color, opacity }, svg);
   const hollow = (x0, x1, y, color, h) => el('rect', { x: x0 + 1, y: y - h / 2, width: Math.max(2, x1 - x0 - 1), height: h, rx: Math.min(2.5, h / 2), fill: '#151a23', stroke: color, 'stroke-width': 1.2 }, svg);   // a muted note
   const at = k => p.steps[((k % L) + L) % L];
   const ACC = 'var(--accent)', color = s => s.accent ? ACC : 'var(--note)';
-  // Max: notes that slide into each other run from blue to green, the last one is green; an accent stays purple
+  // notes that slide into each other run from blue to green, the last one is green; an accent stays purple
   const run = new Map();                         // start of a note -> its colour; L = the note behind the end
-  if (FAT_SLIDES) for (let i = 0, ks = []; i < L; i++) {
+  for (let i = 0, ks = []; i < L; i++) {
     if (p.steps[i].mode === 'rest') continue;
     let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
     ks.push(i);
@@ -694,9 +693,8 @@ function draw() {
   }
   const thick = u ? Math.max(4, Math.min(8, semi * 0.3, w * 0.4)) : 4;
   let slideIn = 0;
-  const slideW = (j, level) => FAT_SLIDES ? (level ? thick * 0.4 : thick) + (S.hoverSlide === j ? 3 : 0) : S.hoverSlide === j ? 5 : 2.2;
+  const slideW = (j, level) => (level ? thick * 0.4 : thick) + (S.hoverSlide === j ? 3 : 0);
   const slideColor = (j, a, b, x1, y1, x2, y2) => {
-    if (!FAT_SLIDES) return 'var(--slide)';
     const blue = a === ACC || b === ACC;                              // from or to an accent: through blue
     if (x1 == null || a === b && !blue) return a;
     const g = el('linearGradient', { id: 'slide' + j, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 }, glides);
@@ -723,7 +721,7 @@ function draw() {
     const into = slideIn; slideIn = 0;                                  // the corner of the slide that comes in
     const x0 = x(i) + into;
     const slideRest = end.slide && next.mode === 'rest' && j + 1 < L;   // TD-3 holds the note through the rest
-    const upright = FAT_SLIDES && slides && !same, out = j + 1 >= L;
+    const upright = slides && !same, out = j + 1 >= L;
     const corner = upright ? Math.min(w * 0.22, 12, Math.abs(y(next.note) - yy) / (out ? 1 : 2)) : 0, xv = x(j + 1) - (out ? thick / 2 : 0);
     if (upright && !out) slideIn = corner;
     const xEnd = wrapTie ? x(j + 1) : upright ? Math.max(x0 + 2, xv - corner) : (slides || slideRest) ? x(j) + w * (1 - SLIDE) : x(j) + w * (1 - GAP);
@@ -739,13 +737,9 @@ function draw() {
       const bx = x1 + thick / 2 + 0.5, bh = thick / 2 + 3;
       el('path', { d: `M${bx - 3} ${yy - bh} H${bx} V${yy + bh} H${bx - 3}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linejoin': 'round', opacity: .9 }, svg);
     }
-    if (j > i && x1 > x(i + 1) && !FAT_SLIDES) {
-      // tie: faint hold line under the held steps, so a tie reads as "held", not as separate notes
-      el('line', { x1: x(i + 1), x2: x1, y1: yy + thick / 2 + 7, y2: yy + thick / 2 + 7, stroke: c, 'stroke-width': 3, opacity: .7, 'stroke-dasharray': '5 5' }, svg);
-    }
     if (slideRest) {
-      // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: slideColor(j, c, c), 'stroke-width': slideW(j, true), opacity: still, 'stroke-linecap': FAT_SLIDES ? 'butt' : 'round' }, FAT_SLIDES ? glides : svg);
+      // slide with no note after it: a short stub; the rest step stays free (clickable)
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: slideColor(j, c, c), 'stroke-width': slideW(j, true), opacity: still, 'stroke-linecap': 'butt' }, glides);
     }
     if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1) + (out ? 0 : corner), y2: slides ? y(next.note) : yy, xv: upright ? xv : null });
     if (slides) {
@@ -1015,15 +1009,16 @@ function handleAt(h) {
 }
 // the slide line under the pointer: the step that slides, or null. Not on the bars of its two notes.
 function slideAt(h, touch) {
+  const reach = touch ? Math.max(6, Math.min(14, S.geo.w * 0.35)) : 7;     // narrow steps of a long pattern: the notes beside it stay within reach
   for (const l of S.slideLines || []) {
     if (h.x <= l.x1 && nearBar(h.y, S.edit.steps[l.j].note) || h.x >= l.x2 && Math.abs(h.y - l.y2) < 10) continue;
     if (l.xv != null) {                          // an upright one
       const a = Math.min(l.y1, l.y2), b = Math.max(l.y1, l.y2);
-      if (Math.hypot(h.x - l.xv, h.y - Math.max(a, Math.min(b, h.y))) <= (touch ? 14 : 7)) return l.j;
+      if (Math.hypot(h.x - l.xv, h.y - Math.max(a, Math.min(b, h.y))) <= reach) return l.j;
       continue;
     }
     const dx = l.x2 - l.x1, dy = l.y2 - l.y1, t = Math.max(0, Math.min(1, ((h.x - l.x1) * dx + (h.y - l.y1) * dy) / (dx * dx + dy * dy)));
-    if (Math.hypot(h.x - l.x1 - t * dx, h.y - l.y1 - t * dy) <= (touch ? 14 : 7)) return l.j;
+    if (Math.hypot(h.x - l.x1 - t * dx, h.y - l.y1 - t * dy) <= reach) return l.j;
   }
   return null;
 }

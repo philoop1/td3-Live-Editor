@@ -4,6 +4,7 @@
 - Mutate: **Change** counts steps, 0 to 16 in every bar. Above 50 the other faders add more and more; Notes at 100 fills every step.
 - Shift marks several parts of the pattern: Mutate and Auto then change only those.
 - More scales (Blues, Bebop, Purvi, Todi, Manaranjani), and **Fold**: only the notes of the scale, in higher rows.
+- New look: slides stand upright between the steps, as thick as the notes, from blue to green; accents purple.
 - Held notes, slides and the notes behind them follow when something is dragged.
 - Librarian: sets to and from the 303 emulator ro-mono-303.
 

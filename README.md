@@ -47,7 +47,7 @@ every time.
 - **Hold a note** for a second (mouse or finger, without moving) = accent on; hold again = off.
 - **Note end:** the mouse shows a bracket **]** there. Drag the end to the right = tie (the note
   is held longer), back to the left = shorter, onto the next note = slide into it (same pitch: one
-  long note). Just before the next note it stays a tie. Click an orange slide line = slide off.
+  long note). Just before the next note it stays a tie. Click a slide = slide off; drag it sideways = it moves.
 - **Finger:** the same; drag sideways from a free spot = mark notes.
 - **Space bar** = Play / Stop, in the editor, the Song and the Librarian.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
@@ -164,8 +164,9 @@ itself: 6 clocks per straight step, 4 per triplet step, and the app counts the s
 ## Display
 
 - A note ends a bit before its step end; without a slide there is a clear gap.
-- Slide = orange glide into the next note; a slide into a rest = a short orange stub.
-- Tie = the note runs on, with a dashed line under the held steps. Accent = purple.
+- Slide (v2) = the line goes on upright into the next note. Notes that slide into each other run from blue to green, an accent
+  is purple; a slide into a rest = a thin stub. Tie = the note runs on.
+- In v1 a slide is an orange glide and a tie has a dashed line under the held steps.
 
 ## TD-3 details found on hardware
 
