@@ -10,7 +10,7 @@
   const SWITCHES = ['change', 'back', 'root', 'range', 'repeat', ...KEYS];     // what has an on / off of its own
   const DEFAULTS = {
     new: { change: 10, back: 0, root: 20, range: 7, repeat: 0, notes: 100, rests: 20, ties: 10, slides: 20, accents: 25 },
-    mutate: { change: 10, back: 0, root: 20, range: 5, repeat: 0, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 },
+    mutate: { change: 10, back: 0, root: 20, range: 5, repeat: 0, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 },
   };
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   function clean(o, mode) {        // stored settings may be old or broken
@@ -31,11 +31,11 @@
     P('Sparse', { mode: 'new', range: 7, root: 50, notes: 100, rests: 55, ties: 10, slides: 10, accents: 25 }),
     P('Long notes', { mode: 'new', range: 7, root: 30, notes: 100, rests: 15, ties: 50, slides: 30, accents: 15 }),
     P('Wild', { mode: 'new', range: 24, root: 5, notes: 100, rests: 20, ties: 10, slides: 40, accents: 45 }),
-    P('Slow drift', { mode: 'mutate', change: 6, range: 3, notes: 60, rests: 15, ties: 10, slides: 20, accents: 20 }),
+    P('Slow drift', { mode: 'mutate', change: 6, range: 3, notes: 50, rests: 15, ties: 10, slides: 20, accents: 20 }),
     P('Melody only', { mode: 'mutate', change: 12, range: 5, notes: 100, on: only('notes') }),
     P('Groove only', { mode: 'mutate', change: 12, rests: 40, ties: 25, slides: 40, accents: 50, on: only('rests', 'ties', 'slides', 'accents') }),
-    P('Stay close', { mode: 'mutate', change: 12, back: 50, range: 5, notes: 60, rests: 20, ties: 10, slides: 20, accents: 20 }),
-    P('Fast', { mode: 'mutate', change: 35, range: 12, notes: 60, rests: 25, ties: 15, slides: 30, accents: 30 }),
+    P('Stay close', { mode: 'mutate', change: 12, back: 50, range: 5, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 }),
+    P('Fast', { mode: 'mutate', change: 35, range: 12, notes: 50, rests: 25, ties: 15, slides: 30, accents: 30 }),
   ];
 
   // env: { ks: steps that may change (all when missing), root 0-11, steps: scale in semitones or null,
@@ -111,7 +111,8 @@
 
   // home: the pattern the morphing started from. The number of rests, ties, slides and accents swings
   // around what it has, so the character stays; a slider above 50 moves that aim up, at 100 to as many as
-  // possible (rests: three quarters, so that something is left to hear). `back` % of the changes bring a step back to it.
+  // possible (rests: three quarters, so that something is left to hear). `notes` above 50 fills the rests, at 100 none is
+  // left; with the rests switched off they stay where they are. `back` % of the changes bring a step back to it.
   function mutate(p, opts, env, home) {
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
     const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, L), used = new Set();
@@ -119,11 +120,14 @@
     // home, its pitches on the scale that is on now: home may be from before the scale was chosen
     const H = (home && home.length === L ? home.steps : p.steps).map(s => s.note == null ? s : Object.assign({}, s, { note: onScale(s.note) }));
     const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
-    const more = (key, is) => {
-      const now = ks.filter(k => is(st[k])).length, was = ks.filter(k => is(H[k])).length, most = ks.length * (key === 'rests' ? .75 : 1);
-      const aim = was + Math.max(0, o[key] - 50) / 50 * Math.max(0, most - was);
-      return rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (now - aim)));
+    const full = o.on.notes && o.on.rests ? Math.max(0, o.notes - 50) / 50 : 0, isRest = s => s.mode === 'rest';
+    const count = is => ks.filter(k => is(st[k])).length;
+    const aim = (key, is) => {
+      const was = ks.filter(k => is(H[k])).length, most = ks.length * (key === 'rests' ? .75 : 1);
+      return (was + Math.max(0, o[key] - 50) / 50 * Math.max(0, most - was)) * (key === 'rests' ? 1 - full : 1);
     };
+    const more = (key, is) => full === 1 && key === 'rests' ? false : rnd() < Math.min(.9, Math.max(.1, .5 - .15 * (count(is) - aim(key, is))));
+    const fewer = () => full > 0 && count(isRest) > aim('rests', isRest);       // too many rests for what `notes` asks
     const tieNext = k => st[(k + 1) % L].mode === 'tie';
     const at = (list, fn) => { if (!list.length) return false; const k = pick(list); used.add(k); return fn(st[k], k) !== false; };
     const toNote = (s, k) => { const b = before(st, L, k); s.mode = 'note'; s.note = b != null && again() ? onScale(b) : (rootOn(k) ? toRoot : near)(b == null ? onScale(36 + (env.root || 0)) : b); s.accent = s.slide = false; };
@@ -148,7 +152,8 @@
     const same = (a, b) => a.mode === b.mode && (a.mode === 'rest' || (a.note === b.note || a.mode === 'tie') && !!a.accent === !!b.accent && !!a.slide === !!b.slide);
     let todo = Math.max(1, Math.round(ks.length * o.change / 100));
     for (let tries = 0; todo > 0 && tries < 200; tries++) {
-      if (o.on.back && hit(o.back) && at(free((s, k) => !same(s, H[k])), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
+      if (fewer() && hit(full * 100) && at(free(isRest), toNote)) { todo--; continue; }
+      if (o.on.back && hit(o.back) && at(free((s, k) => !same(s, H[k]) && !(isRest(H[k]) && (full === 1 || fewer()))), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
       if (!sum) break;
       let x = rnd() * sum, key = W[0];
       for (const k of W) { key = k; if ((x -= o[k]) < 0) break; }

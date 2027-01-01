@@ -97,10 +97,17 @@ test('older settings: what notes left out becomes the root', () => {
   const c = clean({ notes: 70, range: 9 }, 'new'); assert.strictEqual(c.root, 30); assert.strictEqual(c.notes, 100); assert.deepStrictEqual(clean(c), c);
 });
 test('mutate: up to 50 as many ties as at the start, above that more, long notes at 100', () => {
-  const ties = v => { const a = morph({ change: 20, ties: v }, {}, 600).slice(200).map(x => x[1].steps.filter(s => s.mode === 'tie').length); return a.reduce((x, y) => x + y) / a.length; };
+  const ties = v => { const a = [].concat(...[1, 2, 3, 4, 5, 6, 7, 8].map(seed => morph({ change: 20, ties: v }, {}, 600, seed).slice(200))).map(x => x[1].steps.filter(s => s.mode === 'tie').length); return a.reduce((x, y) => x + y) / a.length; };
   const a = ties(50), b = ties(75), c = ties(100); assert.ok(a < 3 && b > a + 1 && c > b + 1, [a, b, c].join(' '));
 });
 test('mutate: rests at 100 leave something to hear', () => assert.ok(morph({ change: 20, rests: 100 }, {}, 600).every(x => x[1].steps.some(s => s.mode === 'note'))));
+test('mutate: notes up to 50 leave the rests alone, above that fewer, at 100 none is left and none comes back', () => {
+  const rests = q => q.steps.slice(0, 16).filter(s => s.mode === 'rest').length, mean = a => a.reduce((x, y) => x + y) / a.length;
+  const m = (notes, x) => mean([].concat(...[1, 2, 3, 4].map(seed => morph(Object.assign({ change: 20, notes }, x), {}, 300, seed).slice(60).map(y => rests(y[1])))));
+  const a = m(50), b = m(75), at = rests(base()); assert.ok(Math.abs(a - at) < 1 && b < a - 1, [at, a, b].join(' '));
+  for (const x of [{}, { back: 70 }, { rests: 100 }, { rests: 0 }]) assert.strictEqual(m(100, x), 0);
+  assert.strictEqual(m(100, { on: { rests: false } }), at);      // rests switched off: they stay where they are
+});
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });
