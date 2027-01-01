@@ -215,7 +215,7 @@ def device(test=None):
     p.box("fch", "v8ui", [200, 180, 174, 27], show=[X[2], 136, 174, 27], filename="td3fader.js", numinlets=1, numoutlets=0, parameter_enable=0, border=0, ignoreclick=1)   # only the look
     p.box("dch", "live.slider", [200, 137, 174, 34], show=[X[2], 136, 174, 27], orientation=1, showname=0, shownumber=0, fontsize=12.0, slidercolor=RULE, trioncolor=CORAL, tricolor=CORAL,
           tribordercolor=INK, textcolor=INK, focusbordercolor=INK, numinlets=1, numoutlets=2, outlettype=["", "float"],
-          **param("Change", 1, mmin=1.0, mmax=100.0, unitstyle=5, initial=[10], initial_enable=1))
+          **param("Change", 1, mmin=0.0, mmax=16.0, unitstyle=0, initial=[2], initial_enable=1))
     p.box("plate", "panel", [400, 400, 100, 100], show=[0, 0, WIDTH, 170], background=1, bgfillcolor=PLATE, bgcolor=PLATE, border=0, rounded=0, mode=0, numinlets=1, numoutlets=0)
     p.box("lim", "comment", [0, 170, 133, 20], text="Device vertical limit", hidden=1, numinlets=1, numoutlets=0)
 

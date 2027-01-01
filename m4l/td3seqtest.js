@@ -53,9 +53,9 @@ function loadbang() {
   });
   at(25.4, () => js("var i=document.querySelector('.swg input');i.value=57;i.oninput();i.onchange()"));       // Swing moved in the editor
   at(26, () => check('Swing of the editor comes to the set', () => state()['td3.swing'] === '57' || state()['td3.swing']));
-  at(25.9, () => outlet(1, 'change', 37));
-  at(26.1, () => js("window.max.outlet('testout','change',RN.set.mutate.change);setTimeout(function(){RN.mode='mutate';rnUse(Object.assign({},RN.set.mutate,{change:22}))},500)"));
-  at(27.15, () => check('Change: the fader comes to the editor, the editor comes to the fader', () => [res.info.change, labs.change, JSON.parse(state()['td3.rnd']).mutate.change].join() === '37,22,22' || [res.info.change, labs.change, state()['td3.rnd']].join()));
+  at(25.9, () => outlet(1, 'change', 7));
+  at(26.1, () => js("window.max.outlet('testout','change',RN.set.mutate.change);setTimeout(function(){RN.mode='mutate';rnUse(Object.assign({},RN.set.mutate,{change:5}))},500)"));
+  at(27.15, () => check('Change: the fader comes to the editor, the editor comes to the fader', () => [res.info.change, labs.change, JSON.parse(state()['td3.rnd']).mutate.change].join() === '7,5,5' || [res.info.change, labs.change, state()['td3.rnd']].join()));
   at(26.2, () => js(`(function(){var o=function(k,v){window.max.outlet('testout',k,v)};try{o('page',encodeURIComponent(JSON.stringify(S.edit)));o('undo',H().undo.length);o('out',S.syncOut&&S.syncOut.name);
     Object.assign(S.edit.steps[1],{mode:'note',note:40});changed();download('Test.syx',new Uint8Array([240,1,2,247]));}catch(e){o('jserr',String(e))}})()`));
   at(27.2, () => {

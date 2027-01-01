@@ -8,9 +8,10 @@
 (function (root) {
   const KEYS = ['notes', 'rests', 'ties', 'slides', 'accents'];
   const SWITCHES = ['change', 'back', 'root', 'range', 'repeat', ...KEYS];     // what has an on / off of its own
+  // change: so many steps of every bar change with one mutate(), 0 (none) to 16; of every pattern when several play in a row
   const DEFAULTS = {
-    new: { change: 10, back: 0, root: 20, range: 7, repeat: 0, notes: 100, rests: 20, ties: 10, slides: 20, accents: 25 },
-    mutate: { change: 10, back: 0, root: 20, range: 5, repeat: 0, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 },
+    new: { change: 2, back: 0, root: 20, range: 7, repeat: 0, notes: 100, rests: 20, ties: 10, slides: 20, accents: 25 },
+    mutate: { change: 2, back: 0, root: 20, range: 5, repeat: 0, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 },
   };
   const num = (v, lo, hi, d) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
   function clean(o, mode) {        // stored settings may be old or broken
@@ -18,7 +19,9 @@
     const m = (mode || o.mode) === 'mutate' ? 'mutate' : 'new', D = DEFAULTS[m];
     // older settings of the randomizer have no root: what `notes` left out was the root
     if (m === 'new' && o.root === undefined && o.notes !== undefined) o = Object.assign({}, o, { root: 100 - num(o.notes, 0, 100, 100), notes: 100 });
-    const r = { mode: m, change: num(o.change, 1, 100, D.change), back: num(o.back, 0, 100, D.back), root: num(o.root, 0, 100, D.root), range: num(o.range, 1, 24, D.range), repeat: num(o.repeat, 0, 100, D.repeat), on: {} };
+    // older settings have % there: no unit
+    const change = o.unit === 'steps' ? num(o.change, 0, 16, D.change) : typeof o.change === 'number' && isFinite(o.change) ? Math.max(1, Math.round(num(o.change, 1, 100, 10) * .16)) : D.change;
+    const r = { mode: m, unit: 'steps', change, back: num(o.back, 0, 100, D.back), root: num(o.root, 0, 100, D.root), range: num(o.range, 1, 24, D.range), repeat: num(o.repeat, 0, 100, D.repeat), on: {} };
     for (const k of KEYS) r[k] = num(o[k], 0, 100, D[k]);
     for (const k of SWITCHES) r.on[k] = !(o.on && o.on[k] === false);
     return r;
@@ -31,15 +34,15 @@
     P('Sparse', { mode: 'new', range: 7, root: 50, notes: 100, rests: 55, ties: 10, slides: 10, accents: 25 }),
     P('Long notes', { mode: 'new', range: 7, root: 30, notes: 100, rests: 15, ties: 50, slides: 30, accents: 15 }),
     P('Wild', { mode: 'new', range: 24, root: 5, notes: 100, rests: 20, ties: 10, slides: 40, accents: 45 }),
-    P('Slow drift', { mode: 'mutate', change: 6, range: 3, notes: 50, rests: 15, ties: 10, slides: 20, accents: 20 }),
-    P('Melody only', { mode: 'mutate', change: 12, range: 5, notes: 100, on: only('notes') }),
-    P('Groove only', { mode: 'mutate', change: 12, rests: 40, ties: 25, slides: 40, accents: 50, on: only('rests', 'ties', 'slides', 'accents') }),
-    P('Stay close', { mode: 'mutate', change: 12, back: 50, range: 5, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 }),
-    P('Fast', { mode: 'mutate', change: 35, range: 12, notes: 50, rests: 25, ties: 15, slides: 30, accents: 30 }),
+    P('Slow drift', { mode: 'mutate', unit: 'steps', change: 1, range: 3, notes: 50, rests: 15, ties: 10, slides: 20, accents: 20 }),
+    P('Melody only', { mode: 'mutate', unit: 'steps', change: 2, range: 5, notes: 100, on: only('notes') }),
+    P('Groove only', { mode: 'mutate', unit: 'steps', change: 2, rests: 40, ties: 25, slides: 40, accents: 50, on: only('rests', 'ties', 'slides', 'accents') }),
+    P('Stay close', { mode: 'mutate', unit: 'steps', change: 2, back: 50, range: 5, notes: 50, rests: 20, ties: 10, slides: 20, accents: 20 }),
+    P('Fast', { mode: 'mutate', unit: 'steps', change: 6, range: 12, notes: 50, rests: 25, ties: 15, slides: 30, accents: 30 }),
   ];
 
   // env: { ks: steps that may change (all when missing), root 0-11, steps: scale in semitones or null,
-  // lo, hi: note limits, beat: steps per quarter (4, triplets 3), rnd: random source }
+  // lo, hi: note limits, beat: steps per quarter (4, triplets 3), part: steps of one pattern when several are in a row (a bar when missing), rnd: random source }
   function tools(o, env) {
     const rnd = env.rnd || Math.random;
     const fits = n => !env.steps || env.steps.includes((((n - env.root) % 12) + 12) % 12);
@@ -129,10 +132,11 @@
   function mutate(p, opts, env, home) {
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
     const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, p), used = new Set();
-    if (!o.on.change) return q;
+    if (!o.on.change || !o.change) return q;
     // home, its pitches on the scale that is on now: home may be from before the scale was chosen
     const H = (home && home.length === L ? home.steps : p.steps).map(s => s.note == null ? s : Object.assign({}, s, { note: onScale(s.note) }));
-    const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
+    let here = ks;                                          // the steps of the bar that is changed now
+    const free = f => here.filter(k => !used.has(k) && f(st[k], k));
     const full = o.on.notes && o.on.rests ? Math.max(0, o.notes - 50) / 50 : 0, isRest = s => s.mode === 'rest';
     const count = is => ks.filter(k => is(st[k])).length;
     const aim = (key, is) => {
@@ -163,7 +167,10 @@
     };
     const W = KEYS.filter(k => o.on[k] && o[k] > 0), sum = W.reduce((a, k) => a + o[k], 0);
     const same = (a, b) => a.mode === b.mode && (a.mode === 'rest' || (a.note === b.note || a.mode === 'tie') && !!a.accent === !!b.accent && !!a.slide === !!b.slide);
-    let todo = Math.max(1, Math.round(ks.length * o.change / 100));
+    const part = env.part || 4 * (env.beat || 4);
+    for (let from = 0; from < L; from += part) {
+    here = ks.filter(k => k >= from && k < from + part);
+    let todo = Math.min(o.change, here.length);
     for (let tries = 0; todo > 0 && tries < 200; tries++) {
       if (fewer() && hit(full * 100) && at(free(isRest), toNote)) { todo--; continue; }
       if (o.on.back && hit(o.back) && at(free((s, k) => !same(s, H[k]) && !(isRest(H[k]) && (full === 1 || fewer()))), (s, k) => { st[k] = Object.assign({}, H[k]); })) { todo--; continue; }
@@ -171,6 +178,7 @@
       let x = rnd() * sum, key = W[0];
       for (const k of W) { key = k; if ((x -= o[k]) < 0) break; }
       if (DO[key]()) todo--;
+    }
     }
     for (let i = 0; i < L; i++) if (st[i].slide && (used.has(i) || used.has((i + 1) % L)) && !canSlide(st, L, i)) st[i].slide = false;
     return hold(p, q);

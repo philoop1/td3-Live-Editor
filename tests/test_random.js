@@ -149,11 +149,22 @@ test('patterns in a row: 7 steps, one more each time up to 8; shorter cuts each;
   const q = base(), sig = notes(q); TD3.setParts(q, 4, 1); TD3.setParts(q, 16, 1); assert.deepStrictEqual(notes(q), sig);
   const old = TD3.emptyPattern(64); assert.strictEqual(TD3.partLen(old), 16); old.length = 24; assert.strictEqual(TD3.partLen(old), 12);
 });
+test('mutate: so many steps in every pattern of a row, 0 = none, 16 = all', () => {
+  const on = Object.assign({}, off, { notes: true }), r = rng(3);
+  for (const [len, n] of [[16, 1], [16, 4], [7, 3], [16, 8]]) for (const change of [0, 1, 3, 16]) {
+    const p = TD3.emptyPattern(16); p.steps.forEach(s => Object.assign(s, { mode: 'note', note: 40 })); TD3.setParts(p, len, n);
+    const q = mutate(p, { unit: 'steps', change, on }, env(r, { part: TD3.partLen(p) }), p);
+    for (let k = 0; k < n; k++) assert.strictEqual(q.steps.slice(k * len, k * len + len).filter(s => s.note !== 40).length, Math.min(change, len), [len, n, change, k].join());
+  }
+});
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });
 test('broken settings and presets', () => {
-  const c = clean({ change: 'x', range: 99, rests: -5, on: null }); assert.strictEqual(c.range, 24); assert.strictEqual(c.rests, 0); assert.strictEqual(c.change, 10); assert.ok(c.on.ties);
+  const c = clean({ change: 'x', range: 99, rests: -5, on: null }); assert.strictEqual(c.range, 24); assert.strictEqual(c.rests, 0); assert.strictEqual(c.change, 2);
+  const st = x => clean(Object.assign({ mode: 'mutate' }, x)).change;      // % of before, steps now
+  assert.deepStrictEqual([1, 10, 20, 50, 100].map(v => st({ change: v })), [1, 2, 3, 8, 16]);
+  assert.deepStrictEqual([0, 1, 16, 40].map(v => st({ change: v, unit: 'steps' })), [0, 1, 16, 16]); assert.strictEqual(clean(clean({ change: 50 })).change, 8); assert.ok(c.on.ties);
   for (const p of PRESETS) assert.deepStrictEqual(clean(p.o), p.o);
 });
 console.log(failures ? failures + ' failed' : 'all passed'); process.exitCode = failures ? 1 : 0;

@@ -10,7 +10,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   graph; from 5 bars on the M and L fields below have no letters. Auto then mutates once per round: 2 bars every 2 bars, 8 bars every 8.
   **→ Librarian** makes one TD-3 pattern out of each (the TD-3 has 16 steps).
 - The **screen** on the device shows the pattern and where it plays; a click opens the editor.
-- **Change** (fader, 1 to 100 %): how much of the pattern one Mutate changes, the same setting as Change in the editor. Can be automated and mapped.
+- **Change** (fader, 0 to 16 steps): how many steps of every bar one Mutate (or Auto) changes, 0 = none; with other lengths than 16: of every pattern. The same setting as Change in the editor. Can be automated and mapped.
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, or per round of a longer pattern; lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
 - **M** and **L** under the steps: M mutes a note (it stays in the pattern, drawn hollow), L locks it: Randomize, Mutate and Auto, also

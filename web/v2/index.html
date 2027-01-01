@@ -1503,7 +1503,7 @@ const RN = { mode: 'new', set: load('td3.rnd') || {}, own: load('td3.rndPresets'
 RN.set = { new: TD3RANDOM.clean(RN.set.new, 'new'), mutate: TD3RANDOM.clean(RN.set.mutate, 'mutate') };
 RN.own = (Array.isArray(RN.own) ? RN.own : []).filter(p => p && typeof p.name === 'string').map(p => ({ name: p.name, o: TD3RANDOM.clean(p.o) }));
 const RN_ROWS = [   // key, name, lowest, highest, unit, tooltip for randomize, for mutate
-  ['change', 'Change', 1, 100, '%', '', 'How many of the steps change with one press (at least one)'],
+  ['change', 'Change', 0, 16, 'steps', '', 'So many steps of every bar change with one press: 0 = nothing, 16 = all. With several patterns in a row (Max) so many in each of them'],
   ['back', 'Back home', 0, 100, '%', '', 'How many of the changes bring a step back to the home pattern (the house button): 0 = drifts away'],
   ['notes', 'Notes', 0, 100, '%', 'Chance that a note gets a new pitch, the others keep theirs', 'Weight: how often a change moves a note. Above 50 the rests are filled more and more, at 100 every step sounds (if Rests is switched on)'],
   ['root', 'Root', 0, 100, '%', 'How likely a new note is the root (from the Scale menu), also an octave up or down if the range allows it; a bit more likely on the 1 and on the beats', 'How likely a changed note goes to the root (from the Scale menu); a bit more likely on the 1 and on the beats'],
@@ -1537,7 +1537,7 @@ function rnRender() {
     const sl = row.querySelector('input'), b = row.querySelector('button');
     sl.value = o[k]; sl.disabled = off; if (b) { b.setAttribute('aria-pressed', !off); b.disabled = idle; }
     row.style.setProperty('--v', (o[k] - lo) / (hi - lo) * 100 + '%');
-    row.querySelector('output').textContent = off ? (idle ? 'stays' : { range: 'any', back: 'off', root: 'off', repeat: 'off', change: 'hold' }[k] || 'stays') : unit === '±' ? '±' + o[k] : mut && TD3RANDOM.KEYS.includes(k) ? o[k] : o[k] + ' %';
+    row.querySelector('output').textContent = off ? (idle ? 'stays' : { range: 'any', back: 'off', root: 'off', repeat: 'off', change: 'hold' }[k] || 'stays') : unit === '±' ? '±' + o[k] : mut && TD3RANDOM.KEYS.includes(k) ? o[k] : unit === 'steps' ? o[k] + (o[k] === 1 ? ' step' : ' steps') : o[k] + ' %';
   }
   $('rnOrig').disabled = !rnValid();
 }
@@ -1592,10 +1592,10 @@ for (const [k, name, lo, hi, , tip] of RN_ROWS) {
 }
 function rnRoll(mode) {           // also with the box closed
   if (S.mode !== 'edit') return;
-  if (mode === 'mutate' && !RN.set.mutate.on.change) { $('rnInfo').textContent = $('sysState').textContent = 'Change is off: the pattern is held'; return; }
+  if (mode === 'mutate' && !(RN.set.mutate.on.change && RN.set.mutate.change)) { $('rnInfo').textContent = $('sysState').textContent = `Change is ${RN.set.mutate.on.change ? 0 : 'off'}: the pattern is held`; return; }
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
   const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scNow();
-  const env = { ks: sel.length ? sel : null, root: scRoot(), steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
+  const env = { ks: sel.length ? sel : null, root: scRoot(), steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4, part: S.chain ? 0 : TD3.partLen(S.edit) };
   const q = TD3.normalize(mode === 'mutate' ? TD3RANDOM.mutate(S.edit, RN.set.mutate, env, homePat()) : TD3RANDOM.roll(S.edit, RN.set.new, env));
   let n = 0; for (let i = 0; i < L; i++) if (TD3.stepSig(q.steps[i]) !== TD3.stepSig(S.edit.steps[i])) n++;
   const total = [...Array(L).keys()].filter(i => TD3.stepSig(q.steps[i]) !== TD3.stepSig(homePat().steps[i])).length;
@@ -1631,7 +1631,7 @@ function mutAutoGo() {
   if (MA.key == null) return;
   if (MA.again && MA.key === 'none' && slotKey() !== 'none') { MA.key = slotKey(); MA.again = false; }   // the TD-3's slot is only found now
   if (MA.key !== slotKey()) { mutAutoSet(false, 'Auto mutate off: another pattern was chosen'); return; }
-  if (S.mode !== 'edit' || drag || !RN.set.mutate.on.change) return;
+  if (S.mode !== 'edit' || drag || !RN.set.mutate.on.change || !RN.set.mutate.change) return;
   const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit) && TD3.flagSig(MA.last) === TD3.flagSig(S.edit), h = H(), n = h.undo.length;
   rnRoll('mutate'); MA.last = TD3.clonePattern(S.edit);
   if (goesOn && h.undo.length > n) { h.undo.pop(); updateUndo(); }

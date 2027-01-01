@@ -73,12 +73,12 @@ function lamps() {
   const c = TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').change;
   if (lit.change !== c) { lit.change = c; outlet(4, 'change', 'set', c); }
 }
-// the fader Change: how much of the pattern a Mutate changes, in %; the same setting as in the editor
+// the fader Change: how many steps of every bar (pattern) a Mutate changes, 0 to 16; the same setting as in the editor
 let moved = 0;
 function change(v) {
   if (!store) { delete lit.change; return; }               // Live sets the fader while it loads: the set's own state counts
   const set = parse(st.page['td3.rnd'], {}), m = TD3RANDOM.clean(set.mutate, 'mutate');
-  v = Math.max(1, Math.min(100, Math.round(v))); lit.change = v; moved = Date.now();
+  v = Math.max(0, Math.min(16, Math.round(v))); lit.change = v; moved = Date.now();
   if (m.change === v && m.on.change) return;
   m.change = v; m.on.change = true; set.mutate = m;        // moving it also switches it on
   st.page['td3.rnd'] = JSON.stringify(set);
@@ -150,7 +150,8 @@ function autoPoll() {
   else autoRoll();
 }
 function autoRoll() {
-  if (TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').on.change) roll('mutate', 'auto');
+  const c = TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate');
+  if (c.on.change && c.change) roll('mutate', 'auto');
   if (ready) outlet(2, 'probe', Date.now());                // awake again?
 }
 function here() {                                          // the page is awake (again): it gets what it missed
@@ -162,8 +163,8 @@ function here() {                                          // the page is awake 
 function env() {
   const o = parse(st.page['td3.scale'], {}), f = TD3SCALE.FAMILIES.find(x => x.key === o.key), g = f && f.groups[o.g], c = g && TD3SCALE.choices(g)[o.d];
   const cust = Array.isArray(o.cust) && o.cust.length && o.cust.every(x => x >= 0 && x < 12) ? o.cust : null;
-  if (leader) return { ks: null, root: leader.root, steps: leader.steps, lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
-  return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
+  if (leader) return { ks: null, root: leader.root, steps: leader.steps, lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4, part: TD3.partLen(st.edit) };
+  return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4, part: TD3.partLen(st.edit) };
 }
 function first() { const f = parse(st.page['td3.first'], null); return f && Array.isArray(f.steps) ? TD3.normalize(f) : null; }
 function roll(mode, kind) {
@@ -260,7 +261,7 @@ function page(kind, i, n, s) {
   if (kind === 'host') {
     if (!au.awake && ready && st.page['td3.mutAuto'] === 'true' && playing()) delete o.page['td3.edit'];   // a page half asleep has an old pattern
     if (Date.now() - moved < 500 && o.page['td3.rnd']) {     // the hand is on the fader: what the page says is from before
-      const r = parse(o.page['td3.rnd'], {}); if (r.mutate) { r.mutate.change = lit.change; o.page['td3.rnd'] = JSON.stringify(r); }
+      const r = parse(o.page['td3.rnd'], {}); if (r.mutate) { r.mutate.unit = 'steps'; r.mutate.change = lit.change; o.page['td3.rnd'] = JSON.stringify(r); }
     }
     const m = !!o.mute;
     take(o.page); toBeat(); keep();
