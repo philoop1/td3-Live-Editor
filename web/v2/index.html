@@ -1048,9 +1048,10 @@ function slideInto(i, orig, tail) {
   if (tail) { Object.assign(st[(i + 1) % L], { mode: other ? 'note' : 'tie', note: orig.note }); s.slide = other; }
 }
 // A moved note keeps its slides: the note before a slide is held until the note behind it starts.
-// by = the slide itself was dragged: then everything in between gives way, else a slide that meets another note is off.
+// push = the slide itself was dragged, or the one note behind it to the right: everything in between gives way;
+// else (several notes) a slide that meets another note is off.
 function keepSlides(d, m, di, note, taken) {
-  const st = S.edit.steps, L = S.edit.length, snap = d.snap, q = m.j + di, free = k => !taken.has(k) && (d.by || st[k].mode === 'rest');
+  const st = S.edit.steps, L = S.edit.length, snap = d.snap, q = m.j + di, free = k => !taken.has(k) && (d.push || st[k].mode === 'rest');
   const moved = k => d.spans.some(o => k >= o.a && k <= o.j), tie = (k, n) => { st[k] = { mode: 'tie', note: n, accent: false, slide: false }; };
   const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
   if (m.a > 0 && snap[m.a - 1].slide && snap[m.a - 1].mode !== 'rest' && !moved(m.a - 1)) {         // the slide into it
@@ -1062,12 +1063,14 @@ function keepSlides(d, m, di, note, taken) {
   if (snap[m.j].slide && m.j + 1 < L && snap[m.j + 1].mode === 'note' && !moved(m.j + 1)) {           // the slide out of it
     const gap = range(q + 1, m.j);
     if (di < 0 && !taken.has(m.j + 1) && gap.every(free)) { st[q].slide = false; gap.forEach(k => tie(k, note)); st[m.j].slide = true; }
-    let e = m.j + 1; while (e + 1 < L && snap[e + 1].mode === 'tie') e++;
-    const rest = range(q + 1, e);
-    if (di > 0 && rest.length && !rest.some(k => taken.has(k))) {                                  // the next note starts later
-      rest.forEach(k => { st[k] = Object.assign({}, snap[k]); });
-      Object.assign(st[q + 1], { mode: 'note', note: snap[m.j + 1].note, accent: snap[m.j + 1].accent }); st[q].slide = true;
-    }
+  }
+  // moved over the start of a held note: what is left of that one starts behind it, with a slide (same pitch: holds on)
+  if (q + 1 >= L || snap[q + 1].mode !== 'tie' || moved(q + 1)) return;
+  let c = q; while (c > 0 && snap[c].mode === 'tie') c--;
+  if (snap[c].mode !== 'note' || moved(c) || !(c >= m.a + di || d.push && c > m.j)) return;
+  for (let k = q + 1; k < L && snap[k].mode === 'tie' && !taken.has(k); k++) {
+    st[k] = Object.assign({}, snap[k]);
+    if (k === q + 1 && (note !== snap[c].note || snap[m.j].slide)) { Object.assign(st[k], { mode: 'note', note: snap[c].note, accent: snap[c].accent }); st[q].slide = true; }
   }
 }
 // drag marked notes: all together, up / down = pitch, sideways = other steps. They keep their length;
@@ -1085,12 +1088,13 @@ function applyMove(d, h) {
   di = Math.max(-Math.min(...sp.map(m => d.by ? m.a - d.by.a - 1 : m.a)), Math.min(L - 1 - Math.max(...sp.map(m => m.j)), di));
   if (dn === d.dn && di === d.di) return;
   d.dn = dn; d.di = di;
+  d.push = !!d.by || di > 0 && sp.length === 1 && sp[0].a > 0 && d.snap[sp[0].a - 1].slide;
   d.snap.forEach((o, m) => Object.assign(st[m], o));
   if (di) for (const m of sp) for (let k = m.a; k <= m.j; k++) st[k] = TD3.emptyStep();
   const taken = new Set();
   for (const m of sp) for (let k = m.a; k <= m.j; k++) { st[k + di] = Object.assign({}, d.snap[k], { note: to.get(m) }); taken.add(k + di); }
   const on = new Set();
-  if (di && !d.by) for (const m of sp) {         // put into a held note: slide back into its rest, which sounds on
+  if (di && !d.push) for (const m of sp) {         // put into a held note: slide back into its rest, which sounds on
     const p = m.a + di, q = m.j + di, r = st[q + 1];
     let held = p > 0 && !taken.has(p - 1) && st[p - 1].mode !== 'rest' && q + 1 < L && !taken.has(q + 1) && r.mode === 'tie';
     for (let k = p; k <= q; k++) held = held && d.snap[k].mode === 'tie';
@@ -4466,7 +4470,7 @@ document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 't
 document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
 // over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
 const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag the last part of a long note up or down: it slides to that pitch. Drag it over the next note: slide into it, with the same pitch one long note. Click the slide line: slide off; drag it sideways: the note before it is held longer or shorter, the note behind it moves along. Right button or Shift + drag: mark several notes with a rectangle.'];
-const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced; a slide into them stays, the note before it is held until then). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
+const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced; a long note whose start they cover gets shorter and they slide into it; a slide into one stays: the note before it is held until then, notes in between give way). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
 $('view').addEventListener('mousemove', e => {
   if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
   const h = hitStep(e), g = S.geo;
