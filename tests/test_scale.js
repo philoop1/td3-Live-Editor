@@ -35,6 +35,13 @@ test('well known modes', () => {
   for (const [b, d] of [['Pelog (Phrygian)', 'Phrygian'], ['Bali Lydian', 'Lydian'], ['Bali Mixolydian', 'Mixolydian'], ['Bali Locrian', 'Locrian']])
     assert.ok(mode('bali', b).split(' ').every(x => mode('dia', d).split(' ').includes(x)), b);
   assert.strictEqual(mode('eth', 'Anchihoye'), '0 1 5 6 9');
+  assert.strictEqual(mode('blues', 'Minor blues'), '0 3 5 6 7 10');
+  assert.strictEqual(mode('blues', 'Major blues'), '0 2 3 4 7 9');
+  for (const [b, k, d] of [['Bebop dominant', 'dia', 'Mixolydian'], ['Bebop major', 'dia', 'Ionian (major)'], ['Bebop Dorian', 'dia', 'Dorian'],
+    ['Bebop melodic minor', 'mel', 'Melodic minor'], ['Bebop harmonic minor', 'harm', 'Harmonic minor'], ['Bebop Locrian', 'dia', 'Locrian']]) {   // its scale and one note more
+    const s = mode('bebop', b).split(' ');
+    assert.strictEqual(s.length, 8, b); assert.ok(mode(k, d).split(' ').every(x => s.includes(x)), b);
+  }
 });
 test('no scale is offered twice in one tab', () => {
   for (const f of FAMILIES) { const all = f.groups.flatMap(g => choices(g).map(c => c.steps.join())); assert.strictEqual(new Set(all).size, all.length, f.name); }

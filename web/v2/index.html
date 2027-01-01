@@ -292,8 +292,8 @@
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
-  #foldBtn { padding: 4px 7px; } #foldBtn svg { display: block; }
-  #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
+  #foldBtn { padding: 4px 7px; background: none; border-color: transparent; } #foldBtn svg { display: block; } #foldBtn.on { color: var(--note); }
+  #mutAuto.on, #homeBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
   #helpPop b { display: block; color: var(--note); margin-bottom: 2px; }
@@ -360,7 +360,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the tempo set under Config; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <button id="scaleBtn" title="The scale that is on. Click: choose root, mother scale and mode; the marked notes (or all) move onto it"><span id="scaleName">Chromatic</span> <span id="scaleArr">▾</span></button>
-      <button id="foldBtn" title="Shows only the notes of the scale: fewer and higher rows, easier to hit. No scale on yet: opens the scales" aria-pressed="false" aria-label="Fold: only the notes of the scale"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="3" y="3" width="18" height="4.6" rx="1.3"/><rect x="3" y="9.7" width="18" height="4.6" rx="1.3"/><rect x="3" y="16.4" width="18" height="4.6" rx="1.3"/></svg></button>
+      <button id="foldBtn" title="Shows only the notes of the scale: fewer and higher rows, easier to hit. No scale on yet: opens the scales" aria-pressed="false" aria-label="Fold: only the notes of the scale"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 5H17M3 10H17M3 15H17"/></svg></button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="homeBtn" title="Home: makes the pattern as it is now the home. Mutate comes back to it (Back home), Restore brings it back. Blue = the editor shows the home pattern" aria-label="Set home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></svg></button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -662,9 +662,12 @@ function draw() {
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
   S.slideLines = [];                             // the orange lines, for clicking them away
+  const glides = el('g', {}, svg);               // under the notes: clean joints
+  // a note as a bar that stays inside its steps; grow: bigger on all sides (the glow of a marked note)
+  const bar = (x0, x1, y, color, h, opacity, grow = 0) => el('rect', { x: x0 + 1 - grow, y: y - h / 2 - grow, width: Math.max(2, x1 - x0 - 1) + 2 * grow, height: h + 2 * grow, rx: Math.min(2.5, h / 2) + grow, fill: color, opacity }, svg);
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
-  const thick = u ? Math.max(4, Math.min(10, semi * 0.36)) : 4;
+  const thick = u ? Math.max(4, Math.min(8, semi * 0.3, w * 0.4)) : 4;
   for (let i = 0; i < L; i++) {
     const s = p.steps[i];
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
@@ -688,9 +691,9 @@ function draw() {
     // while its end is dragged the note follows the pointer; a faint bar shows where it will end
     const pull = S.lenA === i && S.lenX != null && !slides && !slideRest;
     const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
-    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': thick, opacity: .4, 'stroke-linecap': 'round' }, svg);
-    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': thick + 7, opacity: .35, 'stroke-linecap': 'round' }, svg);
-    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': thick, 'stroke-linecap': 'round' }, svg);
+    if (pull) bar(x0, xEnd, yy, c, thick, .4);
+    if (S.sel && S.sel.has(i)) bar(x0, x1, yy, '#ffffff', thick, .35, 3.5);
+    bar(x0, x1, yy, c, thick, 1);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
       // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
       const bx = x1 + thick / 2 + 0.5, bh = thick / 2 + 3;
@@ -702,13 +705,13 @@ function draw() {
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, svg);
     }
     if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1), y2: slides ? y(next.note) : yy });
     if (slides) {
-      // glide from the end of this note to the start of the next one
-      const xb = x(j + 1), y2 = same ? yy : y(next.note);
-      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
+      // glide from the end of this note to the start of the next one: a curve that leaves and arrives level
+      const xa = x1 - 2, xb = x(j + 1) + 3, xm = (xa + xb) / 2, y2 = same ? yy : y(next.note);
+      el('path', { d: `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, glides);
     }
     i = j;
   }

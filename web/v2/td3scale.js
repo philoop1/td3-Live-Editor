@@ -2,6 +2,7 @@
 // Pure logic, no DOM (tests/test_scale.js).
 (function (root) {
   // steps: the mother scale in semitones from its first note; modes: one name per degree
+  // new families go to the end: what is saved knows its family by the place
   const FAMILIES = [
     { key: 'dia', name: 'Diatonic', groups: [{ steps: [0, 2, 4, 5, 7, 9, 11],
       modes: ['Ionian (major)', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian (minor)', 'Locrian'] }] },
@@ -31,6 +32,15 @@
       ['Dhani', [0, 3, 5, 7, 10]], ['Malkauns', [0, 3, 5, 8, 10]], ['Chandrakauns', [0, 3, 5, 8, 11]],
       ['Bairagi', [0, 1, 5, 7, 10]], ['Gunakri', [0, 1, 5, 7, 8]], ['Bhupalam', [0, 1, 3, 7, 8]],
       ['Gambhiranata', [0, 4, 5, 7, 11]], ['Hindol', [0, 4, 6, 9, 11]]] }] },
+    // six to nine notes, the blue notes beside the plain ones
+    { key: 'blues', name: 'Blues', groups: [{ scales: [
+      ['Minor blues', [0, 3, 5, 6, 7, 10]], ['Major blues', [0, 2, 3, 4, 7, 9]], ['Heptatonic blues', [0, 2, 3, 5, 6, 9, 10]],
+      ['Dorian blues', [0, 2, 3, 5, 6, 7, 9, 10]], ['Mixolydian blues', [0, 2, 3, 4, 5, 6, 7, 9, 10]]] }] },
+    // seven notes and a passing note, so that the chord notes fall on the beat
+    { key: 'bebop', name: 'Bebop', groups: [{ scales: [
+      ['Bebop dominant', [0, 2, 4, 5, 7, 9, 10, 11]], ['Bebop major', [0, 2, 4, 5, 7, 8, 9, 11]], ['Bebop Dorian', [0, 2, 3, 4, 5, 7, 9, 10]],
+      ['Bebop melodic minor', [0, 2, 3, 5, 7, 8, 9, 11]], ['Bebop harmonic minor', [0, 2, 3, 5, 7, 8, 10, 11]],
+      ['Bebop Locrian', [0, 1, 3, 5, 6, 7, 8, 10]]] }] },
   ];
   // the mode on a degree (0-based), counted from its own first note
   function modeSteps(steps, degree) { return steps.map((_, k) => (steps[(degree + k) % steps.length] - steps[degree] + 12) % 12); }

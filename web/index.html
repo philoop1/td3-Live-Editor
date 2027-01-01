@@ -393,6 +393,9 @@ function draw() {
   if (pos >= 0 && pos < L) el('rect', { x: x(pos), y: yTop, width: w, height: yEnd - yTop, fill: 'var(--play)' }, svg);
 
   S.slideLines = [];                             // the orange lines, for clicking them away
+  const glides = el('g', {}, svg);               // under the notes: clean joints
+  // a note as a bar that stays inside its steps; grow: bigger on all sides (the glow of a marked note)
+  const bar = (x0, x1, y, color, h, opacity, grow = 0) => el('rect', { x: x0 + 1 - grow, y: y - h / 2 - grow, width: Math.max(2, x1 - x0 - 1) + 2 * grow, height: h + 2 * grow, rx: Math.min(2.5, h / 2) + grow, fill: color, opacity }, svg);
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
   for (let i = 0; i < L; i++) {
@@ -418,9 +421,9 @@ function draw() {
     // while its end is dragged the note follows the pointer; a faint bar shows where it will end
     const pull = S.lenA === i && S.lenX != null && !slides && !slideRest;
     const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
-    if (pull) el('line', { x1: x0, x2: xEnd, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, opacity: .4, 'stroke-linecap': 'round' }, svg);
-    if (S.sel && S.sel.has(i)) el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: '#ffffff', 'stroke-width': 11, opacity: .35, 'stroke-linecap': 'round' }, svg);
-    el('line', { x1: x0, x2: x1, y1: yy, y2: yy, stroke: c, 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+    if (pull) bar(x0, xEnd, yy, c, 4, .4);
+    if (S.sel && S.sel.has(i)) bar(x0, x1, yy, '#ffffff', 4, .35, 3.5);
+    bar(x0, x1, yy, c, 4, 1);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
       // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
       const bx = x1 + 2.5, bh = 5;
@@ -432,13 +435,13 @@ function draw() {
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, svg);
     }
     if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1), y2: slides ? y(next.note) : yy });
     if (slides) {
-      // glide from the end of this note to the start of the next one
-      const xb = x(j + 1), y2 = same ? yy : y(next.note);
-      el('line', { x1: x1, y1: yy, x2: xb, y2: y2, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 6 : 3, 'stroke-linecap': 'round' }, svg);
+      // glide from the end of this note to the start of the next one: a curve that leaves and arrives level
+      const xa = x1 - 2, xb = x(j + 1) + 3, xm = (xa + xb) / 2, y2 = same ? yy : y(next.note);
+      el('path', { d: `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, glides);
     }
     i = j;
   }
