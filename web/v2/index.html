@@ -603,6 +603,14 @@ function el(tag, attrs, parent) {
   return e;
 }
 
+// A trial in Max for Live: slides as thick as the notes, two arcs of a circle with a steep straight line between them
+const FAT_SLIDES = LEN_MAX > 16;
+function fatSlide(x0, y0, x1, y1) {
+  const W = x1 - x0, H = Math.abs(y1 - y0), up = y1 < y0 ? -1 : 1, r = W * 0.42, h = H - 2 * r;
+  const a = Math.atan2(h, W) + Math.atan2(2 * r, Math.sqrt(Math.max(0, W * W + h * h - 4 * r * r)));     // how steep the line is
+  const dx = r * Math.sin(a), dy = up * r * (1 - Math.cos(a)), f = up > 0 ? 1 : 0;
+  return `M${x0} ${y0} A${r} ${r} 0 0 ${f} ${x0 + dx} ${y0 + dy} L${x1 - dx} ${y1 - dy} A${r} ${r} 0 0 ${1 - f} ${x1} ${y1}`;
+}
 function fsOn() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function draw() {
   const p = S.edit;
@@ -668,6 +676,7 @@ function draw() {
   const at = k => p.steps[((k % L) + L) % L];
   const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
   const thick = u ? Math.max(4, Math.min(8, semi * 0.3, w * 0.4)) : 4;
+  const slideW = j => FAT_SLIDES ? thick + (S.hoverSlide === j ? 3 : 0) : S.hoverSlide === j ? 5 : 2.2;
   for (let i = 0; i < L; i++) {
     const s = p.steps[i];
     if (s.mode === 'tie' && i === 0 && at(L - 1).mode !== 'rest') {
@@ -705,13 +714,13 @@ function draw() {
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: 'var(--slide)', 'stroke-width': slideW(j), 'stroke-linecap': FAT_SLIDES ? 'butt' : 'round' }, FAT_SLIDES ? glides : svg);
     }
     if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1), y2: slides ? y(next.note) : yy });
     if (slides) {
       // glide from the end of this note to the start of the next one: a curve that leaves and arrives level
       const xa = x1 - 2, xb = x(j + 1) + 3, xm = (xa + xb) / 2, y2 = same ? yy : y(next.note);
-      el('path', { d: `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: 'var(--slide)', 'stroke-width': S.hoverSlide === j ? 5 : 2.2, 'stroke-linecap': 'round' }, glides);
+      el('path', { d: FAT_SLIDES ? fatSlide(xa, yy, xb, y2) : `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: 'var(--slide)', 'stroke-width': slideW(j), 'stroke-linecap': 'round' }, glides);
     }
     i = j;
   }
