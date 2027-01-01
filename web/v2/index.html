@@ -428,7 +428,7 @@
     <span id="libState" class="muted"></span>
   </div>
   <p class="muted">Drag a pattern, a side (A / B) or a whole bank (I – IV) onto another place = copy, swap or move · click = mark, drag one of the marked = all of them · nothing goes to the TD-3 before “Write”</p>
-  <input id="libFile" type="file" accept=".syx,.sqs" hidden>
+  <input id="libFile" type="file" hidden>
   <div id="libSets"></div>
   <div id="libPick" hidden>
     <div class="box" role="dialog" aria-label="Saved sets">
@@ -3151,7 +3151,7 @@ async function savePatterns(name, kind, make) {
   }
   const ask = prompt('Name of the file, for example “Machine 1”', name);
   if (ask == null) return null;
-  const file = (ask.trim().replace(/\.(syx|sqs)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-') || 'TD-3') + '.' + kind;
+  const file = (ask.trim().replace(/\.(syx|sqs|303)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-') || 'TD-3') + '.' + kind;
   download(file, await make());
   return file;
 }
@@ -3179,10 +3179,11 @@ function splitSyx(buf) {
   }
   return out;
 }
-// the patterns of a .syx or SynthTribe .sqs file
+// the patterns of a .syx, a SynthTribe .sqs or a file of the 303 emulator ro-mono-303
 function dumpsOf(buf) {
   let dumps;
   if (TD3.isSqs(buf)) { const r = TD3.parseSqs(buf); dumps = r.dumps; S.sqsFirmware = r.firmware; }   // its firmware string is kept for .sqs backups
+  else if (TD3LIB.isLemus(buf)) dumps = TD3LIB.readLemus(buf).patterns.map((p, i) => TD3.encodeDump(TD3.normalize(p), i >> 4, i & 15, S.codec));
   else dumps = splitSyx(buf);
   return dumps.filter(d => TD3.isPatternDump(d) && d[8] < 4 && d[9] < 16);
 }
@@ -3194,11 +3195,11 @@ function noPatterns(name, buf) {
 }
 // Pattern files get a file window of their own: it opens in the folder the last pattern file came from
 // (first time: Downloads), not where a firmware file was picked. Browsers without it: the plain file input.
-async function pickPatterns(input, fn) {
+async function pickPatterns(input, fn, any) {        // any = all files: the emulator saves without an extension
   if (!window.showOpenFilePicker) { input.click(); return; }
   let f;
   try {
-    const [h] = await showOpenFilePicker({ id: 'td3-patterns', startIn: 'downloads', types: [{ description: 'TD-3 patterns', accept: { 'application/octet-stream': ['.syx', '.sqs'] } }] });
+    const [h] = await showOpenFilePicker(any ? { id: 'td3-patterns', startIn: 'downloads' } : { id: 'td3-patterns', startIn: 'downloads', types: [{ description: 'TD-3 patterns', accept: { 'application/octet-stream': ['.syx', '.sqs'] } }] });
     f = await h.getFile();
   } catch (e) { if (e.name !== 'AbortError') input.click(); return; }
   fn(f);
@@ -3239,12 +3240,13 @@ function renderLib() {
   $('libSets').innerHTML = LIB.sets.map((set, s) => {
     const n = LIB.filled(s).length, ch = LIB.changes(s).length, off = n ? '' : ' disabled';
     const part = libPart(s), what = part ? part.kind : part === null ? 'set' : '', cant = !what || (part ? !libPartDumps(s, part).some(Boolean) : !n);
-    let h = `<div class="libSet" data-s="${s}"><div class="libHead"><h3>${n ? esc(set.name.replace(/\.(syx|sqs)$/i, '')) : ''}</h3>` +
+    let h = `<div class="libSet" data-s="${s}"><div class="libHead"><h3>${n ? esc(set.name.replace(/\.(syx|sqs|303)$/i, '')) : ''}</h3>` +
       `<span class="muted">${n ? n + ' patterns' + (ch ? ` · <span style="color:var(--slide)">${ch} changed</span>` : '') : ''}</span></div>` +
-      `<div class="row"><button data-k="td3" title="Reads all 64 patterns of the connected TD-3">↓ TD-3</button><button data-k="file" title="Loads a .syx or SynthTribe .sqs file">File …</button>` +
+      `<div class="row"><button data-k="td3" title="Reads all 64 patterns of the connected TD-3">↓ TD-3</button><button data-k="file" title="Loads a .syx, a SynthTribe .sqs or a state saved in the 303 emulator ro-mono-303">File …</button>` +
       `<button data-k="saved"${what ? '' : ' disabled'} title="${what ? `Shows the saved ${what}s: choose one and load it${part ? ' into the marked place' : ''}` : LIB_MARK}">Saved ${what || 'part'}s …</button>` +
       `<button data-k="save"${cant ? ' disabled' : ''} title="${what ? `Keeps ${part ? 'the marked' : 'this'} ${what} under a name in this app` : LIB_MARK}">Save ${what || 'part'} as …</button><button data-k="syx"${off} title="Saves this set as a .syx file">.syx</button>` +
         `<button data-k="sqs"${n === 64 ? '' : ' disabled'} title="Saves this set as a SynthTribe .sqs file (needs all 64 patterns)">.sqs</button>` +
+        `<button data-k="303"${off} title="Saves this set for the 303 emulator ro-mono-303: there “Load a saved state”. The knobs are those of the last emulator file opened here with File …">.303</button>` +
         `<button data-k="write"${off} title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button></div>`;
     for (let g = 0; g < 4; g++) {
       h += `<div class="libBank"><div class="lbG" data-i="${g * 16}" data-n="16" title="Bank ${['I', 'II', 'III', 'IV'][g]}: drag all 16 patterns, click = mark them">${['I', 'II', 'III', 'IV'][g]}</div>`;
@@ -3452,14 +3454,21 @@ $('libSets').addEventListener('click', e => {
   }
   const b = e.target.closest('button[data-k]'); if (!b || LB.busy) return;
   const s = +b.closest('.libSet').dataset.s, k = b.dataset.k, set = LIB.sets[s];
-  const file = set.name.replace(/\.(syx|sqs)$/i, '').replace(/[^\w\- ]+/g, '-');
+  const file = set.name.replace(/\.(syx|sqs|303)$/i, '').replace(/[^\w\- ]+/g, '-');
   if (k === 'td3') libRead(s);
-  else if (k === 'file') { LB.fileFor = s; pickPatterns($('libFile'), libFrom); }
+  else if (k === 'file') { LB.fileFor = s; pickPatterns($('libFile'), libFrom, true); }
   else if (k === 'write') libWrite(s);
   else if (k === 'saved') libPickOpen(s);
   else if (k === 'syx' || k === 'sqs') {
     savePatterns(file, k, async () => k === 'sqs' ? TD3.buildSqs(set.slots, S.sqsFirmware) : Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])))
       .then(f => { if (f) libSay(`saved as ${f}`); }, err => libSay('not saved: ' + err.message));
+  }
+  else if (k === '303') {
+    const base = load('td3.lemus'), f = TD3LIB.writeLemus(set.slots.map(d => d ? TD3.decodeDump(d, S.codec).pattern : null), base && base.xml);
+    savePatterns(file || 'TD-3', '303', async () => f.bytes).then(n => {
+      if (n) libSay(`saved as ${n}: in ro-mono-303 “Load a saved state”` + (base ? `, knobs as in “${base.name}”` : '') +
+        (f.cut.length ? ` · 16th triplet step left out (a 303 has 15): ${f.cut.map(i => slotName(i >> 4, i & 15)).join(', ')}` : ''));
+    }, err => libSay('not saved: ' + err.message));
   }
   else if (k === 'save') {
     const part = libPart(s), kind = part ? part.kind : 'set'; if (part === undefined) return;
@@ -3518,7 +3527,12 @@ $('libPickDel').onclick = () => {
 patternInput($('libFile'), libFrom);
 async function libFrom(f) {
   try {
-    const buf = new Uint8Array(await f.arrayBuffer()), dumps = dumpsOf(buf);
+    const buf = new Uint8Array(await f.arrayBuffer());
+    if (TD3LIB.isLemus(buf)) {                       // its knobs are for the files saved with .303
+      const r = TD3LIB.readLemus(buf); save('td3.lemus', { name: f.name, xml: r.base });
+      if (r.empty) { libSay(`${f.name}: no patterns in it. Its knobs go into the sets saved with .303`); return; }
+    }
+    const dumps = dumpsOf(buf);
     if (!dumps.length) { alert(noPatterns(f.name, buf)); return; }
     libLoad(LB.fileFor, f.name, 'file', dumps); libChanged();
   } catch (e) { alert(e.message); }
@@ -4362,6 +4376,7 @@ const HELP = {
   '#libSets [data-k=td3]': ['↓ TD-3', 'Reads all 64 patterns of the connected TD-3 into this side.'],
   '#libSets [data-k=saved]': ['Saved sets, banks, sides, patterns', 'Nothing marked: whole sets. With one pattern, a side or a bank marked: the saved ones of that kind, loaded into the marked place.'],
   '#libSets [data-k=save]': ['Save as', 'Keeps what is marked (a pattern, a side or a bank) under a name in this app; nothing marked = the whole set.'],
+  '#libSets [data-k="303"]': ['.303', 'Saves the set for the 303 emulator ro-mono-303; there: Load a saved state. It opens in Pattern Play, group I. Triplet patterns have at most 15 steps there. For your own knob settings, save a state in the emulator once and open it here with File …; such files with patterns in them load into the Librarian, too.'],
   '#libSets [data-k=write]': ['↑ Write to TD-3', 'Compares with the connected TD-3, asks, writes only the patterns that differ and checks them.'],
   '#tabOver': ['Patterns', 'All 64 slots of the TD-3, and the song.'],
   'label:has(> #vstPortOut)': ['Out', 'The TD-3 of this plugin instance - in and out go together, so this is the same choice as In.'],

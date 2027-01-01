@@ -19,6 +19,8 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   Its window can have any size, full screen too: everything grows with it. The button with the three bars behind the scale
   (Fold, on from the start) shows only the notes of the scale in higher rows.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
+- **.303** in the Librarian saves a set for the 303 emulator ro-mono-303 (there: Load a saved state). **File …** opens the emulator's own files:
+  their patterns, and their knob settings for the next .303.
 - Notes on the track pass through. The device does not talk to a TD-3: use the VST plug-in for that.
 
 Build and install: `python m4l/build_seq.py` (makes `m4l/dist/TD-3 Sequencer` and copies it to the User Library, `Presets/MIDI
