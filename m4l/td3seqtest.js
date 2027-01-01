@@ -86,7 +86,7 @@ function loadbang() {
   at(50.4, () => {
     check('Auto on the device switches it on in the editor', () => res.info.pageauto === 1);
     check('Auto off in the editor: the lamp on the device goes out', () => labs.auto === 0 && state()['td3.mutAuto'] === 'false');
-    check('Restore is active only away from home', () => { const a = labs.restore; outlet(1, 'taken'); const b = labs.restore; outlet(1, 'mutate'); outlet(1, 'mutate'); const c = labs.restore; outlet(1, 'restore'); return [a, b, c, labs.restore].join() === '1,0,1,0' || [a, b, c, labs.restore].join(); });
+    check('Restore is active only away from home', () => { const a = labs.restore; outlet(1, 'taken'); const b = labs.restore; for (let k = 0; k < 20 && !labs.restore; k++) outlet(1, 'mutate'); const c = labs.restore; outlet(1, 'restore'); return [a, b, c, labs.restore].join() === '1,0,1,0' || [a, b, c, labs.restore].join(); });
     check('Play waits for the 1', () => wait === 1);
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide]));
     check('opened again, the editor shows what Auto made', () => n(decodeURIComponent(res.info.back)) === n(state()['td3.edit']));

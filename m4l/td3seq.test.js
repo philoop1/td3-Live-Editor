@@ -1,4 +1,4 @@
-// td3seq.js without Max: long patterns (up to 128 steps), what the set keeps, Auto bar by bar. node m4l/td3seq.test.js
+// td3seq.js without Max: long patterns (up to 128 steps), what the set keeps, when Auto mutates. node m4l/td3seq.test.js
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const web = path.join(__dirname, '..', 'web'), read = f => fs.readFileSync(f, 'utf8');
 let src = '';
@@ -20,13 +20,20 @@ out.length = 0; X.toBeat();
 const coll = out.filter(a => a[0] === 0); assert.strictEqual(coll.length, 768); assert.ok(out.some(a => a[1] === 'ticks' && a[2] === 768));
 for (let i = 0; i < 128; i++) assert.strictEqual(coll[i * 6][2], 24 + i % 37);
 X.autob(1); assert.ok(kept.state.length < 6000, 'short enough for the set: ' + kept.state.length);
-// Auto: the bar that comes next, once per bar, all eight in turn
-const bars = []; let was = JSON.stringify(X.st.edit.steps);
-for (let t = 0; t < 768 * 3; t += 2) {
-  X.poll(120, 1, t * 20, t);
-  const now = X.st.edit.steps.map(s => JSON.stringify(s)), old = JSON.parse(was).map(s => JSON.stringify(s)), d = now.map((s, i) => s !== old[i] ? i : -1).filter(i => i >= 0);
-  if (d.length) { const b = Math.floor(((t + 6) % 768) / 96); assert.ok(d.every(i => i >> 4 === b), `tick ${t}: steps ${d}`); bars.push(b); }
-  was = JSON.stringify(X.st.edit.steps);
+// Auto: on the last step before the 1, once per bar, a longer pattern once per round and then all over it
+const every = [];
+for (const L of [8, 16, 32, 64, 128]) {
+  const e = TD3.emptyPattern(L); for (let i = 0; i < L; i++) Object.assign(e.steps[i], { mode: 'note', note: 24 + i % 37 });
+  X.autob(0); X.poll(120, 1, 0, 0); X.take({ 'td3.edit': JSON.stringify(e), 'td3.rnd': JSON.stringify({ mutate: { change: 60 } }) }); X.autob(1);
+  const round = Math.max(96, L * 6), at = [], bars = new Set(); let was = X.st.edit.steps.map(s => JSON.stringify(s));
+  for (let t = 0; t < round * 6; t += 2) {
+    X.poll(120, 1, t * 20, t);
+    const now = X.st.edit.steps.map(s => JSON.stringify(s)), d = now.map((s, i) => s !== was[i] ? i : -1).filter(i => i >= 0);
+    if (d.length) { at.push(t); d.forEach(i => bars.add(i >> 4)); }
+    was = now;
+  }
+  assert.deepStrictEqual(at, [1, 2, 3, 4, 5, 6].map(k => k * round - 6), L + ' steps: at ' + at);
+  assert.strictEqual(bars.size, Math.ceil(L / 16), L + ' steps: every bar takes part');
+  every.push(`${L} steps: every ${round / 96}`);
 }
-assert.ok(bars.length >= 20 && new Set(bars).size === 8, 'bars ' + bars);
-console.log('all passed: 128 steps, set ' + kept.state.length + ' letters, Auto changed bars ' + bars.join(' '));
+console.log('all passed: 128 steps, Auto in bars: ' + every.join(', '));

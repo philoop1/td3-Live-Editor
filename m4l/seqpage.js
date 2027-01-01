@@ -73,11 +73,10 @@
     });
     // Auto of Mutate: the device says when. A closed window's page sleeps and gets this too late, then the device
     // has mutated by itself (td3seq.js, autoDue) and only wants to know when the page is awake again.
-    window.max.bindInlet('auto', function (t, from, n) { if (Date.now() - t < 100) { out('here'); mutAutoGo(barSteps(from, n)); window.__td3.host.push(); } });
+    window.max.bindInlet('auto', function (t) { if (Date.now() - t < 100) { out('here'); mutAutoGo(); window.__td3.host.push(); } });
     window.max.bindInlet('probe', function (t) { if (Date.now() - t < 100) out('here'); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) out('here'); });
     window.addEventListener('focus', function () { out('here'); });
-    var barSteps = function (from, n) { return n ? Array.from({ length: n }, function (_, i) { return (from + i) % S.edit.length; }) : null; };
     flush();
     out('pageready');
   }

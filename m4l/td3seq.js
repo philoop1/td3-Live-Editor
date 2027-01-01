@@ -112,27 +112,24 @@ function poll(tempo, on, ticks, t) {
   if (ready) outlet(2, 'host', bpm, raw / 480, tick, playing() ? 1 : 0, moving ? 1 : 0);
 }
 
-// ---- Auto of Mutate: once per bar, on the last step before the 1. The editor does it while it is awake (it knows what
+// ---- Auto of Mutate: once per bar, a longer pattern once per round, on the last step before the 1. The editor does it while it is awake (it knows what
 // the hand is doing there); the page of a closed window sleeps, then it is done here.
-const au = { lap: null, laps: 0, asked: 0, awake: false, ks: null };         // ks: the steps it is about, null = all
+const au = { lap: null, laps: 0, asked: 0, awake: false };
 function autoPoll() {
   if (au.asked && Date.now() - au.asked > 150) { au.asked = 0; au.awake = false; autoRoll(); }   // no answer
   if (st.page['td3.mutAuto'] !== 'true' || !playing()) { au.lap = null; au.laps = 0; au.asked = 0; return; }
-  // up to a bar: the whole pattern; a longer one: each time the bar that comes next
-  const step = TD3.stepTicks(st.edit), L = st.edit.length, bar = st.edit.triplet ? 12 : 16, long = L > bar;
-  const lap = Math.floor((tick + step) / ((long ? bar : L) * step));             // goes up with the last step
+  const step = TD3.stepTicks(st.edit), L = st.edit.length, bar = st.edit.triplet ? 12 : 16;
+  const lap = Math.floor((tick + step) / (L * step));             // goes up with the last step
   if (au.lap === null || lap < au.lap) { au.lap = lap; return; }
   if (lap === au.lap) return;
   au.lap = lap;
   if (++au.laps < Math.max(1, Math.round(bar / L))) return;
   au.laps = 0;
-  const from = ((lap * bar) % L + L) % L;
-  au.ks = long ? Array.from({ length: bar }, (_, i) => (from + i) % L) : null;
-  if (ready && au.awake) { au.asked = Date.now(); outlet(2, 'auto', au.asked, from, long ? bar : 0); }
+  if (ready && au.awake) { au.asked = Date.now(); outlet(2, 'auto', au.asked); }
   else autoRoll();
 }
 function autoRoll() {
-  if (TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').on.change) roll('mutate', 'auto', au.ks);
+  if (TD3RANDOM.clean(parse(st.page['td3.rnd'], {}).mutate, 'mutate').on.change) roll('mutate', 'auto');
   if (ready) outlet(2, 'probe', Date.now());                // awake again?
 }
 function here() {                                          // the page is awake (again): it gets what it missed
@@ -147,13 +144,13 @@ function env() {
   return { ks: null, root: o.root >= 0 && o.root < 12 ? o.root : 0, steps: cust || (c ? c.steps : null), lo: NOTE_MIN, hi: NOTE_MAX, beat: st.edit.triplet ? 3 : 4 };
 }
 function first() { const f = parse(st.page['td3.first'], null); return f && Array.isArray(f.steps) ? TD3.normalize(f) : null; }
-function roll(mode, kind, ks) {
+function roll(mode, kind) {
   if (!first()) st.page['td3.first'] = JSON.stringify(st.edit);
   const set = parse(st.page['td3.rnd'], {});
   const f = first();                               // home: what Mutate comes back to
   if (f && f.length === st.edit.length) base = f;
   else if (!same(st.edit, last) || !base || base.length !== st.edit.length) base = TD3.clonePattern(st.edit);
-  pattern(mode === 'mutate' ? TD3RANDOM.mutate(st.edit, TD3RANDOM.clean(set.mutate, 'mutate'), Object.assign(env(), { ks: ks || null }), base) : TD3RANDOM.roll(st.edit, TD3RANDOM.clean(set.new, 'new'), env()));
+  pattern(mode === 'mutate' ? TD3RANDOM.mutate(st.edit, TD3RANDOM.clean(set.mutate, 'mutate'), env(), base) : TD3RANDOM.roll(st.edit, TD3RANDOM.clean(set.new, 'new'), env()));
   last = TD3.clonePattern(st.edit);
   fresh(kind);
 }
