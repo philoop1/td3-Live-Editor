@@ -193,10 +193,11 @@ def device(test=None):
     # the editor window
     ed = Patch()
     ed.box("in", "inlet", [10, 10, 30, 30], numinlets=0, numoutlets=1, outlettype=[""])
-    ed.box("web", "jweb", [0, 0, 1240, 800], show=[0, 0, 1240, 800], numinlets=1, numoutlets=1, outlettype=[""], rendermode=0)
+    ed.box("web", "jweb", [0, 0, 1240, 800], show=[0, 0, 1240, 800], numinlets=1, numoutlets=1, outlettype=[""], rendermode=0, varname="web")
+    ed.box("size", "newobj", [60, 820, 90, 22], text="v8 edsize.js", numinlets=0, numoutlets=0)      # the page as big as the window
     ed.box("out", "outlet", [10, 820, 30, 30], numinlets=1, numoutlets=0)
     ed.wire("in", "web", "out")
-    p.obj("ed", "p editor", 1, 1)
+    p.obj("ed", "p editor", 1, 1, varname="ed")
     p.boxes[-1]["box"]["patcher"] = {"fileversion": 1, "appversion": {"major": 9, "minor": 0, "revision": 7, "architecture": "x64", "modernui": 1}, "classnamespace": "box",
                                      "rect": [100.0, 100.0, 1240.0, 800.0], "openinpresentation": 1, "title": NAME, "boxes": ed.boxes, "lines": ed.lines}
     p.wire("js>2", "ed", "js")
@@ -229,6 +230,7 @@ def folder(out):
     (out / "web/v2").mkdir(parents=True, exist_ok=True)
     (out / "Files").mkdir(exist_ok=True)
     (out / "td3seq.js").write_text(script(), "utf-8")
+    shutil.copy2(HERE / "edsize.js", out / "edsize.js")
     for f in ("td3core.js", "maxmidi.js"):
         shutil.copy2(WEB / f, out / "web" / f)
     for f in V2:

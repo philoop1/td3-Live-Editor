@@ -16,6 +16,8 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   pattern it all started from.
 - **Swing:** the bar on the device and the Swing in the editor (Config) are one value; drag it up or down.
 - **Open editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
+  Its window can have any size, full screen too: everything grows with it. The button with the three bars behind the scale
+  (Fold, on from the start) shows only the notes of the scale in higher rows.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
 - Notes on the track pass through. The device does not talk to a TD-3: use the VST plug-in for that.
 

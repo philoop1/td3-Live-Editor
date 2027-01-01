@@ -96,7 +96,15 @@ function loadbang() {
   at(51.2, () => { res.info.long = state()['td3.edit']; res.info.ready = false; outlet(2, 'bang'); });      // the editor starts again with it
   at(51.5, () => js('localStorage.clear();location.reload()'));      // the new address differs only behind the #: that alone starts nothing
   at(54, () => js("window.max.outlet('testout','again',encodeURIComponent(JSON.stringify(S.edit)));window.max.outlet('testout','pages',$('grid').children.length)"));
-  at(54.5, () => {
+  // the editor's window made bigger and smaller again: the page fills it
+  const win = (w, h) => { const d = this.patcher.getnamed('ed').subpatcher().wind; d.size = [w, h]; };
+  const seen = k => js(`window.max.outlet('testout','${k}',[innerWidth,innerHeight,document.documentElement.style.zoom].join(' '))`);
+  at(51.6, () => { try { win(1600, 1000); } catch (e) { res.info.win = String(e); } });
+  at(54.1, () => seen('big'));
+  at(54.2, () => { try { win(1240, 800); } catch (e) { } });
+  at(55.2, () => seen('usual'));
+  at(55.5, () => {
+    check('a bigger window: the editor fills it and grows, and goes back', () => { const s = [res.info.big, res.info.usual].join(', '); return s === '1600 1000 1.25, 1240 800 1' || s; });
     const n = x => JSON.stringify(JSON.parse(x).steps.map(s => [s.mode, s.mode === 'note' ? s.note : 0, !!s.accent, !!s.slide])), L = JSON.parse(res.info.long);
     check('x2 three times: 128 steps, the pattern eight times', () => res.info.full === 1 && L.length === 128 && n(res.info.long) === JSON.stringify([].concat(...Array(8).fill(JSON.parse(n(was))))));
     check('the set and the editor find 128 steps again', () => res.info.ready && res.info.pages === 128 && n(decodeURIComponent(res.info.again)) === n(res.info.long) && n(state()['td3.edit']) === n(res.info.long));

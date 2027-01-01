@@ -91,6 +91,12 @@
     var name = this.download;
     fetch(this.href).then(function (r) { return r.arrayBuffer(); }).then(function (b) { big('save', { name: name, d: Array.from(new Uint8Array(b)) }); });
   };
+  // a window bigger than the usual 1240 x 800 (full screen): everything grows with it
+  function zoom() {
+    var z = Math.max(1, Math.round(Math.min(innerWidth / 1240, innerHeight / 800) * 100) / 100), st = document.documentElement.style;
+    st.zoom = z; st.setProperty('--z', z);        // vh and vw do not know the zoom
+  }
+  zoom(); window.addEventListener('resize', zoom);
   document.addEventListener('DOMContentLoaded', function () {
     document.body.classList.add('noTd');
     var st = document.createElement('style');       // no flashing and no TD-3 from here

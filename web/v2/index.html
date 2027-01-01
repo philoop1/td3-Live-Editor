@@ -102,7 +102,7 @@
   .libSet .libHead .muted { white-space: nowrap; }
   #libPick { position: fixed; inset: 0; z-index: 12; background: #000a; display: flex; align-items: center; justify-content: center; }
   #libPick[hidden] { display: none; }
-  #libPick .box { width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 12px 14px; }
+  #libPick .box { width: min(820px, calc(calc(100vw / var(--z, 1)) - 24px)); max-height: calc(calc(100vh / var(--z, 1)) - 40px); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 12px 14px; }
   #libPick .list { overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   #libPick .list.pattern { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   #libPick .card { text-align: left; padding: 8px; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
@@ -196,7 +196,7 @@
   .scBtns button.look:not(.on) { border-color: var(--note); box-shadow: inset 0 0 0 1px var(--note); }   /* its modes are shown, another scale plays */
   .scWin { border: 1px solid var(--note); border-radius: 8px; background: var(--panel2); padding: 8px 10px; }
   .scWin button:not(.on) { background: var(--panel); }
-  #verBox { position: fixed; z-index: 11; width: min(620px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px #000a; }
+  #verBox { position: fixed; z-index: 11; width: min(620px, calc(calc(100vw / var(--z, 1)) - 24px)); max-height: calc(60vh / var(--z, 1)); overflow: auto; background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 24px #000a; }
   #verBox .verGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 6px 0; }
   #verBox .tile svg { aspect-ratio: 2.2; }
   #ovMenu { white-space: nowrap; position: fixed; z-index: 11; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; gap: 6px; box-shadow: 0 4px 18px #0008; }
@@ -280,7 +280,7 @@
   }
   /* phone sideways: the graph gets a fixed share of the screen height, so the cells stay in view */
   @media (max-height: 500px) {
-    #view { height: 52vh; }
+    #view { height: calc(52vh / var(--z, 1)); }
     header { flex-wrap: nowrap; overflow-x: auto; }
   }
   /* wide PC screen: the page uses the full width, the graph keeps its height, so the steps get wider */
@@ -292,6 +292,7 @@
   }
   /* help mode: ? in the header, explanations when pointing at things */
   #helpBtn { border-radius: 50%; width: 28px; height: 28px; padding: 0; font-weight: 700; }
+  #foldBtn { padding: 4px 7px; } #foldBtn svg { display: block; }
   #mutAuto.on, #homeBtn.on, #foldBtn.on, #helpBtn.on { background: var(--note); color: #0b0e13; border-color: var(--note); }
   #helpPop { position: fixed; z-index: 1000; max-width: 280px; background: #0b0e13; border: 1px solid var(--note); border-radius: 6px;
     padding: 8px 10px; font-size: 12.5px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
@@ -359,7 +360,7 @@
     <div class="row" id="playRow">
       <button id="playBtn" title="Starts the TD-3 with MIDI Start and clock at the tempo set under Config; again: Stop. Goes to the Out port: TD-3 over USB needs sync source USB (BACK + WRITE/NEXT, white key 3), a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2)">▶ Play</button>
       <button id="scaleBtn" title="The scale that is on. Click: choose root, mother scale and mode; the marked notes (or all) move onto it"><span id="scaleName">Chromatic</span> <span id="scaleArr">▾</span></button>
-      <button id="foldBtn" title="Shows only the notes of the scale: fewer and higher rows, easier to hit" aria-pressed="false" hidden>Fold</button>
+      <button id="foldBtn" title="Shows only the notes of the scale: fewer and higher rows, easier to hit. No scale on yet: opens the scales" aria-pressed="false" aria-label="Fold: only the notes of the scale"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="3" y="3" width="18" height="4.6" rx="1.3"/><rect x="3" y="9.7" width="18" height="4.6" rx="1.3"/><rect x="3" y="16.4" width="18" height="4.6" rx="1.3"/></svg></button>
       <span class="row" style="margin-left:auto; gap:4px">
         <span class="rnOwn"><button id="rndGo" title="Rolls the marked steps (or all) with the settings of Randomize" aria-label="Roll">🎲</button><button id="rndBtn" title="Opens and closes the settings: chances, range and presets">Randomize ▾</button></span>
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="homeBtn" title="Home: makes the pattern as it is now the home. Mutate comes back to it (Back home), Restore brings it back. Blue = the editor shows the home pattern" aria-label="Set home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></svg></button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
@@ -909,6 +910,9 @@ function setEdit(p, source) {
 let drag = null;
 S.sel = new Set();     // marked notes: the steps where they start
 S.band = null;         // marking rectangle while dragging, in view units
+// Zoom of the whole page (Max for Live, big window; else 1): the mouse and the window count in screen pixels, style.left in
+// the page's own
+function pageZoom() { return +document.documentElement.style.zoom || 1; }
 function svgPoint(ev) {
   const svg = $('view'), pt = svg.createSVGPoint();
   pt.x = ev.clientX; pt.y = ev.clientY;
@@ -1302,11 +1306,16 @@ function scPut(noteOf) {
 // the scale that is on: { root, steps, name }, null = off
 function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
 function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; foldShow(); }
-// Fold: the graph shows only the notes of the scale. In the iPad app on from the start (fingers), elsewhere off
-const FOLD = { on: (v => v == null ? !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
+// Fold: the graph shows only the notes of the scale. In the iPad app (fingers) and in Max for Live on from the start,
+// elsewhere off. Without a scale there is nothing to fold: the button then opens the scales
+const FOLD = { on: (v => v == null ? LEN_MAX > 16 || !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
 function foldOn() { return FOLD.on ? scOn() : null; }
-function foldShow() { $('foldBtn').hidden = !scOn(); $('foldBtn').classList.toggle('on', FOLD.on); $('foldBtn').setAttribute('aria-pressed', FOLD.on); }
-$('foldBtn').onclick = () => { FOLD.on = !FOLD.on; save('td3.fold', FOLD.on); foldShow(); draw(); };
+function foldShow() { const on = !!foldOn(); $('foldBtn').classList.toggle('on', on); $('foldBtn').setAttribute('aria-pressed', on); }
+$('foldBtn').onclick = () => {
+  const sc = !!scOn();
+  FOLD.on = !sc || !FOLD.on; save('td3.fold', FOLD.on); foldShow(); draw();
+  if (!sc && $('scaleBox').hidden) $('scaleBtn').click();
+};
 scName();
 function scToggle(i) {          // a click on note i: in or out of the scale, heard at once
   const x = (i - SC.root + 12) % 12, on = scOn(), st = on ? on.steps : SC_NOTES.map((_, k) => k);
@@ -2574,7 +2583,8 @@ function verOpen(open) {
   if (!open) return;
   verRender();
   const b = $('verBtn').getBoundingClientRect(), box = $('verBox');
-  box.style.top = b.bottom + 6 + 'px'; box.style.left = Math.max(12, Math.min(b.left, innerWidth - box.offsetWidth - 12)) + 'px';
+  const z = pageZoom();
+  box.style.top = b.bottom / z + 6 + 'px'; box.style.left = Math.max(12, Math.min(b.left / z, innerWidth / z - box.offsetWidth - 12)) + 'px';
 }
 $('restoreBtn').onclick = firstBack;
 $('verBtn').onclick = () => verOpen($('verBox').hidden);
@@ -2981,7 +2991,7 @@ function ovLift() {
   if (navigator.vibrate) navigator.vibrate(20);
 }
 function ovMoveGhost(x, y) {
-  const d = ovDrag; d.ghost.style.left = (x - 45) + 'px'; d.ghost.style.top = (y - 30) + 'px';
+  const d = ovDrag, z = pageZoom(); d.ghost.style.left = (x / z - 45) + 'px'; d.ghost.style.top = (y / z - 30) + 'px';
   const t = tileAt(x, y);
   document.querySelectorAll('.tile.drop').forEach(o => { if (o !== t) o.classList.remove('drop'); });
   if (t && t !== d.tile) t.classList.add('drop');
@@ -3034,8 +3044,9 @@ function ovMenu(x, y, a, b) {
   m.innerHTML = `<span class="muted" style="align-self:center">${slotName(a.g, a.p)} → ${slotName(b.g, b.p)}</span>` +
     '<button data-k="copy">Copy</button><button data-k="swap">Swap</button><button data-k="move">Move</button><button data-k="">✕</button>';
   document.body.appendChild(m);
-  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, x - m.offsetWidth / 2)) + 'px';
-  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, y + 12)) + 'px';
+  const z = pageZoom();
+  m.style.left = Math.max(4, Math.min(innerWidth / z - m.offsetWidth - 4, x / z - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(4, Math.min(innerHeight / z - m.offsetHeight - 4, y / z + 12)) + 'px';
   m.onclick = ev => {
     const k = ev.target.dataset && ev.target.dataset.k;
     if (k === undefined) return;
@@ -3464,7 +3475,7 @@ function libLift() {
 }
 function libMoveGhost() {
   const d = LB.drag, t = libTarget(d.x, d.y);
-  d.ghost.style.left = (d.x - 45) + 'px'; d.ghost.style.top = (d.y - 30) + 'px';
+  const z = pageZoom(); d.ghost.style.left = (d.x / z - 45) + 'px'; d.ghost.style.top = (d.y / z - 30) + 'px';
   document.querySelectorAll('#libSets .drop').forEach(o => o.classList.remove('drop'));
   if (t) t.dst.forEach(i => libTile(t.s, i).classList.add('drop'));
 }
@@ -3517,8 +3528,9 @@ function libMenu(d, t) {
   const what = d.idx.length > 1 ? `${d.idx.length} patterns → ${side(t.s)}, from ${nm(t.dst[0])}` : `${nm(d.from)} → ${side(t.s)} ${nm(t.dst[0])}`;
   m.innerHTML = `<span class="muted" style="align-self:center">${what}</span><button data-k="copy">Copy</button><button data-k="swap">Swap</button><button data-k="move">Move</button><button data-k="">✕</button>`;
   document.body.appendChild(m);
-  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, d.x - m.offsetWidth / 2)) + 'px';
-  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, d.y + 12)) + 'px';
+  const z = pageZoom();
+  m.style.left = Math.max(4, Math.min(innerWidth / z - m.offsetWidth - 4, d.x / z - m.offsetWidth / 2)) + 'px';
+  m.style.top = Math.max(4, Math.min(innerHeight / z - m.offsetHeight - 4, d.y / z + 12)) + 'px';
   m.onclick = ev => {
     const k = ev.target.dataset && ev.target.dataset.k;
     if (k === undefined) return;
@@ -3842,7 +3854,7 @@ function sgLift() {
   sgMoveGhost(d.x, d.y);
   if (navigator.vibrate) navigator.vibrate(20);
 }
-function sgMoveGhost(x, y) { sgDrag.ghost.style.left = (x - 45) + 'px'; sgDrag.ghost.style.top = (y - 30) + 'px'; sgMark(x, y, true); }
+function sgMoveGhost(x, y) { const z = pageZoom(); sgDrag.ghost.style.left = (x / z - 45) + 'px'; sgDrag.ghost.style.top = (y / z - 30) + 'px'; sgMark(x, y, true); }
 $('sgList').addEventListener('pointerdown', e => {
   const t = e.target.closest('.tile');
   if (!t || e.target.closest('button') || !e.isPrimary || e.button > 0) return;
@@ -4324,7 +4336,7 @@ const HELP = {
   '#writeBtn': ['Write', 'Writes the editor into the slot on the TD-3 (asks first).'],
   '#sysState': ['Status', 'What the last fetch, write or save did.'],
   '#scaleBtn': ['Scale', 'Shows the scale that is on, Chromatic = all twelve notes. Click: choose the root, a mother scale and one of its modes: the marked notes (or all) move to the nearest note of that scale. A click on a mother scale only shows its modes, the scale you hear stays until you choose one. The root is the first note of the mode. Every mode you try starts from the original notes; Off or Undo brings them back. Click it again to close the menu.'],
-  '#foldBtn': ['Fold', 'Shows only the notes of the scale: fewer and higher rows, easier to hit. Dragging and ▲ ▼ then go from one note of the scale to the next. A note of the pattern that is not in the scale keeps a narrow purple row. Click again: all notes.'],
+  '#foldBtn': ['Fold', 'Shows only the notes of the scale: fewer and higher rows, easier to hit. Dragging and ▲ ▼ then go from one note of the scale to the next. A note of the pattern that is not in the scale keeps a narrow purple row. Click again: all notes. While no scale is on (Chromatic), a click opens the scales: choose one.'],
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
@@ -4370,9 +4382,9 @@ function helpShow(hit) {
   const b = document.createElement('b'); b.textContent = hit.h[0]; pop.appendChild(b);
   pop.appendChild(document.createTextNode(hit.h[1]));
   pop.hidden = false;
-  const r = hit.el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-  let x = Math.min(Math.max(6, r.left), innerWidth - w - 6), y = r.bottom + 6;
-  if (y + h > innerHeight - 6) y = Math.max(6, r.top - h - 6);
+  const r = hit.el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, z = pageZoom();
+  let x = Math.min(Math.max(6, r.left / z), innerWidth / z - w - 6), y = r.bottom / z + 6;
+  if (y + h > innerHeight / z - 6) y = Math.max(6, r.top / z - h - 6);
   pop.style.left = x + 'px'; pop.style.top = y + 'px';
 }
 function helpSet(on) {
