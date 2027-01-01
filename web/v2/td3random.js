@@ -65,7 +65,20 @@
     const hit = pc => rnd() * 100 < pc;
     return { rnd, pick, near, onScale, hit, isRoot, toRoot, rootOn, again: () => o.on.repeat && o.repeat > 0 && hit(o.repeat) };   // again: take the pitch of the note before
   }
-  const steps = (env, L) => (env.ks || [...Array(L).keys()]).filter(k => k >= 0 && k < L).sort((a, b) => a - b);
+  // p.lock: the notes (where they start) that stay as they are, with their held steps
+  const locked = (p, k) => { if (!p.lock || !p.lock.length) return false; const L = p.length; let n = 0; while (n++ < L && p.steps[k].mode === 'tie') k = (k - 1 + L) % L; return p.lock.includes(k); };
+  const steps = (env, p) => (env.ks || [...Array(p.length).keys()]).filter(k => k >= 0 && k < p.length && !locked(p, k)).sort((a, b) => a - b);
+  // what happened around a locked note must not make it longer, nor take the slide it ends with
+  function hold(p, q) {
+    const L = p.length;
+    if (p.lock && p.lock.length) for (let k = 0; k < L; k++) {
+      const n = (k + 1) % L;
+      if (!locked(p, k)) continue;
+      q.steps[k] = Object.assign({}, p.steps[k]);
+      if (!locked(p, n) && (q.steps[n].mode === 'tie' && p.steps[n].mode !== 'tie' || p.steps[k].slide && p.steps[k].mode !== 'rest' && !canSlide(q.steps, L, k))) q.steps[n] = Object.assign({}, p.steps[n]);
+    }
+    return q;
+  }
   // the note that sounds on step i (a tie holds the one before), null = rest
   function sounding(st, L, i) { for (let n = 0; n < L; n++, i = (i - 1 + L) % L) { if (st[i].mode === 'note') return st[i].note; if (st[i].mode === 'rest') return null; } return null; }
   function before(st, L, i) { for (let n = 1; n <= L; n++) { const s = st[(i - n + L) % L]; if (s.mode === 'note') return s.note; } return null; }
@@ -76,7 +89,7 @@
   function roll(p, opts, env) {
     const o = clean(opts, 'new'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
     const { hit, pick, near, onScale, again, toRoot, rootOn } = tools(o, env), centre = onScale(36 + (env.root || 0));
-    const touched = new Set(steps(env, L));
+    const touched = new Set(steps(env, p));
     let last = before(st, L, 0);
     // the pitch to repeat: from a note that stays, or one rolled in this round, never from one still to be rolled
     const src = [...Array(L).keys()].reverse().find(k => st[k].mode === 'note');
@@ -106,7 +119,7 @@
       if (!canSlide(st, L, i)) st[i].slide = false;
       else if (o.on.slides && touched.has(i)) st[i].slide = hit(o.slides);
     }
-    return q;
+    return hold(p, q);
   }
 
   // home: the pattern the morphing started from. The number of rests, ties, slides and accents swings
@@ -115,7 +128,7 @@
   // left; with the rests switched off they stay where they are. `back` % of the changes bring a step back to it.
   function mutate(p, opts, env, home) {
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
-    const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, L), used = new Set();
+    const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, p), used = new Set();
     if (!o.on.change) return q;
     // home, its pitches on the scale that is on now: home may be from before the scale was chosen
     const H = (home && home.length === L ? home.steps : p.steps).map(s => s.note == null ? s : Object.assign({}, s, { note: onScale(s.note) }));
@@ -160,7 +173,7 @@
       if (DO[key]()) todo--;
     }
     for (let i = 0; i < L; i++) if (st[i].slide && (used.has(i) || used.has((i + 1) % L)) && !canSlide(st, L, i)) st[i].slide = false;
-    return q;
+    return hold(p, q);
   }
   root.TD3RANDOM = { KEYS, SWITCHES, DEFAULTS, PRESETS, clean, roll, mutate };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TD3RANDOM;

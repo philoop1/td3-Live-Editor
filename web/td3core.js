@@ -44,6 +44,30 @@
     return p;
   }
 
+  // Mute and lock belong to the pattern, not to its steps: p.mute / p.lock = the steps where such a note starts
+  // (or a rest); missing = none. A held step belongs to its note.
+  function noteStart(p, i) { for (let n = 0, k = i; n < p.length; n++, k = (k - 1 + p.length) % p.length) if (p.steps[k].mode !== 'tie') return k; return i; }
+  function flagged(p, key, i) { return !!p[key] && p[key].length > 0 && p[key].includes(noteStart(p, i)); }
+  function setFlag(p, key, i, on) {
+    const k = noteStart(p, i), a = (p[key] || []).filter(x => x !== k);
+    if (on) a.push(k);
+    if (a.length) p[key] = a.sort((x, y) => x - y); else delete p[key];
+  }
+  function withFlags(p, from) {          // p with the mutes and locks of another one
+    for (const k of ['mute', 'lock']) if (from[k] && from[k].length) p[k] = from[k].slice(); else delete p[k];
+    return p;
+  }
+  function mapFlags(p, fn) { for (const k of ['mute', 'lock']) if (p[k]) { p[k] = [...new Set(p[k].flatMap(fn))].sort((a, b) => a - b); if (!p[k].length) delete p[k]; } return p; }
+  function flagSig(p) { return ['mute', 'lock'].map(k => (p[k] || []).filter(i => i < p.length).join()).join('|'); }
+  // the pattern as it sounds: muted notes are rests, and nothing slides into them
+  function heard(p) {
+    if (!p || !p.mute || !p.mute.some(i => i < p.length)) return p;
+    const q = clonePattern(p), L = p.length;
+    for (let i = 0; i < L; i++) if (flagged(p, 'mute', i)) { q.steps[i] = emptyStep(); q.steps[(i + L - 1) % L].slide = false; }
+    delete q.mute;
+    return normalize(q);
+  }
+
   function stepSig(s) {
     if (!s || s.mode === 'rest') return 'r';
     return s.mode[0] + s.note + (s.accent ? 'A' : '') + (s.slide ? 'S' : '');
@@ -474,6 +498,7 @@
     const L = p.length, q = clonePattern(p);
     r = ((r % L) + L) % L;
     for (let i = 0; i < L; i++) q.steps[i] = Object.assign({}, p.steps[(i + r) % L]);
+    mapFlags(q, i => i < L ? [(i - r + L) % L] : []);
     return normalize(q);
   }
 
@@ -969,7 +994,7 @@
   const api = {
     SongFollower, stepTicks, NoteClock,
     STEPS, TICKS_PER_STEP, SYSEX_HEADER, DEFAULT_CODEC,
-    emptyStep, emptyPattern, clonePattern, normalize, noteName, stepSig, patternsEqual, matchScore,
+    emptyStep, emptyPattern, clonePattern, normalize, noteName, flagged, setFlag, withFlags, mapFlags, flagSig, heard, stepSig, patternsEqual, matchScore,
     Capture, requestPattern, isPatternDump, parseDumpRaw, decodeDump, encodeDump, calibrate, playEvents, stepVoice,
     moveSlidesToSpanEnd, rotate, matchRotated, calibrateFixed, canonical, matchDiff,
     MAX_CHAIN, chainPiece, joinChain, findChain, repeatTo,

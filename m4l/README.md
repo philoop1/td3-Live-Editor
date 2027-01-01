@@ -6,10 +6,12 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   once and lets it in again **on the next 1**, from step 1 (the button says "Wait ..." until then; a second click calls it off).
   While Live stands still, it plays the pattern by itself.
 - **Long patterns**: ×2 in the editor goes on to 32, 64 and 128 steps (8 bars), /2 goes back. All bars stand side by side in the
-  graph; from 5 bars on the A and S fields below have no letters. Auto then mutates once per round: 2 bars every 2 bars, 8 bars every 8.
+  graph; from 5 bars on the M and L fields below have no letters. Auto then mutates once per round: 2 bars every 2 bars, 8 bars every 8.
   **→ Librarian** makes one pattern per bar out of it (the TD-3 has 16 steps).
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, or per round of a longer pattern; lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
+- **M** and **L** under the steps: M mutes a note (it stays in the pattern, drawn hollow), L locks it: Randomize, Mutate and Auto, also
+  those on the device, leave it alone.
 - **Home** (the house in the editor) makes the pattern as it is now the home: Mutate
   comes back to it as often as its setting "Back home" says, **Restore** brings it back at once and is
   bright while there is something to bring back. Without a home set, home is the

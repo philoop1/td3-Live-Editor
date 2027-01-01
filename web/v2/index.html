@@ -44,18 +44,17 @@
   .cell.cur { border-color: #fff6; }
   .cell.pstart { box-shadow: inset 3px 0 0 #8a95a8; }   /* first step of a linked pattern */
   .cell button { padding: 1px 0; font-size: 12px; border-radius: 3px; width: 100%; }
-  .cell .nm { text-align: center; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--text); white-space: nowrap; }
-  .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* A above S: narrow steps */
-  /* more than 2 bars: only A and S; more than 4: coloured fields, the letters stand on the left */
-  #grid.mid .cell { margin: 0 .5px; padding: 0; border: 0; background: none; } #grid.mid .nm { display: none; }
+  .cell .flags { display: flex; flex-direction: column; gap: 2px; }   /* M above L: narrow steps */
+  /* more than 2 bars: no frame around them; more than 4: coloured fields, the letters stand on the left */
+  #grid.mid .cell { margin: 0 .5px; padding: 0; border: 0; background: none; }
   #grid.mid .flags button { padding: 0; min-width: 0; min-height: 0; height: 24px; }
   #grid.mid .cell.cur button { border-color: #fff; }
   #grid.tiny { position: relative; overflow: visible; }
-  #grid.tiny::before { content: 'A\A S'; white-space: pre; position: absolute; right: 100%; top: 0; padding-right: 8px; font-size: 14px; font-weight: 600; line-height: 26px; }
+  #grid.tiny::before { content: 'M\A L'; white-space: pre; position: absolute; right: 100%; top: 0; padding-right: 8px; font-size: 14px; font-weight: 600; line-height: 26px; }
   #grid.tiny .cell { margin: 0; } #grid.tiny .flags button { font-size: 0; border-radius: 2px; }
-  .cell .flags button.on.a { background: #3c2a55; border-color: var(--accent); }
-  #grid.tiny .flags button.on.a { background: var(--accent); } #grid.tiny .flags button.on.s { background: var(--slide); }
-  .cell .flags button.on.s { background: #4d3a17; border-color: var(--slide); }
+  .cell .flags button.on.m { background: #6b4a12; border-color: var(--slide); color: #fff; }
+  #grid.tiny .flags button.on.m { background: var(--slide); } #grid.tiny .flags button.on.l { background: #e6ecf5; }
+  .cell .flags button.on.l { background: #56627a; border-color: #e6ecf5; color: #fff; }
   .hex { font: 12px/1.35 Consolas, monospace; color: var(--dim); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
   .muted { color: var(--dim); font-size: 12px; }
   .warn { color: var(--slide); font-size: 12px; }
@@ -367,8 +366,8 @@
         <span class="rnOwn"><button id="mutGo" title="Changes a few steps with the settings of Mutate: press again and again, the pattern slowly morphs" aria-label="Mutate now"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-width="2.4" aria-hidden="true" style="display:block"><path d="M5.5 6.5v11M9 9.5v5M15 9.5v5M18.5 6.5v11" stroke="#9fb0c8" stroke-width="1.6"/><path d="M2 6c5 0 6 0 10 6s5 6 10 6" stroke="var(--note)"/><path d="M2 18c5 0 6 0 10-6s5-6 10-6" stroke="#fff"/></svg></button><button id="mutAuto" title="Mutates by itself, once per bar, while the TD-3 runs" aria-pressed="false">Auto</button><button id="homeBtn" title="Home: makes the pattern as it is now the home. Mutate comes back to it (Back home), Restore brings it back. Blue = the editor shows the home pattern" aria-label="Set home"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></svg></button><button id="mutBtn" title="Opens and closes the settings: weights, speed and presets">Mutate ▾</button></span>
         <button id="upBtn" title="Marked notes (or all) one semitone up · Shift = one octave · keyboard: ↑">▲</button>
         <button id="downBtn" title="Marked notes (or all) one semitone down · Shift = one octave · keyboard: ↓">▼</button>
-        <button id="rotL" title="Rotate left: step 2 becomes step 1" aria-label="Rotate left">←</button>
-        <button id="rotR" title="Rotate right: the last step becomes step 1" aria-label="Rotate right">→</button>
+        <button id="rotL" title="Rotate left: step 2 becomes step 1" aria-label="Rotate left">◀︎</button>
+        <button id="rotR" title="Rotate right: the last step becomes step 1" aria-label="Rotate right">▶︎</button>
       </span>
       <div id="rndBox" hidden>
         <div class="scRow"><span class="scName">Presets</span><span id="rnPresets" class="scBtns"></span>
@@ -653,8 +652,8 @@ function draw() {
   for (const o of rows) {
     const pc = ((o.n % 12) + 12) % 12, black = [1, 3, 6, 8, 10].includes(pc);
     el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
-    if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5 }, svg);
-    else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
+    if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }, svg);
+    else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7, 'vector-effect': 'non-scaling-stroke' }, svg);
     if (u ? o.h >= 10 || pc === root : pc === 0) {
       const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : u && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
       t.textContent = TD3.noteName(o.n);
@@ -664,7 +663,7 @@ function draw() {
   for (let i = 0; i <= cols; i++) {
     if (cols > 64 && i % 4) continue;            // 5 to 8 bars: a line per beat is enough
     const edge = p.length > 16 && !S.chain ? i % barLen(p) === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between linked patterns
-    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2.5 : 1 }, svg);
+    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : i % 4 === 0 ? '#8793a8' : '#4d586c', 'stroke-width': edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
   }
   if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
@@ -677,6 +676,7 @@ function draw() {
   const glides = el('g', {}, svg);               // under the notes: clean joints
   // a note as a bar that stays inside its steps; grow: bigger on all sides (the glow of a marked note)
   const bar = (x0, x1, y, color, h, opacity, grow = 0) => el('rect', { x: x0 + 1 - grow, y: y - h / 2 - grow, width: Math.max(2, x1 - x0 - 1) + 2 * grow, height: h + 2 * grow, rx: Math.min(2.5, h / 2) + grow, fill: color, opacity }, svg);
+  const hollow = (x0, x1, y, color, h) => el('rect', { x: x0 + 1, y: y - h / 2, width: Math.max(2, x1 - x0 - 1), height: h, rx: Math.min(2.5, h / 2), fill: '#151a23', stroke: color, 'stroke-width': 1.2 }, svg);   // a muted note
   const at = k => p.steps[((k % L) + L) % L];
   const ACC = 'var(--accent)', color = s => s.accent ? ACC : 'var(--note)';
   // Max: notes that slide into each other run from blue to green, the last one is green; an accent stays purple
@@ -730,7 +730,8 @@ function draw() {
     const x1 = pull ? Math.max(x0 + w * 0.15, Math.min(x(j + 1), S.lenX)) : xEnd;
     if (pull) bar(x0, xEnd, yy, c, thick, .4);
     if (S.sel && S.sel.has(i)) bar(x0, x1, yy, '#ffffff', thick, .35, 3.5);
-    bar(x0, x1, yy, c, thick, 1);
+    const off = TD3.flagged(p, 'mute', i), still = off || (slides && TD3.flagged(p, 'mute', (j + 1) % L)) ? .35 : 1;     // still: a slide from or to a muted note
+    if (off) hollow(x0, x1, yy, c, thick + 1); else bar(x0, x1, yy, c, thick, 1);
     if (S.mode === 'edit' && (S.hoverEnd === i + ':' + j || S.lenA === i)) {
       // grab bracket at the note end: ] (drag right = tie, onto the next note = slide)
       const bx = x1 + thick / 2 + 0.5, bh = thick / 2 + 3;
@@ -742,13 +743,13 @@ function draw() {
     }
     if (slideRest) {
       // slide with no note after it: a short orange stub; the rest step stays free (clickable)
-      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: slideColor(j, c, c), 'stroke-width': slideW(j, true), 'stroke-linecap': FAT_SLIDES ? 'butt' : 'round' }, FAT_SLIDES ? glides : svg);
+      el('line', { x1: x1, y1: yy, x2: x(j + 1) - 2, y2: yy, stroke: slideColor(j, c, c), 'stroke-width': slideW(j, true), opacity: still, 'stroke-linecap': FAT_SLIDES ? 'butt' : 'round' }, FAT_SLIDES ? glides : svg);
     }
     if (slides || slideRest) S.slideLines.push({ j, x1, y1: yy, x2: x(j + 1) + (out ? 0 : corner), y2: slides ? y(next.note) : yy, xv: upright ? xv : null });
     if (slides) {
       // glide from the end of this note to the start of the next one: a curve that leaves and arrives level
       const xa = x1 - 2, xb = x(j + 1) + 3, xm = (xa + xb) / 2, y2 = same ? yy : y(next.note);
-      el('path', { d: upright ? fatSlide(xa, yy, xv, xv + corner + 2, y2, corner, out) : `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: slideColor(j, c, run.get(j + 1) || color(next), upright ? xv : xa, yy, upright ? xv : xb, y2), 'stroke-width': slideW(j, same), 'stroke-linecap': 'round' }, glides);
+      el('path', { d: upright ? fatSlide(xa, yy, xv, xv + corner + 2, y2, corner, out) : `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: slideColor(j, c, run.get(j + 1) || color(next), upright ? xv : xa, yy, upright ? xv : xb, y2), 'stroke-width': slideW(j, same), opacity: still, 'stroke-linecap': 'round' }, glides);
     }
     i = j;
   }
@@ -773,7 +774,7 @@ function drawGrid(p, pos) {
   g.classList.toggle('mid', cols > 32 && !S.chain); g.classList.toggle('tiny', cols > 64 && !S.chain);
   const offs = S.chain ? S.chain.slots.map(sl => sl.off) : [];
   const frame = S.mode + p.length + '/' + cols + '/' + offs.join('.');
-  const sigs = Array.from({ length: cols }, (_, i) => p.steps[i] ? TD3.stepSig(p.steps[i]) : '');
+  const sigs = Array.from({ length: cols }, (_, i) => i < p.length ? (TD3.flagged(p, 'mute', i) ? 'm' : '') + (TD3.flagged(p, 'lock', i) ? 'l' : '') : '');
   const sig = frame + sigs.join();
   if (sig === gridBuiltFor) {
     [...g.children].forEach((c, i) => c.classList.toggle('cur', i === pos));
@@ -786,21 +787,19 @@ function drawGrid(p, pos) {
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
   for (let i = 0; i < cols; i++) {
     if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
-    const s = p.steps[i] || TD3.emptyStep();
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
     const fl = document.createElement('div'); fl.className = 'flags';
-    const a = document.createElement('button'); a.textContent = 'A'; a.className = 'a' + (s.accent ? ' on' : '');
-    a.disabled = !editable || s.mode !== 'note'; a.onclick = () => { const t = S.edit.steps[i]; t.accent = !t.accent; changed(); };
-    const sl = document.createElement('button'); sl.textContent = 'S'; sl.className = 's' + (s.slide ? ' on' : '');
-    sl.disabled = !editable || s.mode === 'rest'; sl.onclick = () => { const t = S.edit.steps[i]; t.slide = !t.slide; changed(); };
-    if (cols > 32 && !S.chain) {                 // narrow cells: what they are, under the mouse
-      const t = `Bar ${Math.floor(i / barLen(p)) + 1}, step ${i % barLen(p) + 1}: `; a.title = t + 'accent'; sl.title = t + 'slide';
+    for (const [key, cls, name] of [['mute', 'm', 'mute'], ['lock', 'l', 'lock: Randomize and Mutate leave it alone']]) {
+      const b = document.createElement('button'), on = i < p.length && TD3.flagged(p, key, i);
+      b.textContent = cls.toUpperCase(); b.className = cls + (on ? ' on' : ''); b.setAttribute('aria-pressed', on);
+      b.setAttribute('aria-label', `Step ${i + 1}: ${key}`);
+      b.disabled = !editable || i >= p.length;
+      b.onclick = () => { TD3.setFlag(S.edit, key, i, !TD3.flagged(S.edit, key, i)); changed(); };
+      if (cols > 32 && !S.chain) b.title = `Bar ${Math.floor(i / barLen(p)) + 1}, step ${i % barLen(p) + 1}: ${name}`;     // narrow cells: what they are, under the mouse
+      fl.append(b);
     }
-    fl.append(a, sl); c.appendChild(fl);
-    const nm = document.createElement('div'); nm.className = 'nm';
-    nm.textContent = s.mode === 'note' ? TD3.noteName(s.note) : s.mode === 'tie' ? 'tie' : '–';
-    c.append(nm);
+    c.appendChild(fl);
     if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
   }
 }
@@ -838,7 +837,7 @@ function openHistory(key, p) {
 }
 function commit() {
   const h = H();
-  if (TD3.patternsEqual(h.committed, S.edit) && h.committed.triplet === S.edit.triplet) return false;
+  if (TD3.patternsEqual(h.committed, S.edit) && h.committed.triplet === S.edit.triplet && TD3.flagSig(h.committed) === TD3.flagSig(S.edit)) return false;
   h.undo.push(h.committed); if (h.undo.length > 200) h.undo.shift();
   h.redo.length = 0;
   h.committed = TD3.clonePattern(S.edit);
@@ -859,7 +858,7 @@ $('homeBtn').onclick = () => {
 };
 function firstBack() {
   if (S.mode !== 'edit' || sameFirst()) return;
-  S.sel.clear(); S.edit = TD3.clonePattern(H().first); changed(); RN.base = null; rnRender();
+  S.sel.clear(); S.edit = TD3.withFlags(TD3.clonePattern(H().first), S.edit); changed(); RN.base = null; rnRender();
   $('sysState').textContent = $('info').textContent = 'the home pattern is back';
 }
 function updateUndo() {
@@ -932,6 +931,10 @@ function changed() {
 // undoable change there.
 function setEdit(p, source) {
   if (source === 'live' || source === 'file') S.chain = null;
+  if (source === 'sysex') {                     // a muted note is a rest on the TD-3: its slot read again keeps what was muted
+    const h = hist[slotKey()], m = h && h.committed;
+    if (m && m.mute && TD3.patternsEqual(TD3.heard(m), p) && !!m.triplet === !!p.triplet) p = m;
+  }
   S.edit = TD3.normalize(TD3.clonePattern(p)); if (S.edit.length <= LEN_MAX) save('td3.edit', S.edit);
   if (S.sel) S.sel.clear();
   if (source === 'file') { commit(); firstSet(S.edit); }
@@ -1128,6 +1131,14 @@ function applyMove(d, h) {
   if (di) for (const m of sp) if (m.a + di > 0 && !taken.has(m.a + di - 1)) slideInto(m.a + di, d.snap[m.a + di]);
   if (di) for (const m of sp) keepSlides(d, m, di, to.get(m), taken);
   S.sel = d.by ? new Set() : new Set(sp.map(m => m.a + di));
+  TD3.withFlags(S.edit, d.flags);                // mute and lock go with their note
+  if (di) for (const key of ['mute', 'lock']) {
+    const on = sp.filter(m => (d.flags[key] || []).includes(m.a));
+    for (const m of sp) if ((S.edit[key] || []).includes(m.a)) S.edit[key] = S.edit[key].filter(x => x !== m.a);
+    if (S.edit[key]) S.edit[key] = S.edit[key].filter(x => !taken.has(x));
+    if (on.length) S.edit[key] = [...S.edit[key] || [], ...on.map(m => m.a + di)].sort((a, b) => a - b);
+    if (S.edit[key] && !S.edit[key].length) delete S.edit[key];
+  }
   TD3.normalize(S.edit); draw();
 }
 let lastPointer = 'mouse';
@@ -1156,7 +1167,7 @@ function cancelDrag() {
   clearTimeout(drag.timer);
   const d = drag; drag = null; S.band = null;
   S.lenA = S.lenX = null;
-  if (d.kind === 'move') { d.snap.forEach((o, m) => { S.edit.steps[m] = Object.assign({}, o); }); S.sel = d.by ? new Set() : new Set(d.spans.map(m => m.a)); }
+  if (d.kind === 'move') { TD3.withFlags(S.edit, d.flags || {}); d.snap.forEach((o, m) => { S.edit.steps[m] = Object.assign({}, o); }); S.sel = d.by ? new Set() : new Set(d.spans.map(m => m.a)); }
   else if (d.handle && d.kind === 'len') d.handle.snap.forEach((o, m) => Object.assign(S.edit.steps[m], o));
   else if (d.orig) {
     Object.assign(S.edit.steps[d.i], d.orig);
@@ -1189,7 +1200,7 @@ $('view').addEventListener('pointerdown', ev => {
   const mk = onMarked(h);
   if (mk) {                      // on a marked note: move all of them; holding = accent on/off only when it is the only one
     const spans = [...S.sel].map(spanOf).filter(Boolean).map(x => ({ a: x.a, j: x.j, n: S.edit.steps[x.a].note }));
-    drag = { kind: 'move', i: mk.a, x0: h.x, y0: h.y, dn: 0, di: 0, moved: false, spans, snap: S.edit.steps.map(o => Object.assign({}, o)) };
+    drag = { kind: 'move', i: mk.a, x0: h.x, y0: h.y, dn: 0, di: 0, moved: false, spans, flags: TD3.withFlags({}, S.edit), snap: S.edit.steps.map(o => Object.assign({}, o)) };
     if (spans.length === 1) drag.timer = setTimeout(longPress, LONG_PRESS_MS);
     return;
   }
@@ -1238,7 +1249,7 @@ $('view').addEventListener('pointermove', ev => {
     const ok = a && b && b.a === drag.slide + 1;
     if (ok && dx >= start && dx > dy) {
       clearTimeout(drag.timer);
-      drag = { kind: 'move', by: a, i: b.a, x0: drag.x0, y0: drag.y0, dn: 0, di: 0, moved: true, spans: [{ a: b.a, j: b.j, n: S.edit.steps[b.a].note }], snap: S.edit.steps.map(o => Object.assign({}, o)) };
+      drag = { kind: 'move', by: a, i: b.a, x0: drag.x0, y0: drag.y0, dn: 0, di: 0, moved: true, spans: [{ a: b.a, j: b.j, n: S.edit.steps[b.a].note }], flags: TD3.withFlags({}, S.edit), snap: S.edit.steps.map(o => Object.assign({}, o)) };
       S.sel.clear(); S.hoverEnd = null;
     } else if (ok && drag.kind === 'pending' && !drag.handle) {               // up and down: nothing, also no click
       if (dy > 6) { drag.away = true; clearTimeout(drag.timer); }
@@ -1391,7 +1402,7 @@ function scKey() { return slotKey() + '|' + [...S.sel].sort((a, b) => a - b).joi
 function scValid() { return !!SC.base && SC.key === scKey() && TD3.patternsEqual(SC.last, S.edit); }   // nothing else edited since
 function scPut(noteOf) {
   if (!scValid()) { SC.base = TD3.clonePattern(S.edit); SC.key = scKey(); SC.ks = scTargets(); }
-  S.edit = TD3.clonePattern(SC.base);
+  S.edit = TD3.withFlags(TD3.clonePattern(SC.base), S.edit);
   for (const k of SC.ks) S.edit.steps[k].note = noteOf(S.edit.steps[k].note);
   changed();
   SC.last = TD3.clonePattern(S.edit);
@@ -1613,12 +1624,12 @@ function mutAutoGo() {
   if (MA.again && MA.key === 'none' && slotKey() !== 'none') { MA.key = slotKey(); MA.again = false; }   // the TD-3's slot is only found now
   if (MA.key !== slotKey()) { mutAutoSet(false, 'Auto mutate off: another pattern was chosen'); return; }
   if (S.mode !== 'edit' || drag || !RN.set.mutate.on.change) return;
-  const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit), h = H(), n = h.undo.length;
+  const goesOn = MA.last && TD3.patternsEqual(MA.last, S.edit) && TD3.flagSig(MA.last) === TD3.flagSig(S.edit), h = H(), n = h.undo.length;
   rnRoll('mutate'); MA.last = TD3.clonePattern(S.edit);
   if (goesOn && h.undo.length > n) { h.undo.pop(); updateUndo(); }
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; lastAutoWrite = Date.now(); writeTarget(false); }   // no wait: the 1 is near
 }
-$('rnOrig').onclick = () => { if (!rnValid()) return; S.edit = TD3.clonePattern(RN.base); changed(); RN.base = null; $('rnInfo').textContent = 'Back to the pattern before the rolls'; rnRender(); };
+$('rnOrig').onclick = () => { if (!rnValid()) return; S.edit = TD3.withFlags(TD3.clonePattern(RN.base), S.edit); changed(); RN.base = null; $('rnInfo').textContent = 'Back to the pattern before the rolls'; rnRender(); };
 $('rnSave').onclick = () => {
   const name = $('rnName').value.trim();
   if (!name) { $('rnInfo').textContent = 'Type a name for the preset first'; $('rnName').focus(); return; }
@@ -1779,7 +1790,7 @@ for (let t = 0; t <= 12; t++) $('edTr').add(new Option(t ? '+' + t : '0', t));
 $('edTr').onchange = () => TD3CFG.trSet(Number($('edTr').value));
 $('takeBtn').onclick = async () => {
   if (S.scanning) return;
-  const td = S.output && S.input, there = td && S.target && S.ref && TD3.patternsEqual(S.ref, S.edit);   // there: the TD-3 has this pattern in its slot already
+  const td = S.output && S.input, there = td && S.target && S.ref && TD3.patternsEqual(S.ref, TD3.heard(S.edit));   // there: the TD-3 has this pattern in its slot already
   if (!td || liveAvail() || there && !cap.running) {
     firstSet(S.edit);
     $('sysState').textContent = $('info').textContent = 'kept: Restore brings this pattern back from now on';
@@ -1982,11 +1993,12 @@ $('tripSw').onchange = () => {
 $('dblBtn').onclick = () => {
   const L = S.edit.length; if (S.chain || 2 * L > LEN_MAX) return;
   for (let i = 0; i < L; i++) S.edit.steps[L + i] = Object.assign({}, S.edit.steps[i]);
+  TD3.mapFlags(S.edit, i => i < L ? [i, i + L] : []);
   S.edit.length = 2 * L; S.sel.clear(); changed();
 };
 $('halfBtn').onclick = () => {
   const L = S.edit.length; if (S.chain || L < 2) return;
-  S.edit.length = Math.floor(L / 2); S.sel.clear(); changed();
+  S.edit.length = Math.floor(L / 2); TD3.mapFlags(S.edit, i => i < S.edit.length ? [i] : []); S.sel.clear(); changed();
 };
 $('clearBtn').onclick = () => { const L = S.edit.length; S.edit = TD3.emptyPattern(L); S.sel.clear(); changed(); };
 // rotate inside the pattern length; one undo step each, written like any other edit
@@ -2439,7 +2451,7 @@ function soloStep(d, t) {
   if (d[0] === 0xFC) { solo.n = -1; solo.off = []; syncNotesOff(t); soloHead(-1); if (sg) sg.halt(); return; }
   solo.d = 0;
   if (d[0] !== 0xF8 || solo.n < 0) return;
-  let p = sg ? sg.p : S.edit, st = TD3.stepTicks(p);
+  let p = sg ? sg.p : TD3.heard(S.edit), st = TD3.stepTicks(p);
   if (d.first || solo.n >= p.length * st) {
     solo.n = 0;
     if (sg) { if (!sg.next(t)) return; p = sg.p; st = TD3.stepTicks(p); }
@@ -2608,7 +2620,7 @@ $('fetchBtn').onclick = async () => {
   } catch (e) { $('sysState').textContent = e.message; }
 };
 async function writeTarget(ask) {
-  const t = S.target;
+  const t = S.target, edit = TD3.heard(S.edit);      // the TD-3 has no mute: a muted note is a rest there
   if (!t || !S.output) return;
   if (!S.chain && S.edit.length > 16) { $('sysState').textContent = 'not written: longer than one pattern, and its slots are not known'; return; }
   if (!S.aligned) {
@@ -2617,8 +2629,8 @@ async function writeTarget(ask) {
   }
   // a chain: only its patterns that changed since they were fetched or last written
   const parts = S.chain
-    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(S.edit, sl.off, sl.len) })).filter(x => x.sl.sig !== sigOf(x.pat))
-    : [{ sl: t, pat: S.edit }];
+    ? S.chain.slots.map((sl, k) => ({ sl, pat: TD3.chainPiece(edit, sl.off, sl.len) })).filter(x => x.sl.sig !== sigOf(x.pat))
+    : [{ sl: t, pat: edit }];
   if (!parts.length) return;
   const names = parts.map(x => slotName(x.sl.g, x.sl.p)).join(', ');
   if (ask && !confirm(`Overwrite pattern ${names} on the TD-3?` + (S.codec.calibrated ? '' : '\n\nThe codec is NOT calibrated – the result may be wrong.'))) return;
@@ -2632,7 +2644,7 @@ async function writeTarget(ask) {
     if (S.chain) x.sl.sig = sigOf(x.pat);
     if (parts.length > 1) await new Promise(r => setTimeout(r, 40));   // one dump after the other
   }
-  setRef(S.edit);
+  setRef(edit);
   S.writeGraceUntil = Date.now() + 6000;   // the TD-3 may need a loop or two before it plays it
   $('sysState').textContent = names + ' written ' + new Date().toLocaleTimeString();
   // v2 plus: is the written slot the one that plays? Only then the TD-3 plays it at once.
@@ -2655,7 +2667,7 @@ function verRender() {
   const add = (parent, tag, props) => { const e = Object.assign(document.createElement(tag), props); parent.append(e); return e; };
   for (const sl of S.chain ? S.chain.slots : S.target ? [S.target] : []) {
     add(box, 'div', { textContent: 'Older versions of ' + slotName(sl.g, sl.p) });
-    const grid = add(box, 'div', { className: 'verGrid' }), cur = S.chain ? TD3.chainPiece(S.edit, sl.off, sl.len) : S.edit;
+    const grid = add(box, 'div', { className: 'verGrid' }), cur = S.chain ? TD3.chainPiece(TD3.heard(S.edit), sl.off, sl.len) : TD3.heard(S.edit);
     const l = versions.list(verKey(sl.g, sl.p));
     l.map((v, i) => ({ v, i })).reverse().forEach(({ v, i }) => {
       const pat = TD3.decodeDump(v.d, S.codec).pattern, now = TD3.patternsEqual(pat, cur) && pat.triplet === cur.triplet;
@@ -3306,9 +3318,9 @@ $('toLib').onclick = () => {
     toLibT = setTimeout(() => { b.textContent = '→ Librarian'; b.classList.remove('on'); }, 2200);
   };
   if (LB.busy) { say('Librarian is busy', false); return; }
-  const L = S.edit.length, bar = barLen(S.edit);              // a long one: a pattern for each bar
-  const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(S.edit, sl.off, sl.len)) : L <= 16 ? [S.edit]
-    : Array.from({ length: Math.ceil(L / bar) }, (_, k) => TD3.chainPiece(S.edit, k * bar, Math.min(bar, L - k * bar)));
+  const ed = TD3.heard(S.edit), L = ed.length, bar = barLen(ed);              // without the muted notes; a long one: a pattern for each bar
+  const pats = S.chain ? S.chain.slots.map(sl => TD3.chainPiece(ed, sl.off, sl.len)) : L <= 16 ? [ed]
+    : Array.from({ length: Math.ceil(L / bar) }, (_, k) => TD3.chainPiece(ed, k * bar, Math.min(bar, L - k * bar)));
   const dumps = pats.map(p => Array.from(TD3.encodeDump(TD3.normalize(TD3.clonePattern(p)), 0, 0, S.codec, [0, 0])));
   const empty = d => { const p = TD3.decodeDump(d, S.codec).pattern; return p.steps.slice(0, p.length).every(s => s.mode === 'rest'); };
   if (dumps.every(empty)) { say('pattern is empty', false); return; }
@@ -4442,9 +4454,9 @@ const HELP = {
   '#takeBtn': ['↓ Take', 'Keeps the pattern as it is now: Restore brings it back, Mutate starts from it. With a TD-3 connected it also reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
   '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie), back over its start: gone; over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
-  '#grid .flags button.a': ['A', 'Accent on this step.'],
-  '#grid .flags button.s': ['S', 'Slide from this step into the next.'],
-  '#grid .cell': ['Step', 'One step of the pattern: note, octave, accent, slide.'],
+  '#grid .flags button.m': ['M', 'Mute: this note is silent but stays in the pattern (drawn hollow). On the TD-3, which has no mute, and in the Librarian it is a rest.'],
+  '#grid .flags button.l': ['L', 'Lock: Randomize, Mutate and Auto leave this note (or rest) as it is. By hand you can still change it.'],
+  '#grid .cell': ['Step', 'M = mute, L = lock against Randomize and Mutate, for the note on this step. Accent: hold the note. Slide: drag its end onto the next note.'],
   '#clearBtn': ['Clear', 'Empties the pattern in the editor. Nothing is written until Write / Auto-write.'],
   '#td3vstSave': ['Save', 'Saves the pattern in the editor as a .syx file (folder Patterns).'],
   '#td3vstLoad': ['Load', 'Loads a .syx or .json pattern into the editor. Then Write puts it into a slot.'],
@@ -4462,8 +4474,8 @@ const HELP = {
   '#scNotes': ['Notes', 'The notes of the chosen scale: orange = root, blue = in the scale, dark = not in it. The scale stays on until Off, Randomize keeps to it too. Click a note to take it out or put it in: the pattern follows at once. Choosing a mode sets the row again.'],
   '#upBtn': ['▲', 'Marked notes (or all) one semitone up. Shift: one octave.'],
   '#downBtn': ['▼', 'Marked notes (or all) one semitone down. Shift: one octave.'],
-  '#rotL': ['← Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
-  '#rotR': ['Rotate →', 'Shifts all steps right: the last step becomes step 1.'],
+  '#rotL': ['◀︎ Rotate', 'Shifts all steps left: step 2 becomes step 1.'],
+  '#rotR': ['Rotate ▶︎', 'Shifts all steps right: the last step becomes step 1.'],
   '.swg': ['Swing', 'Every second 16th comes later: 50 % = straight, about 57 % light, 66 % like triplets. Double click = 50 %. One value for the editor, the song and the Librarian. On the Notes output the notes swing; the clock there and on Sync stays straight. The TD-3 swings through its clock, so it needs clock source MIDI USB. Triplet patterns stay straight.'],
   '#playBtn': ['Play', 'Space bar = Play / Stop. Starts and stops the TD-3 with MIDI Start / Stop and sends the clock at the tempo set under Config. It goes to the Out port: Out = TD-3 (USB) needs sync source USB on the TD-3 (BACK + WRITE/NEXT, white key 3); Out = a MIDI interface cabled to the TD-3 needs MIDI DIN (key 2). On Int or the other source the TD-3 ignores it.'],
   '#readAllBtn': ['Read all', 'Reads all 64 slots fresh from the TD-3.'],

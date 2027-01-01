@@ -52,11 +52,12 @@ every time.
 - **Space bar** = Play / Stop, in the editor, the Song and the Librarian.
 - **▲ ▼** (or arrow keys): marked notes, or all, a semitone up/down; Shift = an octave.
 - **Length**, **×2** (steps 1–8 copied to 9–16), **/2** and **Auto-write** above the graph.
-- **◀ Rotate / Rotate ▶**, **Clear**, A / S / note in the step cells.
+- **◀ Rotate / Rotate ▶**, **Clear**, **M** / **L** under every step.
+- **M** = mute: the note is silent but stays in the pattern (drawn hollow). The TD-3 and the Librarian have no mute and get a
+  rest. **L** = lock: Randomize, Mutate and Auto leave the note (or rest) as it is. Both go along when the note is moved.
 - **Undo / Redo** (Ctrl+Z / Ctrl+Y), one history per slot, never into the previous pattern.
 - **⛶** in the editor: only the editor (tool bar, graph, steps) fills the screen – all on one line, handy on a
-  phone held sideways; the step row then shows only note names (accent, tie and
-  slide by the gestures above). **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
+  phone held sideways. **✕ ⛶** (or Back) leaves it. In the overview ⛶ shows the whole page.
 
 ## Start and stop from Ableton (v2)
 

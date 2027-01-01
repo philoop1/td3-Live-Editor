@@ -13,7 +13,7 @@ let store = null, folder = '', ready = false, base = null, last = null;
 let bpm = 120, moving = false, raw = 0, tick = 0;          // from [transport]
 let free = false, silent = false, late = false, mute = false, shown = '';
 const parse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
-const same = (a, b) => !!a && !!b && JSON.stringify(TD3.normalize(a)) === JSON.stringify(TD3.normalize(b));
+const same = (a, b) => !!a && !!b && !!a.triplet === !!b.triplet && TD3.patternsEqual(TD3.normalize(a), TD3.normalize(b));     // mutes and locks do not count
 
 // ---- the pattern for the beat
 function lines() {
@@ -43,13 +43,14 @@ function keep() {
 // a pattern in few letters: 128 steps as JSON would be too long for the set's [dict] and for the page's address
 function pack(j) {
   const p = parse(j, null);
-  return !p || !Array.isArray(p.steps) ? j : '~' + p.length + (p.triplet ? 't' : '') + '|' +
+  return !p || !Array.isArray(p.steps) ? j : '~' + p.length + (p.triplet ? 't' : '') + (p.mute ? 'm' + p.mute : '') + (p.lock ? 'k' + p.lock : '') + '|' +
     p.steps.slice(0, Math.max(16, p.length)).map(s => s.mode[0] + (s.note == null ? '' : s.note) + (s.accent ? 'a' : '') + (s.slide ? 's' : '')).join('|');
 }
 function unpack(s) {                                       // the same in seqpage.js
   if (s[0] !== '~') return s;
   const [h, ...q] = s.slice(1).split('|');
-  return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), steps: q.map(x => ({ mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]],
+  const list = k => { const m = h.match(new RegExp(k + '([\\d,]+)')); return m ? m[1].split(',').map(Number) : undefined; };
+  return JSON.stringify({ length: parseInt(h, 10), triplet: /t/.test(h), mute: list('m'), lock: list('k'), steps: q.map(x => ({ mode: { n: 'note', t: 'tie', r: 'rest' }[x[0]],
     note: /\d/.test(x) ? parseInt(x.slice(1), 10) : null, accent: /a/.test(x), slide: /s/.test(x) })) });
 }
 function short() {
@@ -156,7 +157,7 @@ function roll(mode, kind) {
 }
 function fresh(kind) { toBeat(); keep(); if (ready) toPage(kind || 'edit', st.edit); }
 // Restore: back to the first pattern. Set home: this one is the first one from now on
-function restore() { const f = first(); if (!f || same(f, st.edit)) return; pattern(f); base = null; fresh(); }
+function restore() { const f = first(); if (!f || same(f, st.edit)) return; pattern(TD3.withFlags(f, st.edit)); base = null; fresh(); }
 function taken() {
   st.page['td3.first'] = JSON.stringify(st.edit); base = null; keep();
   if (ready) toPage('first', st.edit);

@@ -108,6 +108,33 @@ test('mutate: notes up to 50 leave the rests alone, above that fewer, at 100 non
   for (const x of [{}, { back: 70 }, { rests: 100 }, { rests: 0 }]) assert.strictEqual(m(100, x), 0);
   assert.strictEqual(m(100, { on: { rests: false } }), at);      // rests switched off: they stay where they are
 });
+test('a locked note or rest stays as it is, with its length and its slide', () => {
+  let seen = 0;
+  for (let seed = 1; seed < 400; seed++) {
+    const p = base(), L = p.length, full = { change: 60, back: 20, notes: 100, rests: 60, ties: 90, slides: 50, accents: 50 };
+    for (let k = 0; k < L; k++) if (p.steps[k].mode !== 'rest' && p.steps[(k + 1) % L].mode === 'note') p.steps[k].slide = true;
+    for (const k of [seed % L, (seed * 7) % L]) TD3.setFlag(p, 'lock', k, true);
+    for (const q of [TD3.normalize(mutate(p, full, env(rng(seed)), p)), TD3.normalize(roll(p, full, env(rng(seed))))]) {
+      assert.deepStrictEqual(q.lock, p.lock);
+      for (let k = 0; k < L; k++) if (TD3.flagged(p, 'lock', k)) {
+        seen++;
+        assert.strictEqual(TD3.stepSig(q.steps[k]), TD3.stepSig(p.steps[k]));
+        const n = (k + 1) % L; if (p.steps[n].mode !== 'tie' && p.steps[k].mode !== 'rest') assert.notStrictEqual(q.steps[n].mode, 'tie');
+      }
+    }
+  }
+  assert.ok(seen > 500);
+});
+test('a muted note is a rest in what sounds, with its held steps; the pattern keeps it; flags turn with Rotate', () => {
+  const p = base(); p.steps[3] = { mode: 'note', note: 40, accent: false, slide: true }; TD3.normalize(p);
+  assert.strictEqual(TD3.heard(p), p);
+  TD3.setFlag(p, 'mute', 5, true);                      // step 5 is held: the note on 4 is meant
+  assert.deepStrictEqual(p.mute, [4]); assert.ok(TD3.flagged(p, 'mute', 5));
+  const q = TD3.heard(p); assert.deepStrictEqual([3, 4, 5, 6].map(i => q.steps[i].mode), ['note', 'rest', 'rest', 'note']);
+  assert.strictEqual(q.steps[3].slide, false); assert.strictEqual(p.steps[4].mode, 'note'); assert.ok(!q.mute);
+  assert.deepStrictEqual(TD3.rotate(p, 5).mute, [15]); assert.deepStrictEqual(TD3.rotate(p, -1).mute, [5]);
+  TD3.setFlag(p, 'mute', 4, false); assert.ok(!('mute' in p));
+});
 test('mutate: change off holds the pattern', () => {
   assert.deepStrictEqual(mutate(base(), { change: 50, on: { change: false } }, { root: 0, lo: 24, hi: 60 }, base()), base());
 });

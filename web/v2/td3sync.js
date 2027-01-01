@@ -101,6 +101,7 @@
   // One round of a pattern as the app plays it over and over (iPad plug-in, ios/seq.cpp): [[tick, status, note, velocity], …],
   // 24 ticks to a beat, not swung. The same notes as soloStep in index.html sends.
   function loopNotes(TD3, p, channel, vel) {
+    p = TD3.heard(p);                                     // without the muted notes
     const st = TD3.stepTicks(p), len = p.length, v = { held: null, slide: false }, out = [];
     let off = [], note = null;
     const end = is => { off = off.filter(o => { if (!is(o)) return true; note(0x80, o.note, 0); return false; }); };
