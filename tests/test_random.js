@@ -39,6 +39,12 @@ test('back 100: returns to where it started', () => {
   for (let i = 0; i < 40; i++) q = TD3.normalize(mutate(q, { back: 100, change: 10, on: off }, env(r), base()));
   assert.ok(TD3.patternsEqual(q, base()));
 });
+test('back home from before the scale: its notes come back on the scale that is on', () => {
+  const steps = [0, 2, 4, 5, 7, 9, 11], home = TD3.emptyPattern(16), r = rng(9);
+  for (let i = 0; i < 16; i++) Object.assign(home.steps[i], { mode: 'note', note: 36 + i });
+  let q = TD3.normalize(Object.assign(TD3.clonePattern(home), {})); q.steps.forEach(s => { s.note = 36; });
+  for (let i = 0; i < 300; i++) { q = TD3.normalize(mutate(q, { back: 60, change: 30 }, Object.assign(env(r), { root: 0, steps }), home)); assert.ok(q.steps.every(s => s.mode !== 'note' || steps.includes(s.note % 12))); }
+});
 test('switched off: back never goes home, range allows any note', () => {
   const far = morph({ change: 30 }, {}, 50).pop()[1], r = rng(5);
   assert.ok(TD3.patternsEqual(TD3.normalize(mutate(far, { back: 100, change: 50, on: Object.assign({}, off, { back: false }) }, env(r), base())), far));

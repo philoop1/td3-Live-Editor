@@ -649,13 +649,14 @@ function draw() {
   const y = barY;
 
   // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded: every row labelled
+  const root = scRoot();
   for (const o of rows) {
     const pc = ((o.n % 12) + 12) % 12, black = [1, 3, 6, 8, 10].includes(pc);
-    el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === SC.root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
+    el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
     if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5 }, svg);
     else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7 }, svg);
-    if (u ? o.h >= 10 || pc === SC.root : pc === 0) {
-      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : u && pc === SC.root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
+    if (u ? o.h >= 10 || pc === root : pc === 0) {
+      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : u && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
       t.textContent = TD3.noteName(o.n);
     }
   }
@@ -1397,16 +1398,23 @@ function scPut(noteOf) {
 }
 // the scale that is on: { root, steps, name }, null = off
 function scOn() { return SC.cust ? { root: SC.root, steps: SC.cust, name: 'own scale' } : SC.mode ? { root: SC.root, steps: scSteps(SC.mode), name: scChoice(SC.mode).name } : null; }
-// what Randomize and Mutate take their notes from: in Max, while the device follows a Harmony device, its scale
-function rnFrom() { return window.__lead || scOn(); }
-function scName() { const on = scOn(); $('scaleName').textContent = on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'; foldShow(); }
+// the scale that counts: in Max, while the device follows a Harmony device (Follow), that one's; else the one chosen here
+function scNow() { const l = window.__lead; return !l ? scOn() : l.steps ? { root: l.root, steps: l.steps, name: l.name } : null; }
+function scRoot() { return window.__lead ? window.__lead.root : SC.root; }
+function scLed() { return window.__lead ? `Harmony ${window.__lead.group === 2 ? 'B' : 'A'}` : ''; }
+function scName() {
+  const on = scNow(), l = window.__lead;
+  $('scaleName').textContent = (l ? (l.group === 2 ? 'B: ' : 'A: ') : '') + (on ? `${SC_NOTES[on.root]} ${on.name}` : 'Chromatic'); foldShow();
+}
+// Follow on the device switched on or off, or its Harmony device has another scale
+function scLead(o) { window.__lead = o; scName(); rnRender(); if (!$('scaleBox').hidden) scRender(); draw(); }
 // Fold: the graph shows only the notes of the scale. In the iPad app (fingers) and in Max for Live on from the start,
 // elsewhere off. Without a scale there is nothing to fold: the button then opens the scales
 const FOLD = { on: (v => v == null ? LEN_MAX > 16 || !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
-function foldOn() { return FOLD.on ? scOn() : null; }
+function foldOn() { return FOLD.on ? scNow() : null; }
 function foldShow() { const on = !!foldOn(); $('foldBtn').classList.toggle('on', on); $('foldBtn').setAttribute('aria-pressed', on); }
 $('foldBtn').onclick = () => {
-  const sc = !!scOn();
+  const sc = !!scNow();
   FOLD.on = !sc || !FOLD.on; save('td3.fold', FOLD.on); foldShow(); draw();
   if (!sc && $('scaleBox').hidden) $('scaleBtn').click();
 };
@@ -1419,7 +1427,7 @@ function scToggle(i) {          // a click on note i: in or out of the scale, he
 }
 function scApply() {
   const on = scOn(); scSave();
-  if (on && S.mode === 'edit') scPut(n => TD3SCALE.snap(n, on.root, on.steps, NOTE_MIN, NOTE_MAX));
+  if (on && !window.__lead && S.mode === 'edit') scPut(n => TD3SCALE.snap(n, on.root, on.steps, NOTE_MIN, NOTE_MAX));
   scRender(); rnRender(); draw();
 }
 function scRender() {
@@ -1452,7 +1460,11 @@ function scRender() {
     });
     win.append(box);
   });
-  $('scInfo').textContent = on ? `${SC_NOTES[on.root]} ${on.name}: ${names(on.steps)}` : 'Choose a scale or click the notes: the marked notes (or all) move to the nearest note of the scale.';
+  if (window.__lead) {
+    const l = scNow(), b = btn(l ? 'Move the notes onto it' : '', false, 'The marked notes (or all) move to the nearest note of this scale', () => { scPut(n => TD3SCALE.snap(n, l.root, l.steps, NOTE_MIN, NOTE_MAX)); draw(); });
+    $('scInfo').textContent = `Follow is on, the scale comes from ${scLed()}: ${SC_NOTES[scRoot()]} ${l ? l.name : 'chromatic'}. A scale chosen here counts when Follow is off. `;
+    if (l && S.mode === 'edit') $('scInfo').append(b);
+  } else $('scInfo').textContent = on ? `${SC_NOTES[on.root]} ${on.name}: ${names(on.steps)}` : 'Choose a scale or click the notes: the marked notes (or all) move to the nearest note of the scale.';
 }
 $('scClose').onclick = () => $('scaleBtn').click();
 function scOff() {                // back to the original notes, unless something else was edited since
@@ -1498,8 +1510,8 @@ function rnRender() {
       return w;
     }));
   $('rndBox').classList.toggle('mut', mut);
-  const u = rnFrom(), led = window.__lead;
-  $('rnScaleT').textContent = led ? `Notes from Harmony ${led.group === 2 ? 'B' : 'A'}: ${SC_NOTES[led.root]} ${led.name || 'chromatic'}` : u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : `Scale off: all twelve notes, root ${SC_NOTES[u ? u.root : SC.root]}`;
+  const u = scNow();
+  $('rnScaleT').textContent = scLed() ? `Notes from ${scLed()}: ${SC_NOTES[scRoot()]} ${u ? u.name : 'chromatic'}` : u ? `Notes from ${SC_NOTES[u.root]} ${u.name}` : `Scale off: all twelve notes, root ${SC_NOTES[u ? u.root : SC.root]}`;
   for (const [k, , lo, hi, unit, tip, tipMut] of RN_ROWS) {
     const row = $('rn_' + k), idle = ['root', 'range', 'repeat'].includes(k) && !o.on.notes && !mut, off = idle || k in o.on && !o.on[k];
     row.classList.toggle('off', off); row.title = mut ? tipMut : tip;
@@ -1563,8 +1575,8 @@ function rnRoll(mode) {           // also with the box closed
   if (S.mode !== 'edit') return;
   if (mode === 'mutate' && !RN.set.mutate.on.change) { $('rnInfo').textContent = $('sysState').textContent = 'Change is off: the pattern is held'; return; }
   if (!rnValid()) { RN.base = TD3.clonePattern(S.edit); RN.key = slotKey(); }
-  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = rnFrom();
-  const env = { ks: sel.length ? sel : null, root: u ? u.root : SC.root, steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
+  const L = S.edit.length, sel = [...S.sel].filter(k => k < L), u = scNow();
+  const env = { ks: sel.length ? sel : null, root: scRoot(), steps: u ? u.steps : null, lo: NOTE_MIN, hi: NOTE_MAX, beat: S.edit.triplet ? 3 : 4 };
   const q = TD3.normalize(mode === 'mutate' ? TD3RANDOM.mutate(S.edit, RN.set.mutate, env, homePat()) : TD3RANDOM.roll(S.edit, RN.set.new, env));
   let n = 0; for (let i = 0; i < L; i++) if (TD3.stepSig(q.steps[i]) !== TD3.stepSig(S.edit.steps[i])) n++;
   const total = [...Array(L).keys()].filter(i => TD3.stepSig(q.steps[i]) !== TD3.stepSig(homePat().steps[i])).length;

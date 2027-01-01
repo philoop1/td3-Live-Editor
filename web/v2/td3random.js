@@ -116,7 +116,8 @@
     const o = clean(opts, 'mutate'), q = JSON.parse(JSON.stringify(p)), L = q.length, st = q.steps;
     const { rnd, hit, pick, near, onScale, again, isRoot, toRoot, rootOn } = tools(o, env), ks = steps(env, L), used = new Set();
     if (!o.on.change) return q;
-    const H = home && home.length === L ? home.steps : p.steps;
+    // home, its pitches on the scale that is on now: home may be from before the scale was chosen
+    const H = (home && home.length === L ? home.steps : p.steps).map(s => s.note == null ? s : Object.assign({}, s, { note: onScale(s.note) }));
     const free = f => ks.filter(k => !used.has(k) && f(st[k], k));
     const more = (key, is) => {
       const now = ks.filter(k => is(st[k])).length, was = ks.filter(k => is(H[k])).length, most = ks.length * (key === 'rests' ? .75 : 1);
