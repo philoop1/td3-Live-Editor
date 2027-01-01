@@ -28,7 +28,7 @@ no Web MIDI). iPadOS 15.4 or newer. Not in the App Store. The Firmware tab is hi
   when the host plays, to the host's tempo and beat, also with its window closed. Play alone works too while the host stands
   still. The host's project keeps the pattern. Settings, Librarian and saved sets are apart from those of the app. A TD-3 can be
   read and written from there, but gets no clock from the plug-in. When installing with Sideloadly keep the app's extensions.
-- **Long patterns, since 0.5.0:** up to 8 patterns in a row, 128 steps = 8 bars (the number behind Length, or ×2), also in the plug-in.
+- **Long patterns, since 0.5.1:** up to 8 patterns in a row, 128 steps = 8 bars (the number behind Length, or ×2), also in the plug-in.
   They play on the Notes output. The TD-3 has 16 steps: a longer pattern is never written to it.
 - **Zoom:** with two fingers. Editor, Patterns, Config and Librarian each keep their own, also after a change of apps.
 - **Files:** saved to Files > On My iPad > TD-3 Editor.
