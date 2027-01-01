@@ -187,6 +187,7 @@
   #homeBtn { padding-left: 8px; padding-right: 8px; }
   #rnPresets .rnOwn button:last-child { padding: 4px 8px; }
   .scBtns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .scBtns .br { flex-basis: 100%; height: 0; }
   #scRoots button { min-width: 34px; }
   #scFams { flex: 1 1 0; min-width: 240px; }
   #scNotes button { min-width: 34px; text-align: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--dim); }
@@ -1408,11 +1409,12 @@ function scRender() {
   $('scRoots').replaceChildren(...SC_NOTES.map((n, i) => btn(n, SC.root === i, '', () => { SC.root = i; scApply(); })));
   const on = scOn();
   $('scFams').replaceChildren(btn('Off', !on, 'No scale: the notes go back to what they were, all twelve notes are allowed', scOff),
-    ...TD3SCALE.FAMILIES.map((f, i) => {
+    ...TD3SCALE.ROWS.flatMap((row, r) => [...(r ? [Object.assign(document.createElement('i'), { className: 'br' })] : []), ...row.map(key => {
+      const i = TD3SCALE.FAMILIES.findIndex(f => f.key === key), f = TD3SCALE.FAMILIES[i];
       const el = btn(f.name, !!SC.mode && SC.mode.f === i, 'Shows its scales; the notes change when you choose one', () => { SC.fam = i; scRender(); });
       if (SC.fam === i) el.classList.add('look');
       return el;
-    }));
+    })]));
   const win = $('scModes'), fam = TD3SCALE.FAMILIES[SC.fam];
   // which notes belong to the scale; a click takes a note out or in
   const st = on ? on.steps : SC_NOTES.map((_, i) => i);
@@ -1425,9 +1427,9 @@ function scRender() {
   win.hidden = !fam; win.replaceChildren();
   if (fam) fam.groups.forEach((g, gi) => {
     const box = document.createElement('div'); box.className = 'scBtns';
-    TD3SCALE.choices(g).forEach(({ name }, d) => {
+    TD3SCALE.buttons(g).forEach(({ d, name, short }) => {
       const m = { f: SC.fam, g: gi, d }, on = !SC.cust && !!SC.mode && SC.mode.f === m.f && SC.mode.g === gi && SC.mode.d === d;
-      box.append(btn((g.scales ? '' : SC_ROMAN[d] + ' · ') + name, on, names(scSteps(m)), () => { SC.mode = m; SC.cust = null; scApply(); }));
+      box.append(btn((g.scales ? '' : SC_ROMAN[d] + ' · ') + short, on, (short === name ? '' : name + ': ') + names(scSteps(m)), () => { SC.mode = m; SC.cust = null; scApply(); }));
     });
     win.append(box);
   });
