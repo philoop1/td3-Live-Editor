@@ -42,7 +42,8 @@ every time.
 
 - **Mouse:** drag a note's bar = pitch · click beside a bar = the step's note at that pitch ·
   click on a note = mark it, click on a marked note = delete it (Delete key: all marked) ·
-  right-drag or Shift + drag = mark notes · drag a marked note = move all marked notes (pitch and step).
+  right-drag = mark notes · Shift + drag = mark more, Shift + click = one note more or less (Mutate and its Auto
+  change only what is marked; Escape = nothing marked) · drag a marked note = move all marked notes (pitch and step).
 - **Hold a note** for a second (mouse or finger, without moving) = accent on; hold again = off.
 - **Note end:** the mouse shows a bracket **]** there. Drag the end to the right = tie (the note
   is held longer), back to the left = shorter, onto the next note = slide into it (same pitch: one

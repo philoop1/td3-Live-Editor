@@ -792,11 +792,11 @@ $('view').addEventListener('pointerdown', ev => {
   if (S.mode !== 'edit' || !S.geo) return;
   if (ev.button === 2 || (ev.button === 0 && ev.shiftKey)) {
     // right button, or Shift + left button (Opera's mouse gestures take right-button drags):
-    // drag = mark notes with a rectangle
+    // drag = mark notes with a rectangle; with Shift what is marked already stays marked, a click adds or takes one note
     const h = hitStep(ev);
     ev.preventDefault();
     $('view').setPointerCapture(ev.pointerId);
-    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1 };
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1, add: ev.shiftKey ? new Set(S.sel) : null };
     return;
   }
   if (ev.button !== 0) return;
@@ -829,11 +829,11 @@ $('view').addEventListener('pointerdown', ev => {
   drag.timer = setTimeout(longPress, LONG_PRESS_MS);
   draw();
 });
-function bandSelect() {
+function bandSelect(add) {       // add: what was marked before, stays so
   const g = S.geo, b = S.band, L = S.edit.length;
   const sa = Math.floor((Math.min(b.x0, b.x1) - g.padL) / g.w), sb = Math.floor((Math.max(b.x0, b.x1) - g.padL) / g.w);
   const nTop = Math.round(g.hi - (Math.min(b.y0, b.y1) - g.top) / g.semi), nBot = Math.round(g.hi - (Math.max(b.y0, b.y1) - g.top) / g.semi);
-  S.sel.clear();
+  S.sel = new Set(add || []);
   for (let i = 0; i < L; i++) {
     const st = S.edit.steps[i];
     if (st.mode !== 'note') continue;
@@ -903,7 +903,7 @@ $('view').addEventListener('pointermove', ev => {
   if (drag.kind === 'band') {
     if (ev.pointerType === 'mouse' && drag.right && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     S.band.x1 = h.x; S.band.y1 = h.y;
-    bandSelect(); draw();
+    bandSelect(drag.add); draw();
     return;
   }
   // note: pitch
@@ -919,7 +919,11 @@ function endDrag() {
   const d = drag; drag = null;
   if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = S.lenX = null; }
   if (d.away) { draw(); return; }
-  if (d.kind === 'rpending') return;                              // plain right click: nothing
+  if (d.kind === 'rpending') {                                    // plain right click: nothing
+    const sp = d.add && spanOf(d.i);
+    if (sp && nearBar(d.y0, S.edit.steps[sp.a].note)) { if (!S.sel.delete(sp.a)) S.sel.add(sp.a); draw(); }
+    return;
+  }
   if (d.kind === 'band') { S.band = null; draw(); return; }
   if (d.kind === 'len') { changed(); return; }
   const s = S.edit.steps[d.i];

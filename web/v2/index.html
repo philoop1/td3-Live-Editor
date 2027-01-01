@@ -608,6 +608,8 @@ function el(tag, attrs, parent) {
 // in the colour of the notes, from one colour into the other. On one pitch thinner, else it would look like one long note.
 // out: the slide into step 1 of the next round ends at the edge
 const FAT_SLIDES = LEN_MAX > 16;
+// t = 0 blue (--note) to 1 green
+function mixGreen(t) { return t ? `rgb(${[[0x4f, 0x5f], [0xd1, 0xe0], [0xe8, 0x7a]].map(([a, b]) => Math.round(a + (b - a) * t)).join()})` : 'var(--note)'; }
 function fatSlide(x0, y0, xv, x1, y1, r, out) {
   const d = y1 < y0 ? -1 : 1, f = d > 0 ? 1 : 0;
   return `M${x0} ${y0} H${xv - r} A${r} ${r} 0 0 ${f} ${xv} ${y0 + d * r} V${out ? y1 : y1 - d * r}` + (out ? '' : ` A${r} ${r} 0 0 ${1 - f} ${xv + r} ${y1} H${x1}`);
@@ -675,16 +677,27 @@ function draw() {
   // a note as a bar that stays inside its steps; grow: bigger on all sides (the glow of a marked note)
   const bar = (x0, x1, y, color, h, opacity, grow = 0) => el('rect', { x: x0 + 1 - grow, y: y - h / 2 - grow, width: Math.max(2, x1 - x0 - 1) + 2 * grow, height: h + 2 * grow, rx: Math.min(2.5, h / 2) + grow, fill: color, opacity }, svg);
   const at = k => p.steps[((k % L) + L) % L];
-  const color = s => s.accent ? 'var(--accent)' : 'var(--note)';
+  const ACC = 'var(--accent)', color = s => s.accent ? ACC : 'var(--note)';
+  // Max: notes that slide into each other run from blue to green, the last one is green; an accent stays purple
+  const run = new Map();                         // start of a note -> its colour; L = the note behind the end
+  if (FAT_SLIDES) for (let i = 0, ks = []; i < L; i++) {
+    if (p.steps[i].mode === 'rest') continue;
+    let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
+    ks.push(i);
+    const on = p.steps[j].slide && at(j + 1).mode === 'note';
+    if (on && j + 1 >= L) ks.push(L);
+    if (!on || j + 1 >= L) { ks.forEach((k, n) => run.set(k, at(k).accent ? ACC : mixGreen(n / Math.max(1, ks.length - 1)))); ks = []; }
+    i = j;
+  }
   const thick = u ? Math.max(4, Math.min(8, semi * 0.3, w * 0.4)) : 4;
   let slideIn = 0;
   const slideW = (j, level) => FAT_SLIDES ? (level ? thick * 0.4 : thick) + (S.hoverSlide === j ? 3 : 0) : S.hoverSlide === j ? 5 : 2.2;
   const slideColor = (j, a, b, x1, y1, x2, y2) => {
     if (!FAT_SLIDES) return 'var(--slide)';
-    const green = a === b && a === 'var(--note)';                     // from blue to blue: through green
-    if (x1 == null || a === b && !green) return a;
+    if (x1 == null || a === b) return a;
+    const blue = (a === ACC) !== (b === ACC);                         // from or to an accent: through blue
     const g = el('linearGradient', { id: 'slide' + j, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 }, glides);
-    el('stop', { offset: 0.1, 'stop-color': a }, g); if (green) el('stop', { offset: 0.5, 'stop-color': '#5fe07a' }, g); el('stop', { offset: 0.9, 'stop-color': b }, g);
+    el('stop', { offset: 0.1, 'stop-color': a }, g); if (blue) el('stop', { offset: 0.5, 'stop-color': 'var(--note)' }, g); el('stop', { offset: 0.9, 'stop-color': b }, g);
     return `url(#slide${j})`;
   };
   for (let i = 0; i < L; i++) {
@@ -698,7 +711,7 @@ function draw() {
     let j = i; while (j + 1 < L && p.steps[j + 1].mode === 'tie') j++;
     const end = p.steps[j];
     const next = j + 1 < L ? p.steps[j + 1] : at(0);
-    const yy = y(s.note), c = color(s);
+    const yy = y(s.note), c = run.get(i) || color(s);
     const slides = end.slide && next.mode === 'note';
     const same = slides && next.note === s.note;
     const wrapTie = j + 1 >= L && next.mode === 'tie';
@@ -734,7 +747,7 @@ function draw() {
     if (slides) {
       // glide from the end of this note to the start of the next one: a curve that leaves and arrives level
       const xa = x1 - 2, xb = x(j + 1) + 3, xm = (xa + xb) / 2, y2 = same ? yy : y(next.note);
-      el('path', { d: upright ? fatSlide(xa, yy, xv, xv + corner + 2, y2, corner, out) : `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: slideColor(j, c, color(next), upright ? xv : xa, yy, upright ? xv : xb, y2), 'stroke-width': slideW(j, same), 'stroke-linecap': 'round' }, glides);
+      el('path', { d: upright ? fatSlide(xa, yy, xv, xv + corner + 2, y2, corner, out) : `M${xa} ${yy} C${xm} ${yy} ${xm} ${y2} ${xb} ${y2}`, fill: 'none', stroke: slideColor(j, c, run.get(j + 1) || color(next), upright ? xv : xa, yy, upright ? xv : xb, y2), 'stroke-width': slideW(j, same), 'stroke-linecap': 'round' }, glides);
     }
     i = j;
   }
@@ -1159,11 +1172,11 @@ $('view').addEventListener('pointerdown', ev => {
   if (S.mode !== 'edit' || !S.geo) return;
   if (ev.button === 2 || (ev.button === 0 && ev.shiftKey)) {
     // right button, or Shift + left button (Opera's mouse gestures take right-button drags):
-    // drag = mark notes with a rectangle
+    // drag = mark notes with a rectangle; with Shift what is marked already stays marked, a click adds or takes one note
     const h = hitStep(ev);
     ev.preventDefault();
     $('view').setPointerCapture(ev.pointerId);
-    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1 };
+    drag = { kind: 'rpending', i: h.i, x0: h.x, y0: h.y, right: true, mask: ev.button === 2 ? 2 : 1, add: ev.shiftKey ? new Set(S.sel) : null };
     return;
   }
   if (ev.button !== 0) return;
@@ -1195,11 +1208,11 @@ $('view').addEventListener('pointerdown', ev => {
   drag.timer = setTimeout(longPress, LONG_PRESS_MS);
   draw();
 });
-function bandSelect() {
+function bandSelect(add) {       // add: what was marked before, stays so
   const g = S.geo, b = S.band, L = S.edit.length;
   const sa = Math.floor((Math.min(b.x0, b.x1) - g.padL) / g.w), sb = Math.floor((Math.max(b.x0, b.x1) - g.padL) / g.w);
   const yA = Math.min(b.y0, b.y1) - g.semi / 2, yB = Math.max(b.y0, b.y1) + g.semi / 2;
-  S.sel.clear();
+  S.sel = new Set(add || []);
   for (let i = 0; i < L; i++) {
     const st = S.edit.steps[i];
     if (st.mode !== 'note') continue;
@@ -1269,7 +1282,7 @@ $('view').addEventListener('pointermove', ev => {
   if (drag.kind === 'band') {
     if (ev.pointerType === 'mouse' && drag.right && !(ev.buttons & drag.mask)) { endDrag(); return; }   // button already up
     S.band.x1 = h.x; S.band.y1 = h.y;
-    bandSelect(); draw();
+    bandSelect(drag.add); draw();
     return;
   }
   // note: pitch
@@ -1285,7 +1298,11 @@ function endDrag() {
   const d = drag; drag = null;
   if (d.kind === 'len') { $('view').style.cursor = 'pointer'; S.lenA = S.lenX = null; }
   if (d.away) { draw(); return; }
-  if (d.kind === 'rpending') return;                              // plain right click: nothing
+  if (d.kind === 'rpending') {                                    // plain right click: nothing
+    const sp = d.add && spanOf(d.i);
+    if (sp && nearBar(d.y0, S.edit.steps[sp.a].note)) { if (!S.sel.delete(sp.a)) S.sel.add(sp.a); draw(); }
+    return;
+  }
   if (d.kind === 'band') { S.band = null; draw(); return; }
   if (d.kind === 'len') { changed(); return; }
   const s = S.edit.steps[d.i];
@@ -4489,8 +4506,8 @@ $('helpBtn').onclick = () => helpSet(!helpOn);
 document.addEventListener('pointerdown', e => { helpTouch = e.pointerType === 'touch'; }, true);
 document.addEventListener('mouseover', e => { if (helpOn && !helpTouch && !e.target.closest('#view')) helpShow(helpFind(e.target)); });
 // over the piano roll: a note under the pointer gets its own help (marked or not), elsewhere the roll's
-const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag the last part of a long note up or down: it slides to that pitch. Drag it over the next note: slide into it, with the same pitch one long note. Click the slide line: slide off; drag it sideways: the note before it is held longer or shorter, the note behind it moves along. Right button or Shift + drag: mark several notes with a rectangle.'];
-const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced; a long note whose start they cover gets shorter and they slide into it; a slide into one stays: the note before it is held until then, notes in between give way). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Click another note or an empty spot: unmark.'];
+const HELP_NOTE = ['Note', 'Click: mark it (a second click on a marked note deletes it). Drag up / down: pitch. Hold: accent on / off. Drag its end: longer (tie), also right up to the next note. Drag the last part of a long note up or down: it slides to that pitch. Drag it over the next note: slide into it, with the same pitch one long note. Click the slide line: slide off; drag it sideways: the note before it is held longer or shorter, the note behind it moves along. Right button + drag: mark several notes with a rectangle. Shift + drag: one more rectangle, what is marked stays marked. Shift + click: this note too, or no longer. Randomize, Mutate and its Auto change only what is marked.'];
+const HELP_MARKED = ['Marked note', 'Drag: all marked notes move together, up / down = pitch, sideways = other steps (what they land on is replaced; a long note whose start they cover gets shorter and they slide into it; a slide into one stays: the note before it is held until then, notes in between give way). Click: delete it; with several marked, only this one stays marked. Hold (only one marked): accent on / off. ▲ / ▼ or the arrow keys: move the marked notes (Shift: an octave). Shift + drag or Shift + click: mark more. Randomize, Mutate and its Auto change only the marked ones. Click another note or an empty spot, or Escape: unmark.'];
 $('view').addEventListener('mousemove', e => {
   if (!helpOn || helpTouch || drag || S.mode !== 'edit' || !S.geo) return;
   const h = hitStep(e), g = S.geo;
