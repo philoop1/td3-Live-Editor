@@ -191,9 +191,11 @@ def device(test=None):
     button(p, "bopen", "Open editor", [99, 5, 104, 34])
     button(p, "brnd", "Randomize", [3, 42, 92, 34])
     button(p, "bmut", "Mutate", [99, 42, 104, 34])
-    p.box("lfo", "live.comment", [23, 119, 92, 18], show=[3, 78, 92, 18], text="Follow", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
+    p.box("lfo", "live.comment", [23, 119, 64, 18], show=[3, 78, 64, 18], text="Follow", textjustification=1, fontsize=12.0, numinlets=1, numoutlets=0)
     p.box("dfo", "live.menu", [23, 137, 92, 16], show=[3, 96, 92, 16], fontsize=11.0, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
           **param("Follow", 2, enum=["Follow off", "Harmony A", "Harmony B"], mmax=2))        # Live keeps it in the set
+    p.box("bfl", "live.text", [93, 117, 24, 16], show=[71, 78, 24, 16], text="F", texton="F", mode=1, fontsize=11.0, numinlets=1, numoutlets=2, outlettype=["", ""],
+          hint="Floating: the editor window stays in front of Live", **param("Float", 2, enum=["off", "on"], mmax=1))
     button(p, "bauto", "Auto", [99, 79, 104, 34], 1)
     button(p, "btake", "Home", [99, 116, 104, 34])                 # no lamp: Live draws it oval, as something you press
     # bright while there is something to bring back; at home (inactive) it looks like the other buttons
@@ -221,18 +223,25 @@ def device(test=None):
     ed.box("web", "jweb", [0, 0, 1240, 800], show=[0, 0, 1240, 800], numinlets=1, numoutlets=1, outlettype=[""], rendermode=0, varname="web")
     ed.box("size", "newobj", [60, 820, 90, 22], text="v8 edsize.js", numinlets=0, numoutlets=0)      # the page as big as the window
     ed.box("out", "outlet", [10, 820, 30, 30], numinlets=1, numoutlets=0)
-    ed.wire("in", "web", "out")
+    # F on the device: the window stays in front (float) or not. Everything else is for the page
+    ed.box("rt", "newobj", [10, 45, 90, 22], text="route float", numinlets=1, numoutlets=2, outlettype=["", ""])
+    ed.box("fs", "newobj", [200, 820, 60, 22], text="sel 1 0", numinlets=1, numoutlets=3, outlettype=["bang", "bang", ""])
+    ed.box("f1", "message", [200, 850, 200, 22], text="window flags float, window exec", numinlets=2, numoutlets=1, outlettype=[""])
+    ed.box("f0", "message", [420, 850, 200, 22], text="window flags nofloat, window exec", numinlets=2, numoutlets=1, outlettype=[""])
+    ed.box("tp", "newobj", [200, 890, 90, 22], text="thispatcher", numinlets=1, numoutlets=2, outlettype=["", ""])
+    ed.wire("in", "rt"); ed.wire("rt>1", "web", "out"); ed.wire("rt>0", "fs", "f1", "tp"); ed.wire("fs>1", "f0", "tp")
     p.obj("ed", "p editor", 1, 1, varname="ed")
     p.boxes[-1]["box"]["patcher"] = {"fileversion": 1, "appversion": {"major": 9, "minor": 0, "revision": 7, "architecture": "x64", "modernui": 1}, "classnamespace": "box",
                                      "rect": [100.0, 100.0, 1240.0, 800.0], "openinpresentation": 1, "title": NAME, "boxes": ed.boxes, "lines": ed.lines}
     p.wire("js>2", "ed", "js")
+    p.obj("pfl", "prepend float", 1, 1); p.msg("mfl", "outputvalue"); p.wire("bfl", "pfl", "ed"); p.wire("mfl", "bfl")
     p.obj("tbopen", "t b", 1, 1); p.msg("mopen", "open"); p.obj("pc", "pcontrol", 1, 1)
     p.wire("bopen", "tbopen", "mopen", "pc", "ed")
     # start: where is the device, then what the set holds
     p.obj("start", "t b b b b", 1, 4); p.obj("td", "thispatcher" if test else "live.thisdevice", 1, 3 if not test else 2)
     p.msg("mpath", "path"); p.obj("tp", "thispatcher", 1, 2); p.obj("ppath", "prepend path", 1, 1)
     p.wire("start>1", "mpath", "tp"); p.wire("tp>1", "ppath", "js"); p.wire("start>0", "dict")
-    p.wire("start>2", "dfo"); p.wire("start>3", "dsp")     # Follow as the set has it, the sample rate for HOLD
+    p.wire("start>2", "dfo"); p.wire("start>2", "mfl"); p.wire("start>3", "dsp")     # Follow and F as the set has them, the sample rate for HOLD
     # what does not come from the beat waits as long: notes on the track, notes the editor sends itself
     p.obj("thru", "pipe 0 12.", 2, 1); p.wire("holdms", "thru:1"); p.wire("fl", "thru")
     if test:

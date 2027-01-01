@@ -1,6 +1,7 @@
 """Test of the sequencer in Max alone (no Live, no MIDI output): python m4l/test_seq.py [DIR]
 Starts Max, lets td3seqtest.js play through Max's own transport and compares what came out with the pattern.
-python m4l/test_seq.py DIR --follow: Follow (25 s, td3followtest.js): a played Harmony device, keys right before, with and after the notes."""
+python m4l/test_seq.py DIR --follow: Follow (25 s, td3followtest.js): a played Harmony device, keys right before, with and after the notes.
+python m4l/test_seq.py DIR --float: F (20 s, td3floattest.js): the editor window in front of the others, looked at from Windows."""
 import json, os, subprocess, sys, time
 from pathlib import Path
 
@@ -10,7 +11,8 @@ MAX = r"C:\ProgramData\Ableton\Live 12 Beta\Resources\Max\Max.exe"
 
 def add(p):
     fo = "--follow" in sys.argv
-    p.obj("tjs", "v8 td3followtest.js" if fo else "v8 td3seqtest.js", 1, 8)      # 0 transport · 1 js · 2 start · 3 the editor window · 4 jweb · 5 keys · 6 the menu · 7 through
+    p.obj("tjs", "v8 td3followtest.js" if fo else "v8 td3floattest.js" if "--float" in sys.argv else "v8 td3seqtest.js", 1, 8)      # 0 transport · 1 js · 2 start · 3 the editor window · 4 jweb · 5 keys · 6 the menu · 7 through
+    if "--float" in sys.argv: p.wire("tjs>6", "bfl")
     if fo:
         # keys of the Harmony device in the thread of the notes: place in the pattern -> [coll] -> key, ms later
         p.obj("tk", "coll ---tkeys", 1, 4); p.obj("tkp", "pipe 0 0.", 2, 1); p.obj("tku", "unpack 0 0.", 1, 2); p.obj("tkn", "sprintf note %ld %ld 100", 2, 1)
@@ -42,6 +44,38 @@ def fit(ons, per):
     return a, min(e), max(e)
 
 
+class Window:
+    """what Windows says about the editor window of our own Max, once per phase of td3floattest.js"""
+    def __init__(self, pid, phase):
+        import ctypes, ctypes.wintypes as w
+        self.u, self.w, self.c, self.pid, self.phase, self.seen, self.did = ctypes.windll.user32, w, ctypes, pid, phase, {}, set()
+        ctypes.windll.user32.SetProcessDPIAware(); phase.unlink(missing_ok=True)
+
+    def find(self):
+        u, w, c, hit = self.u, self.w, self.c, []
+        def each(h, _):
+            p = w.DWORD(); u.GetWindowThreadProcessId(h, c.byref(p)); t = c.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200)
+            if p.value == self.pid and u.IsWindowVisible(h) and "TD-3 Sequencer" in t.value: hit.append(h)
+            return True
+        u.EnumWindows(c.WINFUNCTYPE(c.c_bool, w.HWND, w.LPARAM)(each), 0)
+        size = lambda h: (lambda r: (u.GetWindowRect(h, c.byref(r)), (r.right - r.left) * (r.bottom - r.top))[1])(w.RECT())
+        return sorted((h for h in hit if size(h) > 600000), key=size)           # the device's own small window has the same title
+
+    def active(self):
+        p = self.w.DWORD(); self.u.GetWindowThreadProcessId(self.u.GetForegroundWindow(), self.c.byref(p)); return p.value == self.pid
+
+    def __call__(self):
+        try: k = self.phase.read_text().strip()
+        except OSError: return
+        hs = self.find(); u = self.u
+        if k in ("", "-"): return
+        if k in ("max", "back") and k not in self.did and hs: self.did.add(k); u.ShowWindow(hs[0], 3 if k == "max" else 9)
+        if not hs: self.seen[k] = {"there": False}; return
+        r = self.w.RECT(); u.GetWindowRect(hs[0], self.c.byref(r)); ex = u.GetWindowLongW(hs[0], -20)
+        # in front: always on top, or owned by another window
+        self.seen[k] = {"there": True, "n": len(hs), "front": bool(ex & 8) or bool(u.GetWindow(hs[0], 4)), "active": self.active(), "w": r.right - r.left, "h": r.bottom - r.top}
+
+
 def follow_results(r, check):
     import itertools
     for name, run in r["runs"].items():
@@ -57,20 +91,32 @@ def follow_results(r, check):
 
 def main():
     d = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ["TEMP"] + "/td3seqtest").resolve()
-    subprocess.run([sys.executable, str(HERE / "build_seq.py"), "--test", str(d), *[a for a in sys.argv if a == "--follow"]], check=True)
+    subprocess.run([sys.executable, str(HERE / "build_seq.py"), "--test", str(d), *[a for a in sys.argv if a in ("--follow", "--float")]], check=True)
+    (d / "td3floattest.js").write_text((HERE / "td3floattest.js").read_text("utf-8"), "utf-8")
     (d / "td3followtest.js").write_text((HERE / "td3followtest.js").read_text("utf-8"), "utf-8")
     (d / "td3seqtest.js").write_text((HERE / "td3seqtest.js").read_text("utf-8"), "utf-8")
     res = d / "result.json"; res.unlink(missing_ok=True)
     m = subprocess.Popen([MAX, str(d / "test.maxpat")])
     t0 = time.time()
-    while not res.exists() and time.time() - t0 < 92 and m.poll() is None: time.sleep(.5)
+    look = Window(m.pid, d / "phase.txt") if "--float" in sys.argv else None
+    while not res.exists() and time.time() - t0 < 92 and m.poll() is None:
+        if look: look()
+        time.sleep(.05 if look else .5)
     time.sleep(1)
-    if m.poll() is None: m.terminate()
-    if not res.exists(): sys.exit("no result from Max")
+    ended = m.poll()
+    if ended is None: m.terminate()
+    if not res.exists(): sys.exit(f"no result from Max after {time.time() - t0:.0f} s, it {'was still running' if ended is None else f'had ended by itself, code {ended:#x}'}")
     r = json.loads(res.read_text("utf-8")); bad = 0
     def check(ok, t):
         nonlocal bad; bad += not ok; print("ok   " if ok else "FAIL ", t)
-    if "--follow" in sys.argv:
+    if look:
+        s = look.seen; f = lambda k: s.get(k, {})
+        check(f("closed").get("there") is False, "a set with F on: the window does not open by itself")
+        for k, on in (("saved", 1), ("off", 0), ("on", 1), ("big", 1), ("max", 1), ("back", 1), ("closedopen", 1), ("offclosed", 0)):
+            check(f(k).get("there") and bool(f(k)["front"]) == bool(on), f"{k}: window there, {'in front' if on else 'normal'} {f(k)}")
+        check(f("max").get("w", 0) > f("on").get("w", 9999), f"full screen with F on: {f('on').get('w')} -> {f('max').get('w')} wide")
+    if "--follow" in sys.argv or look:
+        if look: r["runs"] = {}
         follow_results(r, check)
         for k, v in r["checks"].items(): check(v is True, k if v is True else f"{k}: {v}")
         print("info:", json.dumps(r["info"])[:1500]); print("ALL OK" if not bad else "FAILURES"); sys.exit(bool(bad))
