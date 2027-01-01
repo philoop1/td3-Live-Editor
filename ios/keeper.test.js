@@ -20,13 +20,16 @@ function run({ pattern, bpm, swing, td3, clock = true, sync = false, sleeps, unt
   const S = { output: td3 ? port('td3') : null, syncOut: port('apps'), clockOut: sync ? port('sync') : null, edit: pattern, channel: 0, outNotes: new Map(), mode: '' };
   const el = { bpm: { value: bpm }, syncOutClk: { checked: clock } };
   const $ = id => el[id] || (el[id] = { classList: { add() {}, remove() {} } });
-  const page = new Function('S', '$', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'setInterval', 'clearInterval', 'exact', 'draw', 'sgTdStopped', 'syncNotesOff', 'LK', 'VEL',
-    code + '\nreturn { startPlay, stopPlay };')(S, $, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => time },
+  let hidden = false;
+  const page = new Function('document', 'S', '$', 'TD3', 'TD3SYNC', 'SG', 'SW', 'performance', 'setInterval', 'clearInterval', 'exact', 'draw', 'sgTdStopped', 'syncNotesOff', 'LK', 'VEL',
+    code + '\nconst barLen = p => p.triplet ? 12 : 16, overLong = () => false; return { startPlay, stopPlay, hide() { if (player && player.from) scheduleLoop(); } };')({ get hidden() { return hidden; } }, S, $, TD3, TD3SYNC, { pats: [] }, { v: swing }, { now: () => time },
     f => (timer = f), () => { timer = null; }, { q: [], worker: null }, () => {}, () => {}, t => { for (const [st, n] of S.outNotes.values()) S.syncOut.send([st, n, 0], t); S.outNotes.clear(); }, link && Object.assign(TD3SYNC.Link(), link), { n: 80, a: 127 });
   page.startPlay();
   for (; time < until; time += 20) {
     if (stopAt && time >= stopAt) { stopAt = 0; page.stopPlay(); }
-    if (timer && !sleeps.some(([a, b]) => time >= a && time < b)) timer();
+    const asleep = sleeps.some(([a, b]) => time >= a && time < b);
+    if (asleep && !hidden) { hidden = true; page.hide(); } else if (!asleep) hidden = false;
+    if (timer && !asleep) timer();
     for (const [id, b, at] of keeper.tick(time)) go(id, b, at);
   }
   const list = sent.filter(e => e[0] < until - 1000.37).sort((a, b) => a[0] - b[0]);
@@ -43,7 +46,7 @@ function same(a, b, what) {
 }
 let runs = 0, worst = 0, played = 0;
 for (let i = 0; i < 400; i++) {
-  const length = 1 + Math.floor(rnd() * 16), p = TD3.emptyPattern(length); p.triplet = rnd() < 0.2;
+  const length = (1 + Math.floor(rnd() * 16)) * (i % 5 ? 1 : 1 + Math.floor(rnd() * 8)), p = TD3.emptyPattern(length); p.triplet = rnd() < 0.2;
   for (let k = 0; k < length; k++) {
     const s = p.steps[k], r = rnd();
     s.mode = r < 0.65 ? 'note' : r < 0.8 ? 'tie' : 'rest'; s.note = 36 + Math.floor(rnd() * 12); s.accent = rnd() < 0.3; s.slide = rnd() < 0.35;

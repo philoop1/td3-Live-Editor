@@ -8,7 +8,7 @@ const code = [cut('function outLater(', '// The app plays the editor'), cut('con
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const cases = 400, lines = [cases];
 for (let c = 0; c < cases; c++) {
-  const length = 1 + Math.floor(rnd() * 16), p = TD3.emptyPattern(length); p.triplet = rnd() < 0.2;
+  const length = (1 + Math.floor(rnd() * 16)) * (c % 5 ? 1 : 1 + Math.floor(rnd() * 8)), p = TD3.emptyPattern(length);      // some as long as 8 bars p.triplet = rnd() < 0.2;
   for (const s of p.steps) { const r = rnd(); s.mode = r < 0.65 ? 'note' : r < 0.8 ? 'tie' : 'rest'; s.note = 36 + Math.floor(rnd() * 12); s.accent = rnd() < 0.3; s.slide = rnd() < 0.35; }
   TD3.normalize(p);
   const swing = p.triplet || rnd() < 0.4 ? 50 : 50 + Math.floor(rnd() * 26), channel = Math.floor(rnd() * 16), VEL = { n: 1 + Math.floor(rnd() * 90), a: 91 + Math.floor(rnd() * 37) }, want = [];

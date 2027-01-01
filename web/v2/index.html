@@ -569,8 +569,8 @@ if (HOST) document.body.classList.add('inHost');
 // track builder state (Patterns tab); here so the overview can use it from the start
 const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
-// The TD-3 has 16 steps. The sequencer in Max for Live is its own player: up to 8 bars
-const LEN_MAX = /[?&]maxseq\b/.test(location.search) ? 128 : 16;
+// The TD-3 has 16 steps. Max for Live and the iPad app (also as a plug-in) play by themselves: up to 8 bars, never written to the TD-3
+const MAXSEQ = /[?&]maxseq\b/.test(location.search), LEN_MAX = MAXSEQ || window.__td3 && !window.TD3_IN_VST ? 128 : 16;
 const S = {
   mode: 'edit',                 // single page: always the editor
   pendingTake: false, scanning: false,
@@ -607,7 +607,7 @@ function el(tag, attrs, parent) {
 // A trial in Max for Live: slides as thick as the notes, upright on the line between the steps with round corners (radius r),
 // in the colour of the notes, from one colour into the other. On one pitch thinner, else it would look like one long note.
 // out: the slide into step 1 of the next round ends at the edge
-const FAT_SLIDES = LEN_MAX > 16;
+const FAT_SLIDES = MAXSEQ;
 // t = 0 blue (--note) to 1 green
 function mixGreen(t) { return t ? `rgb(${[[0x4f, 0x5f], [0xd1, 0xe0], [0xe8, 0x7a]].map(([a, b]) => Math.round(a + (b - a) * t)).join()})` : 'var(--note)'; }
 function fatSlide(x0, y0, xv, x1, y1, r, out) {
@@ -618,7 +618,7 @@ function fsOn() { return document.fullscreenElement || document.webkitFullscreen
 function draw() {
   const p = S.edit;
   // cursor: the browser's own playback, else the running TD-3 once step 1 is known
-  const pos = player || (HOST || !S.output) && S.playPos >= 0 ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
+  const pos = player || (HOST || !S.output || overLong()) && S.playPos >= 0 ? S.playPos : (S.ref || cap.phaseKnown || ramPos() != null) ? S.livePos : -1;
   mutAutoStep(pos);
   const svg = $('view'); svg.innerHTML = '';
   // the height follows the element on short screens (CSS gives it a fixed height there),
@@ -764,7 +764,8 @@ function draw() {
   drawGrid(p, pos);
 }
 
-const LONG = LEN_MAX > 16;       // Max: several patterns in a row, the Length is that of one of them
+const LONG = LEN_MAX > 16;       // Max, iPad: several patterns in a row, the Length is that of one of them
+const overLong = () => !S.chain && S.edit.length > 16;       // the app plays it, the TD-3 cannot
 function barLen(p) { return p.triplet ? 12 : 16; }
 
 // ---------- step editor ----------
@@ -1622,8 +1623,9 @@ function mutAutoStep(pos) {       // called with every step of the play head
   const L = S.edit.length, last = MA.pos; MA.pos = pos;
   if (pos < 0) { MA.laps = 0; MA.done = false; return; }
   const wrapped = last >= 0 && pos < last;
-  if (pos === L - 1 ? !MA.done : wrapped && !MA.done) {     // the play head can jump over the last step
-    MA.done = pos === L - 1;
+  const end = player && overLong() ? Math.max(1, L - 1 - Math.ceil(320 / stepMs(S.edit))) : L - 1;     // a long round is sent bar by bar, 250 ms ahead
+  if (pos >= end ? !MA.done : wrapped && !MA.done) {     // the play head can jump over the last step
+    MA.done = pos >= end;
     if (++MA.laps >= Math.max(1, Math.round((S.edit.triplet ? 12 : 16) / L))) { MA.laps = 0; setTimeout(mutAutoGo, 0); }
   } else if (wrapped) MA.done = false;
 }
@@ -2355,7 +2357,7 @@ function midiRestore() {
   setTimeout(ramFollow, 500);
 }
 addEventListener('pageshow', midiRestore);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') midiRestore(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') midiRestore(); else if (player && player.from) scheduleLoop(); });
 
 // ---------- playback ----------
 let player = null;
@@ -2414,7 +2416,7 @@ $('velN').oninput = () => { VEL.n = Math.min(VEL.a, Number($('velN').value)); sa
 $('velA').oninput = () => { VEL.a = Math.max(VEL.n, Number($('velA').value)); save('td3.vel', VEL); velShow(); };
 $('velN').ondblclick = () => { $('velN').value = 80; $('velN').oninput(); };
 $('velA').ondblclick = () => { $('velA').value = 127; $('velA').oninput(); };
-const velNums = !!window.TD3_IN_VST || /[?&]maxseq\b/.test(location.search);   // VST and Max for Live
+const velNums = !!window.TD3_IN_VST || MAXSEQ;   // VST and Max for Live
 if (velNums) {                                    // on the PC: numbers to type, no sliders. They count when typing is done
   $('cfgMidi').classList.add('velNums');
   for (const k of ['velN', 'velA']) {
@@ -2489,7 +2491,7 @@ function soloStep(d, t) {
   }
   soloOff(o => o.left <= 0, t);
 }
-function soloHead(pos) { if (!S.output && !player && pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); } }
+function soloHead(pos) { if ((!S.output || overLong()) && !player && pos !== S.playPos) { S.playPos = pos; if (S.mode === 'edit') draw(); } }
 function soloOff(is, t) { solo.off = solo.off.filter(o => { if (!is(o)) return true; soloNote(0x80, o.note, 0, t); return false; }); }
 function soloNote(st, note, vel, t) {
   if (!S.syncOut) return;
@@ -2517,7 +2519,7 @@ $('playBtn').onclick = () => {
 };
 function startPlay() {
   const look = 0.25;   // seconds scheduled ahead
-  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [] };
+  player = { loopStart: performance.now() + 50, timer: null, clockStarted: false, loops: [], from: 0, ticks: 0 };
   $('playBtn').textContent = '■ Stop'; $('playBtn').classList.add('on');
   const tick = () => {
     const now = performance.now();
@@ -2527,35 +2529,41 @@ function startPlay() {
       // that sounds now, with the length and tempo it was sent with
       const L = player.loops;
       while (L.length > 1 && now >= L[1].t0) L.shift();
-      const pos = Math.floor((now - L[0].t0) / L[0].dur);
-      if (pos !== S.playPos && pos >= 0 && pos < L[0].len) { S.playPos = pos; if (S.mode === 'edit') draw(); }
+      const k = Math.floor((now - L[0].t0) / L[0].dur), pos = L[0].from + k;
+      if (pos !== S.playPos && k >= 0 && k < L[0].len) { S.playPos = pos; if (S.mode === 'edit') draw(); }
     }
   };
-  player.timer = setInterval(tick, 20); tick();
+  player.tick = tick; player.timer = setInterval(tick, 20); tick();
 }
 function stepMs(p) { return 60000 / (LK ? LK.bpm : Number($('bpm').value || 120)) / (p.triplet ? 6 : 4); }
+// One round; a long pattern bar by bar, so that a change is heard soon. Out of sight the rest of the round at once:
+// the page may fall asleep, and the app goes on with the whole round (ios/keeper.js)
 function scheduleLoop() {
   // Play starts the TD-3 itself (MIDI Start and clock) – no notes are sent
   // the clock keeps its 24 ticks per beat; a triplet step is 4 of them instead of 6 (the TD-3 divides)
-  const p = S.edit, ticks = TD3.stepTicks(p), beats = p.length / (p.triplet ? 6 : 4);
+  const p = S.edit, ticks = TD3.stepTicks(p), long = p.length > 16;
+  let from = long && player.ticks === ticks && player.from < p.length ? player.from : 0;
+  const part = () => long && !document.hidden ? Math.min(barLen(p), p.length - from) : p.length - from;
+  let n = part(), beats = n / (p.triplet ? 6 : 4);
   let dur = stepMs(p), t0 = player.loopStart;
   if (!LK) player.beat = null;
   else {
     let whole = player.beat == null ? null : LK.round(t0, player.beat, beats);
     if (whole == null) {
       if (player.started && LK.peers) { send([0xFC], t0); player.started = false; t0 += 20; }
+      from = player.from = 0; n = part(); beats = n / (p.triplet ? 6 : 4);
       ({ beat: player.beat, t: t0 } = linkStart(t0));
       player.loopStart = t0;
       if (t0 - performance.now() > 250) return;          // still time: the beat may change until then
       whole = LK.round(t0, player.beat, beats);
     }
-    if (whole != null) dur = whole / p.length;
+    if (whole != null) dur = whole / n;
     player.beat += beats;
   }
   if (!player.started) { send([0xFA], t0); player.started = true; }
-  for (let k = 0; k < p.length * ticks; k++) send(k ? [0xF8] : Object.assign([0xF8], { first: true }), t0 + k * dur / ticks);
-  player.loops.push({ t0, dur, len: p.length });
-  player.loopStart = t0 + p.length * dur;
+  for (let k = 0; k < n * ticks; k++) send(k || from ? [0xF8] : Object.assign([0xF8], { first: true }), t0 + k * dur / ticks);
+  player.loops.push({ t0, dur, len: n, from });
+  player.loopStart = t0 + n * dur; player.from = (from + n) % p.length; player.ticks = ticks;
 }
 function stopPlay() {
   if (!player) return;
@@ -2634,7 +2642,7 @@ $('fetchBtn').onclick = async () => {
 async function writeTarget(ask) {
   const t = S.target, edit = TD3.heard(S.edit);      // the TD-3 has no mute: a muted note is a rest there
   if (!t || !S.output) return;
-  if (!S.chain && S.edit.length > 16) { $('sysState').textContent = 'not written: longer than one pattern, and its slots are not known'; return; }
+  if (overLong()) { $('sysState').textContent = LONG ? 'Longer than 16 steps: plays on the Notes output, the TD-3 keeps its pattern' : 'not written: longer than one pattern, and its slots are not known'; return; }
   if (!S.aligned) {
     if (!ask) return;
     if (!confirm('The editor shows a captured pattern whose step 1 is not known – it may be shifted. Write anyway?')) return;
@@ -4446,7 +4454,7 @@ const HELP = {
   '#undoBtn': ['Undo', 'One step back in your edits of this slot (Ctrl+Z).'],
   '#redoBtn': ['Redo', 'One step forward again (Ctrl+Y).'],
   '#partBox': ['Patterns', 'How many patterns of this length play in a row, up to 8, then all of it starts again, also after an odd number of steps. More of them repeats what is there; each can then be edited on its own. Behind it: the steps of all together, and how many bars that is.'],
-  'label:has(> #editLen)': ['Length', LONG ? 'Steps of one pattern (1–16). With several in a row it is the length of each of them.' : 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
+  'label:has(> #editLen)': ['Length', LONG ? 'Steps of one pattern (1–16). With several in a row it is the length of each of them. More than 16 steps in all play on the Notes output and are not written to a TD-3.' : 'Number of steps the pattern plays (1–16). Written to the TD-3 with Write / Auto-write.'],
   '#dblBtn': ['×2', LEN_MAX > 16 ? 'Twice as many patterns: everything once more behind it, up to 8 patterns.' : 'Doubles the length: steps 1–8 are copied to 9–16.'],
   '#halfBtn': ['/2', 'Halves the length: the first half stays.'],
   '#edTrWrap': ['Transpose', 'Plus firmware: transposes the playing pattern at once, 0 to +12 semitones – like the transpose key on the TD-3.'],

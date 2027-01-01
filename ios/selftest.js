@@ -20,6 +20,7 @@
       r.at = 'page';
       localStorage.setItem('selftest', 'x'); r.storage = localStorage.getItem('selftest') === 'x';
       r.firmwareTabHidden = getComputedStyle(document.getElementById('tabFw')).display === 'none';
+      r.long = LEN_MAX === 128 && !document.getElementById('partBox').hidden;
       r.width = innerWidth; r.overflow = document.documentElement.scrollWidth - innerWidth;
       r.dialogs = confirm('test') === true && prompt('test', 'abc') === 'abc';
       // another app sends its clock to "TD-3 Editor", the page takes it as Sync in
