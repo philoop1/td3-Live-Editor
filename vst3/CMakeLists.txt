@@ -9,7 +9,7 @@
 #   cmake -S vst3 -B vst3/build -G Xcode -DJUCE_DIR=<JUCE> -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 #   cmake --build vst3/build --config Release --target TD3LivePattern_VST3 TD3LivePattern_AU
 cmake_minimum_required(VERSION 3.22)
-project(TD3_LIVE_PATTERN VERSION 0.2.0 LANGUAGES C CXX)
+project(TD3_LIVE_PATTERN VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

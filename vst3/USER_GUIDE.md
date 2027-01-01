@@ -32,7 +32,8 @@ GitHub and has not been tried with a TD-3 yet – feedback welcome.
 2. The plugin is not signed with an Apple Developer ID, so macOS blocks it at first. Allow it once
    in Terminal:
    `xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/TD-3 Live Pattern.vst3" "/Library/Audio/Plug-Ins/Components/TD-3 Live Pattern.component"`
-3. Start Live and rescan plug-ins. On the Mac the TD-3 port can be shared, but switch it off in
+3. Start Live and rescan plug-ins. In Live take the **VST3**: Live gets no MIDI out of Audio Units, so the AU
+   cannot play other tracks there. On the Mac the TD-3 port can be shared, but switch it off in
    Live's MIDI preferences anyway, so nothing arrives twice.
 
 Files go to `~/Documents/TD-3 Live Pattern/`, the log to
@@ -69,6 +70,8 @@ The pattern, the swing and the velocities (**Config**: normal and accent) are sa
   the slot and loads it. With **Auto-write** on, every edit is written to the TD-3. **Restore**
   brings earlier versions of the slot back.
   **Scale**, **Randomize** and **Mutate** (also by itself every bar: **Auto**) make new patterns.
+  Under each step **M** mutes its note and **L** keeps Randomize and Mutate away from it. **Change** in Mutate:
+  how many steps of a bar change at once, 0 to 16.
 - **Patterns:** all 64 slots. **Read all**, **Backup all**, **Load all …**,
   drag a slot onto another to copy / swap / move.
 - **Librarian:** two whole sets side by side; drag patterns, sides or banks from one to the other,
