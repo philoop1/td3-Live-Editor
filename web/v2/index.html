@@ -680,9 +680,10 @@ function draw() {
   const slideW = (j, level) => FAT_SLIDES ? (level ? thick * 0.4 : thick) + (S.hoverSlide === j ? 3 : 0) : S.hoverSlide === j ? 5 : 2.2;
   const slideColor = (j, a, b, x1, y1, x2, y2) => {
     if (!FAT_SLIDES) return 'var(--slide)';
-    if (a === b) return a;
+    const green = a === b && a === 'var(--note)';                     // from blue to blue: through green
+    if (x1 == null || a === b && !green) return a;
     const g = el('linearGradient', { id: 'slide' + j, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 }, glides);
-    el('stop', { offset: 0.1, 'stop-color': a }, g); el('stop', { offset: 0.9, 'stop-color': b }, g);
+    el('stop', { offset: 0.1, 'stop-color': a }, g); if (green) el('stop', { offset: 0.5, 'stop-color': '#5fe07a' }, g); el('stop', { offset: 0.9, 'stop-color': b }, g);
     return `url(#slide${j})`;
   };
   for (let i = 0; i < L; i++) {
@@ -1064,6 +1065,8 @@ function keepSlides(d, m, di, note, taken) {
     const gap = range(q + 1, m.j);
     if (di < 0 && !taken.has(m.j + 1) && gap.every(free)) { st[q].slide = false; gap.forEach(k => tie(k, note)); st[m.j].slide = true; }
   }
+  // moved over the end of a note that slides on: the moved one takes that slide over
+  if (q + 1 < L && snap[q].slide && snap[q].mode !== 'rest' && !moved(q) && !taken.has(q + 1) && st[q + 1].mode === 'note') st[q].slide = true;
   // moved over the start of a held note: what is left of that one starts behind it, with a slide (same pitch: holds on)
   if (q + 1 >= L || snap[q + 1].mode !== 'tie' || moved(q + 1)) return;
   let c = q; while (c > 0 && snap[c].mode === 'tie') c--;

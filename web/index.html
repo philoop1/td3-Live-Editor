@@ -704,6 +704,8 @@ function keepSlides(d, m, di, note, taken) {
     const gap = range(q + 1, m.j);
     if (di < 0 && !taken.has(m.j + 1) && gap.every(free)) { st[q].slide = false; gap.forEach(k => tie(k, note)); st[m.j].slide = true; }
   }
+  // moved over the end of a note that slides on: the moved one takes that slide over
+  if (q + 1 < L && snap[q].slide && snap[q].mode !== 'rest' && !moved(q) && !taken.has(q + 1) && st[q + 1].mode === 'note') st[q].slide = true;
   // moved over the start of a held note: what is left of that one starts behind it, with a slide (same pitch: holds on)
   if (q + 1 >= L || snap[q + 1].mode !== 'tie' || moved(q + 1)) return;
   let c = q; while (c > 0 && snap[c].mode === 'tie') c--;
