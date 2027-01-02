@@ -31,6 +31,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   (Fold) shows only the notes of the scale in higher rows; it comes on by itself when the editor opens and when a scale is chosen after Chromatic.
 - **F** (beside Editor, off from the start, kept in the Live set): the editor window floats, it stays in front of Live.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
+- **→ Patterns** in the Librarian puts a whole set, or what is marked in it, onto the Patterns page, for songs. ▶ there = listen.
 - **.303** in the Librarian saves a set for the 303 emulator ro-mono-303 (there: Load a saved state). **File …** opens the emulator's own files:
   their patterns, and their knob settings for the next .303.
 - Notes on the track pass through. The device does not talk to a TD-3: use the VST plug-in for that.

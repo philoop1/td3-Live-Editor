@@ -107,6 +107,10 @@ app writes the pattern into that slot and puts the old one back on Stop. The TD-
 **.303** saves a set for the 303 emulator ro-mono-303 (there: Load a saved state); **File …** opens its files. The knob
 settings of the last one opened go into the next .303. On a 303 triplet patterns have at most 15 steps.
 
+**→ Patterns** in the Librarian (only without a TD-3: in Max, or with "Search for TD-3" off) puts a whole set, or what is marked in it,
+onto the same places of the Patterns page, for songs. Undo is on the Patterns page. What lies there without a TD-3 is kept apart
+from the remembered copy of the TD-3's slots. **▶** on a pattern of that page plays it on the Notes output.
+
 **→ Librarian** in the editor (beside Take) copies the pattern into the right set, into the first empty
 place; nothing there is overwritten. **→ Editor** in the Librarian opens the one marked pattern in the editor
 (Undo there brings the old one back; with Auto-write it also goes to the TD-3, into the slot open in the editor).

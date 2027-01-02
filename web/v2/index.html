@@ -171,9 +171,11 @@
   .swg, .vel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .swg input, .vel input { width: 80px; padding: 0; accent-color: var(--note); }
   .swg b, .vel b { min-width: 2.7em; font-weight: 500; }
-  .libBank .tile .tn { align-items: center; }
-  .libBank .lpv { min-height: 0; padding: 0 5px; font-size: 11px; line-height: 17px; color: var(--text); }
-  @media (pointer: coarse) { .libBank .lpv { padding: 0 8px; line-height: 24px; font-size: 13px; } }
+  :is(.libBank, #ovGrid) .tile .tn { align-items: center; }
+  @media (max-width: 1000px) { #ovGrid .tile { position: relative; } #ovGrid .lpv { position: absolute; right: 2px; bottom: 2px; padding: 0 5px; opacity: .9; } }      /* narrow tiles: on the picture */
+  @media (max-width: 600px) { #ovGrid .lpv { display: none; } }      /* a phone upright: no room, there is the Librarian */
+  :is(.libBank, #ovGrid) .lpv { min-height: 0; padding: 0 5px; font-size: 11px; line-height: 17px; color: var(--text); }
+  @media (pointer: coarse) { :is(.libBank, #ovGrid) .lpv { padding: 0 8px; line-height: 24px; font-size: 13px; } }
   .libBank .tile.chg { border-color: var(--slide); }
   .libBank .tile.chg .tn span:first-child { color: var(--slide); }
   .libBank .tile.mk { background: #24506b; }
@@ -269,6 +271,9 @@
   .sgList .tile.insL { box-shadow: -5px 0 0 -1px var(--slide); }
   .sgList .tile.insR { box-shadow: 5px 0 0 -1px var(--slide); }
   .sgList .tile.repl { box-shadow: inset 0 0 0 2px var(--slide); }
+  #askBox { position: fixed; inset: 0; z-index: 30; background: #000a; display: flex; align-items: center; justify-content: center; }
+  #askBox .box { background: var(--panel); border: 1px solid var(--note); border-radius: 8px; padding: 16px 18px; width: min(440px, calc(100% - 24px)); font-size: 15px; white-space: pre-wrap; }
+  #askBox .row { justify-content: flex-end; margin-top: 14px; } #askBox button { min-width: 90px; min-height: 34px; }
   #sgAsk { border: 1px solid var(--slide); background: var(--panel2); border-radius: 6px; padding: 8px 10px; margin: 8px 0 0; }
   #sgAsk .q { white-space: pre-wrap; font-size: 13px; }
   #sgAsk .b { display: flex; gap: 8px; margin-top: 8px; }
@@ -331,8 +336,9 @@
   .inHost .cfgG > :is(:nth-child(4n), :nth-last-child(-n + 4)) { display: none !important; }
   .inHost .cfgG { grid-template-columns: 110px minmax(0, 1fr) 96px; }
   /* a plug-in without a TD-3 (class set by vstmidi.js / seqpage.js): gone, what only a TD-3 can do */
-  .noTd :is(#midiState, #runState, #td3cfgView, #verBtn, #instantWrap, #readAllBtn, #backupAllBtn, #backupSqsBtn, #loadAllBtn, #ovUndoBtn, #ovRedoBtn, #tkRead, #tkWrite, #libSlot, #sgSide, #sgSlot),
+  .noTd :is(#midiState, #runState, #td3cfgView, #verBtn, #instantWrap, #readAllBtn, #backupAllBtn, #backupSqsBtn, #loadAllBtn, .tdOnly, #tkRead, #tkWrite, #libSlot, #sgSide, #sgSlot),
   .noTd label:has(> :is(#autoWrite, #autoLoad, #libTd, #sgGrp)), .noTd #libSets :is([data-k="td3"], [data-k="write"]) { display: none !important; }
+  body:not(.noTd) #libSets [data-k="page"] { display: none; }      /* with a TD-3 the Patterns page shows what is on it */
   .noTd #restoreBtn { border-radius: 6px; }
   .tdOff :is(#tabFw, .cfgG > :nth-child(n + 5):nth-child(-n + 12)) { display: none !important; }      /* the switch in Config */
 </style>
@@ -436,12 +442,12 @@
       <button id="backupSqsBtn" title="All 64 patterns as a SynthTribe .sqs file (read fresh first)">Backup all (.sqs)</button>
       <button id="loadAllBtn" title="Writes every pattern of a .syx or SynthTribe .sqs file back to its own slot">Load all …</button>
       <input id="loadAllFile" type="file" accept=".syx,.sqs" hidden>
-      <button id="ovUndoBtn" disabled title="Writes back what the last copy / swap / move / load overwrote">Undo</button>
+      <button id="ovUndoBtn" disabled title="Brings back what the last copy / swap / move / load overwrote">Undo</button>
       <button id="ovRedoBtn" disabled title="Does the undone change again">Redo</button>
     </div>
     <span id="ovState" class="muted"></span>
   </div>
-  <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · faded = remembered copy, not read fresh yet</p>
+  <p class="muted">Click = open in the editor · drag onto another slot = copy, swap or move (finger: hold, then drag) · ▶ = listen<span class="tdOnly"> · faded = remembered copy, not read fresh yet</span></p>
   <div id="ovGrid"></div>
 </div>
 <div id="libView" class="panel" hidden>
@@ -458,7 +464,7 @@
     </div>
     <span id="libState" class="muted"></span>
   </div>
-  <p class="muted">Drag a pattern, a side (A / B) or a whole bank (I – IV) onto another place = copy, swap or move · click = mark, drag one of the marked = all of them · nothing goes to the TD-3 before “Write”</p>
+  <p class="muted">Drag a pattern, a side (A / B) or a whole bank (I – IV) onto another place = copy, swap or move · click = mark, drag one of the marked = all of them<span class="tdOnly"> · nothing goes to the TD-3 before “Write”</span></p>
   <input id="libFile" type="file" hidden>
   <div id="libSets"></div>
   <div id="libPick" hidden>
@@ -992,7 +998,8 @@ function spacePlay(ev) {
   if (ev.key !== ' ' || ev.ctrlKey || ev.metaKey || ev.altKey) return null;
   const t = ev.target;
   if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' && ['text', 'search'].includes(t.type)) return null;
-  if (!$('libPick').hidden || !$('sgAsk').hidden || t.closest && t.closest('#verBox, #ovMenu')) return null;
+  if ($('askBox') || !$('libPick').hidden || !$('sgAsk').hidden || t.closest && t.closest('#verBox, #ovMenu')) return null;
+  if (LB.play && LB.play.page) return { click: libStop };
   return !$('editorView').hidden ? $('playBtn') : !$('libView').hidden ? $('libPlay') : !$('songView').hidden ? $('sgArm') : null;
 }
 let spaceDown = false;
@@ -3080,13 +3087,44 @@ function download(name, data) {
 
 // ---------- overview of all 64 patterns ----------
 S.ovFresh = new Set();                  // slots read from the TD-3 in this session ('gg pp')
-const ovUndo = [], ovRedo = [];     // each entry: the slots as they were before a change (up to 20)
-function ovUndoUi() { $('ovUndoBtn').disabled = !ovUndo.length; $('ovRedoBtn').disabled = !ovRedo.length; }
+// Without a TD-3 (Max; "Search for TD-3" off) the page is a place of its own: it starts as the remembered copy and what is
+// put there stays apart from it, so with a TD-3 again the page shows only what is really on that one.
+const PAGE = { map: load('td3.pageSlots'), hist: { td: { undo: [], redo: [] }, page: { undo: [], redo: [] } } };   // each entry: the slots as they were before a change (up to 20)
+function noTd() { return document.body.classList.contains('noTd'); }
+function ovHist() { return noTd() ? PAGE.hist.page : PAGE.hist.td; }
+function ovUndoUi() { const h = ovHist(); $('ovUndoBtn').disabled = !h.undo.length; $('ovRedoBtn').disabled = !h.redo.length; }
+function ovEmpty(d) { if (!d) return true; const p = TD3.decodeDump(d, S.codec).pattern; return p.steps.slice(0, p.length).every(t => t.mode === 'rest'); }
+// a question inside the page: the same in a browser, on the iPad and in the windows of Live and Max
+function askHere(text, ok) {
+  return new Promise(res => {
+    const b = document.createElement('div'); b.id = 'askBox';
+    b.innerHTML = '<div class="box" role="dialog" aria-modal="true"><div></div><div class="row"><button>Cancel</button><button class="on"></button></div></div>';
+    b.querySelector('.box > div').textContent = text; const [no, yes] = b.querySelectorAll('button'); yes.textContent = ok;
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); end(false); } };
+    const end = v => { removeEventListener('keydown', key, true); b.remove(); res(v); };
+    no.onclick = () => end(false); yes.onclick = () => end(true); b.onclick = e => { if (e.target === b) end(false); };
+    addEventListener('keydown', key, true); document.body.appendChild(b); yes.focus();
+  });
+}
+// list: { g, p, d }, d null = the place becomes empty
+function pagePut(list, what, mode) {
+  const map = Object.assign({}, PAGE.map || S.slotCache), old = list.map(x => ({ g: x.g, p: x.p, d: ovDump(x.g, x.p) })), h = PAGE.hist.page;
+  for (const x of list) {
+    const k = hex([x.g, x.p]); if (!x.d) { delete map[k]; continue; }
+    const d = Array.from(x.d); d[8] = x.g; d[9] = x.p; map[k] = hex(d);
+  }
+  let full = false;
+  PAGE.map = map; try { save('td3.pageSlots', map); } catch (e) { full = true; }
+  if (mode === 'undo') h.redo.push(old);
+  else { h.undo.push(old); if (h.undo.length > 20) h.undo.shift(); if (!mode) h.redo.length = 0; }
+  renderOverview(); renderTrack(); ovUndoUi();
+  $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')}` + (full ? ' · no room left in the browser: gone after a reload' : '');
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function showView(v) {
   if (v === 'td3') v = 'config';   // one Config tab: MIDI first, then the TD-3's own settings
   $('editorView').hidden = v !== 'editor'; $('overView').hidden = v !== 'over'; $('arrTabs').hidden = v !== 'over'; $('songView').hidden = v !== 'over' || ARR.m !== 'song'; $('trackView').hidden = v !== 'over' || ARR.m !== 'track';
-  $('libView').hidden = v !== 'lib'; $('tabLib').classList.toggle('on', v === 'lib'); if (v !== 'lib') { libEndDrag(); libStop(); }
+  $('libView').hidden = v !== 'lib'; $('tabLib').classList.toggle('on', v === 'lib'); if (v !== 'lib') libEndDrag(); if (LB.play && v !== (LB.play.page ? 'over' : 'lib')) libStop();
   $('configView').hidden = v !== 'config'; $('td3cfgView').hidden = v !== 'config'; $('fwView').hidden = v !== 'fw';
   $('tabFw').classList.toggle('on', v === 'fw'); if (v === 'fw') TD3FW.shown();
   $('tabEditor').classList.toggle('on', v === 'editor'); $('tabOver').classList.toggle('on', v === 'over');
@@ -3135,7 +3173,7 @@ TD3FW.init({
   hold: on => { if (on) { try { if (player) stopPlay(); } catch (e) {} try { if (SG.follower) { sgStop(true); sgLater('hold'); } else if (SG.later) sgLater('hold'); } catch (e) {} } TD3CFG.hold(on); },
   status: () => { const st = TD3CFG.state, v = st.ver; return { ver: v ? [v.a, v.b, v.c] : null, version: v ? (v.kind === 'unknown' ? v.text : v.kind) : null, plus: !!(st.feats && st.feats.ramRead) }; },
 });
-function ovDump(g, p) { const h = S.slotCache[hex([g, p])]; return h ? unhex(h) : null; }
+function ovDump(g, p) { const h = (noTd() && PAGE.map || S.slotCache)[hex([g, p])]; return h ? unhex(h) : null; }
 function ovIsCur(g, p) {
   if (S.chain) return S.chain.slots.some(sl => sl.g === g && sl.p === p);
   return !!(S.target && S.target.g === g && S.target.p === p);
@@ -3167,15 +3205,15 @@ function miniSvg(pat) {
 }
 function tileHtml(g, p) {
   const d = ovDump(g, p), k = hex([g, p]);
-  let info = '', pic = '<svg viewBox="0 0 160 40"></svg>';
+  let info = null, pic = '<svg viewBox="0 0 160 40"></svg>';
   if (d && TD3.isPatternDump(d)) {
     const pat = TD3.decodeDump(d, S.codec).pattern;
     info = (pat.triplet ? '<i>3</i> ' : '') + (pat.length !== 16 ? pat.length : '');
     pic = miniSvg(pat);
   }
-  const cls = 'tile' + (!d ? ' none' : S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '') + (ARR.m !== 'track' ? '' : g === TK.g ? ' tkOn' : ' tkOff');
+  const cls = 'tile' + (!d ? ' none' : noTd() || S.ovFresh.has(k) ? '' : ' stale') + (ovIsCur(g, p) ? ' cur' : '') + (ARR.m !== 'track' ? '' : g === TK.g ? ' tkOn' : ' tkOff');
   const add = ARR.m === 'track' && g === TK.g ? `<button class="tkAdd" title="Add as a bar to the track">+</button>` : '';
-  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span><span>${info}${add}</span></div>${pic}</div>`;
+  return `<div class="${cls}" data-g="${g}" data-p="${p}" title="${slotName(g, p)}"><div class="tn"><span>${(p % 8) + 1}${p < 8 ? 'A' : 'B'}</span>${info == null ? '' : '<button class="lpv" title="Listen to this pattern / stop">▶</button>'}<span>${info || ''}${add}</span></div>${pic}</div>`;
 }
 function renderOverview() {
   if ($('overView').hidden) return;
@@ -3186,9 +3224,11 @@ function renderOverview() {
     for (let p = 0; p < 16; p++) { if (p === 8) h += '<div></div>'; h += tileHtml(g, p); }
   }
   $('ovGrid').innerHTML = h;
+  ovUndoUi(); libPlayMark();
 }
 // one slot fresh from the TD-3 (or the copy read fresh before)
 async function ovGet(g, p) {
+  if (noTd()) return ovDump(g, p);
   const k = hex([g, p]);
   if (!S.ovFresh.has(k)) { const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(k); }
   return unhex(S.slotCache[k]);
@@ -3204,6 +3244,7 @@ async function readAll() {
 $('readAllBtn').onclick = () => readAll().catch(e => { $('ovState').textContent = e.message; });
 // write dumps to their slots: what they overwrite is kept for undo and as an older version of the slot (Restore)
 async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'undo', 'redo'
+  if (noTd()) { pagePut(list, what, mode); return; }
   if (!S.output) throw new Error('select MIDI Out');
   const old = [];
   for (const x of list) { $('ovState').textContent = `reading ${slotName(x.g, x.p)} …`; old.push({ g: x.g, p: x.p, d: await ovGet(x.g, x.p) }); }
@@ -3214,8 +3255,9 @@ async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'u
     sysWrite(Uint8Array.from(d)); cachePut(d); S.ovFresh.add(hex([x.g, x.p]));
     await sleep(60);
   }
-  if (mode === 'undo') ovRedo.push(old);
-  else { ovUndo.push(old); if (ovUndo.length > 20) ovUndo.shift(); if (!mode) ovRedo.length = 0; }
+  const h = PAGE.hist.td;
+  if (mode === 'undo') h.redo.push(old);
+  else { h.undo.push(old); if (h.undo.length > 20) h.undo.shift(); if (!mode) h.redo.length = 0; }
   ovUndoUi();
   // the editor's slot was overwritten: no more writing from the old editor copy
   if (list.some(x => ovIsCur(x.g, x.p))) { S.pin = null; $('autoWrite').checked = false; $('sysState').textContent = 'the slot was changed in the overview – open it again before editing'; }
@@ -3223,8 +3265,8 @@ async function ovWrite(list, what, mode) {   // mode: undefined = new change, 'u
   $('ovState').textContent = `${what}: ${list.length > 4 ? list.length + ' patterns' : list.map(x => slotName(x.g, x.p)).join(', ')} written ` + new Date().toLocaleTimeString();
 }
 async function ovUndoRedo(dir) {
-  const from = dir < 0 ? ovUndo : ovRedo, u = from[from.length - 1];
-  if (!u || !confirm(`${dir < 0 ? 'Undo' : 'Redo'}: write ${u.map(o => slotName(o.g, o.p)).join(', ')} back to the TD-3?`)) return;
+  const from = dir < 0 ? ovHist().undo : ovHist().redo, u = from[from.length - 1];
+  if (!u || !noTd() && !confirm(`${dir < 0 ? 'Undo' : 'Redo'}: write ${u.map(o => slotName(o.g, o.p)).join(', ')} back to the TD-3?`)) return;
   from.pop();
   try { await ovWrite(u, dir < 0 ? 'undo' : 'redo', dir < 0 ? 'undo' : 'redo'); } catch (e) { from.push(u); ovUndoUi(); $('ovState').textContent = e.message; }
 }
@@ -3233,6 +3275,12 @@ $('ovRedoBtn').onclick = () => ovUndoRedo(1);
 async function ovAction(kind, a, b) {
   const da = await ovGet(a.g, a.p), db = await ovGet(b.g, b.p);
   const A = slotName(a.g, a.p), B = slotName(b.g, b.p);
+  if (noTd()) {
+    if (ovEmpty(da) && kind !== 'swap') { $('ovState').textContent = `${A} is empty`; return; }
+    if (kind !== 'swap' && !ovEmpty(db) && !await askHere(`${kind === 'copy' ? 'Copy' : 'Move'} ${A} onto ${B}? ${B} is replaced.`, 'Replace')) return;
+    pagePut(kind === 'copy' ? [{ g: b.g, p: b.p, d: da }] : [{ g: b.g, p: b.p, d: da }, { g: a.g, p: a.p, d: kind === 'swap' ? db : null }], kind);
+    return;
+  }
   const q = { copy: `Copy ${A} onto ${B}? ${B} is overwritten.`, swap: `Swap ${A} and ${B}?`, move: `Move ${A} to ${B}? ${B} is overwritten, ${A} becomes empty.` }[kind];
   if (!confirm(q)) return;
   let list;
@@ -3243,6 +3291,11 @@ async function ovAction(kind, a, b) {
 }
 // open a slot in the editor, fresh from the TD-3
 async function ovOpen(g, p) {
+  if (noTd()) {                          // no slot behind it: like → Editor in the Librarian
+    const d = ovDump(g, p); if (!d) { $('ovState').textContent = `${slotName(g, p)} is empty`; return; }
+    if (S.chain) { $('ovState').textContent = 'the editor shows linked patterns: open a single one there first'; return; }
+    edOpen(d); $('sysState').textContent = `opened ${slotName(g, p)} from the Patterns page`; return;
+  }
   try {
     $('ovState').textContent = `fetching ${slotName(g, p)} …`;
     const d = await fetchSlot(g, p); cachePut(d); S.ovFresh.add(hex([g, p]));
@@ -3283,7 +3336,13 @@ function ovMoveGhost(x, y) {
   if (t && t !== d.tile) t.classList.add('drop');
   sgMark(x, y);
 }
+$('ovGrid').addEventListener('click', e => {
+  const v = e.target.closest('.lpv'); if (!v) return;
+  const t = v.closest('.tile'), o = { s: 'page', i: +t.dataset.g * 16 + +t.dataset.p }, n = LB.play && LB.play.now;
+  if (n && n.i === o.i) libStop(); else libPlay([o]);
+});
 $('ovGrid').addEventListener('pointerdown', e => {
+  if (e.target.closest('.lpv')) return;
   const gl = e.target.closest('.ovG');
   if (gl) { if (ARR.m === 'track') tkSetGroup(+gl.dataset.g); return; }
   const ad = e.target.closest('.tkAdd');
@@ -3459,7 +3518,8 @@ function renderLib() {
       `<button data-k="save"${cant ? ' disabled' : ''} title="${what ? `Keeps ${part ? 'the marked' : 'this'} ${what} under a name in this app` : LIB_MARK}">Save ${what || 'part'} as …</button><button data-k="syx"${off} title="Saves this set as a .syx file">.syx</button>` +
         `<button data-k="sqs"${n === 64 ? '' : ' disabled'} title="Saves this set as a SynthTribe .sqs file (needs all 64 patterns)">.sqs</button>` +
         `<button data-k="303"${off} title="Saves this set for the 303 emulator ro-mono-303: there “Load a saved state”. The knobs are those of the last emulator file opened here with File …">.303</button>` +
-        `<button data-k="write"${off} title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button></div>`;
+        `<button data-k="write"${off} title="Writes to the connected TD-3 only the patterns that differ there; asks first">↑ Write to TD-3</button>` +
+        `<button data-k="page"${libPageIdx(s).length ? '' : ' disabled'} title="${LB.mk && LB.mk.s === s ? 'Puts the marked patterns onto the same places of the Patterns page' : 'Puts this whole set onto the Patterns page'}">→ Patterns</button></div>`;
     for (let g = 0; g < 4; g++) {
       h += `<div class="libBank"><div class="lbG" data-i="${g * 16}" data-n="16" title="Bank ${['I', 'II', 'III', 'IV'][g]}: drag all 16 patterns, click = mark them">${['I', 'II', 'III', 'IV'][g]}</div>`;
       for (let p = 0; p < 16; p++) {
@@ -3501,10 +3561,13 @@ $('toLib').onclick = () => {
 $('libEdit').onclick = () => {
   const d = libOne(); if (!d || LB.busy) return;
   if (S.chain) { libSay('the editor shows linked patterns: open a single one there first'); return; }
+  edOpen(d);
+};
+function edOpen(d) {
   const p = TD3.normalize(TD3.clonePattern(TD3.decodeDump(d, S.codec).pattern));
   libStop(); showView('editor');
   S.edit = p; S.sel.clear(); changed(); firstSet(p);
-};
+}
 function libOne() { return LB.mk && LB.mk.set.size === 1 ? LIB.sets[LB.mk.s].slots[[...LB.mk.set][0]] : null; }
 function libUndoRedo(dir) {
   if (LB.busy || !(dir < 0 ? LIB.undo() : LIB.redo())) return;
@@ -3564,6 +3627,17 @@ function libWrite(s) {
     libSay(bad.length ? `not stored on the TD-3: ${bad.map(i => slotName(i >> 4, i & 15)).join(', ')}` : `${diff.length} pattern${diff.length > 1 ? 's' : ''} written and checked ` + new Date().toLocaleTimeString());
   });
 }
+// without a TD-3: the set, or what is marked in it, onto the same places of the Patterns page
+function libPageIdx(s) { const mk = LB.mk && LB.mk.s === s ? LB.mk.set : null; return LIB.filled(s).filter(i => !mk || mk.has(i)); }
+async function libToPage(s) {
+  const all = !(LB.mk && LB.mk.s === s), set = LIB.sets[s], at = i => ovDump(i >> 4, i & 15);
+  const list = (all ? [...Array(64).keys()] : libPageIdx(s)).map(i => ({ i, g: i >> 4, p: i & 15, d: set.slots[i] || null })).filter(x => x.d ? !at(x.i) || !verSame(x.d, at(x.i)) : at(x.i));
+  const n = libPageIdx(s).length, what = `${n} pattern${n > 1 ? 's' : ''}`;
+  if (!list.length) { libSay('the Patterns page has these patterns already'); return; }
+  const lost = list.filter(x => !ovEmpty(at(x.i)));
+  if (lost.length && !await askHere((all ? `Put the whole set (${what}) onto the Patterns page?` : `Put ${what} onto the Patterns page?`) + `\n\n${lost.length} other pattern${lost.length > 1 ? 's' : ''} there ${lost.length > 1 ? 'go' : 'goes'} away` + (lost.length <= 8 ? ': ' + lost.map(x => slotName(x.g, x.p)).join(', ') : '') + '. Undo on the Patterns page brings them back.', 'Replace')) { libSay('nothing changed'); return; }
+  pagePut(list, 'from the Librarian'); libSay(`✓ ${what} on the Patterns page`);
+}
 // ---- listening: the pattern goes to the Notes output, and if wanted into one slot of the TD-3 (given back on Stop)
 for (let i = 0; i < 64; i++) { const o = document.createElement('option'); o.value = i; o.textContent = slotName(i >> 4, i & 15); $('libSlot').appendChild(o); }
 $('libBpm').value = load('td3.libBpm') || 128; $('libBpm').onchange = () => save('td3.libBpm', Number($('libBpm').value));
@@ -3579,8 +3653,8 @@ function libPlayUi() {
 }
 function libPlayMark() {
   const f = LB.play, now = f && f.now, next = f && f.k < 0 && f.items[0];
-  $('libSets').querySelectorAll('.tile').forEach(t => {
-    const s = +t.closest('.libSet').dataset.s, i = +t.dataset.i, is = o => !!o && o.s === s && o.i === i, b = t.querySelector('.lpv');
+  (f && f.page || !$('overView').hidden ? $('ovGrid') : $('libSets')).querySelectorAll('.tile').forEach(t => {
+    const own = t.closest('.libSet'), s = own ? +own.dataset.s : 'page', i = own ? +t.dataset.i : +t.dataset.g * 16 + +t.dataset.p, is = o => !!o && o.s === s && o.i === i, b = t.querySelector('.lpv');
     t.classList.toggle('play', is(now)); t.classList.toggle('next', is(next) && !is(now));
     if (!is(now)) tileHead(t, -1, 1);
     if (b) b.textContent = is(now) ? '■' : '▶';
@@ -3604,8 +3678,9 @@ async function libTakeSlot() {
   SG.armedSlot = x;
   return true;
 }
-async function libPlay(items) {
-  const dump = o => LIB.sets[o.s].slots[o.i];
+async function libPlay(items) {          // s: 0, 1 = the sets of the Librarian, 'page' = the Patterns page
+  const page = items[0] && items[0].s === 'page', libSay = t => { $(page ? 'ovState' : 'libState').textContent = t; };
+  const dump = o => o.s === 'page' ? ovDump(o.i >> 4, o.i & 15) : LIB.sets[o.s].slots[o.i];
   items = items.filter(dump);
   if (!items.length) { libSay('nothing to play: these places are empty'); return; }
   if (LB.play) {                                 // another one: it comes when the bar is over
@@ -3613,8 +3688,9 @@ async function libPlay(items) {
   }
   if (LB.busy) return;
   if (SG.follower) { libSay('stop the song first'); return; }
-  const td = $('libTd').checked && !document.body.classList.contains('noTd');   // noTd: a plug-in without a TD-3, the box is hidden
+  const td = !page && $('libTd').checked && !noTd();   // noTd: a plug-in without a TD-3, the box is hidden
   if (td && (!S.output || !S.input)) { libSay('no TD-3 connected: untick “TD-3, slot” to listen on the Notes output'); return; }
+  if (page && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → MIDI → Notes out' + (noTd() ? '' : ', or listen through the TD-3 in the Librarian')); return; }
   if (!td && !S.syncOut) { libSay('nothing to hear yet: choose a synth under Config → MIDI → Notes out, or tick “TD-3, slot”'); return; }
   if (player) stopPlay();
   if (td) {
@@ -3633,7 +3709,7 @@ async function libPlay(items) {
     });
   };
   const f = SG.follower = LB.play = {
-    lib: true, items, k: 0, now: null, p: pat(items[0]), loop: true, songLen: 1,
+    lib: true, page, items, k: 0, now: null, p: pat(items[0]), loop: true, songLen: 1,
     write(o) {
       const d = td && dump(o); if (!d) return;
       const w = Array.from(d), x = SG.armedSlot; w[8] = x.g; w[9] = x.p;
@@ -3643,7 +3719,7 @@ async function libPlay(items) {
     halt() { at(0, () => { f.now = null; libPlayMark(); libSay('waits for the start of the other program'); }); },
     next(t) { go((f.k + 1) % f.items.length, t); return true; },
     peek: () => pat(f.items[(f.k + 1) % f.items.length]),
-    head(i, t) { const o = f.o, len = f.p.length; at(t, () => { const e = !$('libView').hidden && libTile(o.s, o.i); if (e && f.now === o) tileHead(e, i, len); }); },
+    head(i, t) { const o = f.o, len = f.p.length; at(t, () => { const e = page ? $('ovGrid').querySelector(`.tile[data-g="${o.i >> 4}"][data-p="${o.i & 15}"]`) : !$('libView').hidden && libTile(o.s, o.i); if (e && f.now === o) tileHead(e, i, len); }); },
     ended() {
       LB.play = null; libPlayUi(); libPlayMark(); libSay('stopped');
       if (td) sgRestore().then(() => libSay(SG.backup ? `${SG.backup.key} not written back: connect the TD-3 and press Stop under Patterns → Song (it is also under ▾ beside Restore in the editor)` : `stopped, ${slotName(SG.armedSlot.g, SG.armedSlot.p)} has its old pattern back`));
@@ -3670,6 +3746,7 @@ $('libSets').addEventListener('click', e => {
   if (k === 'td3') libRead(s);
   else if (k === 'file') { LB.fileFor = s; pickPatterns($('libFile'), libFrom, true); }
   else if (k === 'write') libWrite(s);
+  else if (k === 'page') libToPage(s);
   else if (k === 'saved') libPickOpen(s);
   else if (k === 'syx' || k === 'sqs') {
     savePatterns(file, k, async () => k === 'sqs' ? TD3.buildSqs(set.slots, S.sqsFirmware) : Uint8Array.from(LIB.filled(s).flatMap(i => set.slots[i])))
@@ -3863,7 +3940,7 @@ sgEnsureIds();
 // step: rebuild the patterns, update the length, re-point it at the step that is playing (by
 // id, so inserts/reorders don't derail it) and rewrite the slot for the next loop.
 function sgEdit(fn) {
-  const f = SG.follower;
+  const f = LB.play ? null : SG.follower;
   let curId = null;
   if (f) { const ix = f.songIndex(); if (ix.cur != null && ix.cur >= 0 && SG.song[ix.cur]) curId = SG.song[ix.cur].id; }
   fn();
@@ -3944,7 +4021,7 @@ function sgTile(d, label, extra) {
   return `<div class="tile ${extra.cls || ''}" ${extra.attrs || ''} title="${extra.title || label}"><div class="tn"><span>${label}</span><span>${info}</span></div>${miniSvg(pat)}${extra.html || ''}</div>`;
 }
 function renderSongList() {
-  const armed = !!SG.follower;
+  const armed = !!SG.follower && !LB.play;
   const total = SG.song.reduce((a, e) => a + TD3.decodeDump(unhex(e.d), S.codec).pattern.length, 0);
   $('sgCount').textContent = SG.song.length ? `${SG.song.length} patterns · ${total} steps` : 'empty – drag patterns from the overview into the box';
   $('sgList').innerHTML = SG.song.map((e, k) => {
@@ -4074,7 +4151,7 @@ $('sgSrcClose').onclick = () => { SG.src = []; renderSongSrc(); };
 async function sgAddSlot(g, p, target) {
   let d = null;
   try { d = await ovGet(g, p); renderOverview(); } catch { d = ovDump(g, p); }
-  if (!d || !TD3.isPatternDump(d)) { sgLog(`${slotName(g, p)}: no copy of this slot – read it first`, 'bad'); return; }
+  if (!d || !TD3.isPatternDump(d)) { sgLog(`${slotName(g, p)}: ${noTd() ? 'no pattern here' : 'no copy of this slot – read it first'}`, 'bad'); return; }
   const name = slotName(g, p).replace(/ /g, '');
   sgEdit(() => {
     if (target && target.replace != null && SG.song[target.replace]) SG.song[target.replace] = { id: SG.song[target.replace].id, d: hex(d), name };
@@ -4477,10 +4554,10 @@ function sgStop(quiet, t) {
 }
 // one button: Play, … waits (for the TD-3 or the other program), Stop. SG.stopOn: the song is over, the slot not given back yet
 function sgBtn() {
-  const f = SG.follower, on = !!(f || SG.stopOn);
+  const f = LB.play ? null : SG.follower, on = !!(f || SG.stopOn);
   $('sgArm').textContent = !on ? '▶ Play' : f && SG.playK == null ? '… waits' : '■ Stop'; $('sgArm').classList.toggle('on', on);
 }
-$('sgArm').onclick = () => { if (SG.follower || SG.stopOn) { sgStop(); sgRestore(); } else sgArm(); };
+$('sgArm').onclick = () => { libStop(); if (SG.follower || SG.stopOn) { sgStop(); sgRestore(); } else sgArm(); };
 // After the song: what the slot held before Play goes back. At the end of the song only once the TD-3
 // has stopped (it plays the empty end pattern until then), else the old pattern would start to play.
 function sgLater(mode) {
@@ -4586,6 +4663,8 @@ const HELP = {
   'label:has(> #libBpm)': ['BPM', 'The tempo for listening. While External sync is on and the other program runs, that one gives it.'],
   'label:has(> #libTd)': ['TD-3, slot', 'Listen on the TD-3: the pattern is written into the slot beside it, what the slot held is saved first and written back on Stop. The TD-3 must play this slot, with clock source MIDI USB.'],
   '#libSlot': ['Slot', 'The slot for listening on the TD-3, the same one as for the Song.'],
+  '#libSets [data-k="page"]': ['→ Patterns', 'Puts this whole set onto the Patterns page, for songs. With patterns marked in this set: only those, onto the same places. Undo is on the Patterns page.'],
+  '#ovGrid .lpv': ['▶', 'Listen to this pattern on the Notes output, over and over. Again = stop.'],
   '#libSets .lpv': ['▶', 'Listen to this pattern, over and over. Again = stop.'],
   '#libSets .tile': ['Pattern', 'Drag it onto another place, also in the other set: copy, swap or move. Click = mark; dragging a marked one takes all marked ones. Shift + click = mark a row. Orange = changed.'],
   '#libSets .lbG': ['Bank', 'Drag it: all 16 patterns of this group. Click: mark them.'],
@@ -4655,9 +4734,9 @@ const HELP = {
   '#backupAllBtn': ['Backup all (.syx)', 'All 64 patterns in one .syx file with the name and folder you choose (read fresh first).'],
   '#backupSqsBtn': ['Backup all (.sqs)', 'All 64 patterns as a SynthTribe .sqs file with the name and folder you choose.'],
   '#loadAllBtn': ['Load all', 'Writes every pattern of a .syx / .sqs file back to its own slot. Undo keeps what was there.'],
-  '#ovUndoBtn': ['Undo', 'Writes back what the last copy, swap, move or load overwrote (several steps).'],
+  '#ovUndoBtn': ['Undo', 'Brings back what the last copy, swap, move or load overwrote (several steps). With a TD-3 it is written back there.'],
   '#ovRedoBtn': ['Redo', 'Does the undone change again.'],
-  '#ovGrid .tile': ['Slot', 'Click: open in the editor. Drag onto another slot: copy, swap or move. Faded: remembered copy, not read fresh yet.'],
+  '#ovGrid .tile': ['Slot', 'Click: open in the editor. ▶: listen to it. Drag onto another slot: copy, swap or move; into the song: adds it. With a TD-3 these are its 64 slots, faded = remembered copy, not read fresh yet. Without one: whole sets come from the Librarian, “→ Patterns”.'],
   'label:has(> #sgGrp)': ['Song slot', 'The one slot the TD-3 loops. The app writes the song into it, step by step.'],
   '#sgSide': ['Song slot side', 'Side A or B of the song slot.'],
   '#sgSlot': ['Song slot number', 'Pattern 1–8 of the song slot.'],
