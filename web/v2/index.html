@@ -55,13 +55,15 @@
   .cell .flags button.on.m { background: #6b4a12; border-color: var(--slide); color: #fff; }
   #grid.tiny .flags button.on.m { background: var(--slide); } #grid.tiny .flags button.on.l { background: #e6ecf5; }
   .cell .flags button.on.l { background: #56627a; border-color: #e6ecf5; color: #fff; }
-  /* Max for Live: the words stand once in front of their row, the keys are plain fields */
+  /* Max for Live, iPad: the words stand once in front of their row, the keys are plain fields */
   .mx #grid, .mx #grid.tiny { position: relative; overflow: visible; }
   .mx #grid::before, .mx #grid::after, .mx #grid.tiny::before { position: absolute; right: 100%; height: 50%; display: flex; align-items: center; padding: 0 6px 0 0; font-size: 12px; line-height: 1; font-weight: 600; color: var(--text, #e6ecf5); }
   .mx #grid::before, .mx #grid.tiny::before { content: 'Mute'; top: 0; }
   .mx #grid::after { content: 'Lock'; bottom: 0; }
   .mx #grid .flags button { font-size: 0; min-height: 18px; touch-action: none; }
+  @media (pointer: coarse) { .mx #grid .flags button { min-height: 30px; } }
   .mx #grid .flags button.on.m { background: var(--slide); } .mx #grid .flags button.on.l { background: #e6ecf5; }
+  @media (max-width: 900px) { .mx #grid::before, .mx #grid::after, .mx #grid.tiny::before { padding-right: 4px; } .mx #grid::before, .mx #grid.tiny::before { content: 'M'; } .mx #grid::after { content: 'L'; } }
   .mx .tripKey { position: relative; display: inline-flex; align-items: center; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; margin-left: 8px; }
   .mx .tripKey input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
   .mx .tripKey svg { display: block; }
@@ -606,6 +608,7 @@ const ARR = { m: load('td3.arrMode') === 'song' ? 'song' : 'track' };
 const TK = (() => { try { const o = JSON.parse(localStorage.getItem('td3.track') || '{}'); return { g: o.g | 0, t: o.t | 0, bars: Array.isArray(o.bars) ? o.bars : [], dev: null }; } catch { return { g: 0, t: 0, bars: [], dev: null }; } })();
 // The TD-3 has 16 steps. Max for Live and the iPad app (also as a plug-in) play by themselves: up to 8 bars, never written to the TD-3
 const MAXSEQ = /[?&]maxseq\b/.test(location.search), LEN_MAX = MAXSEQ || window.__td3 && !window.TD3_IN_VST ? 128 : 16;
+const MX = LEN_MAX > 16;            // Max for Live and the iPad app: the newer arrangement (Mute and Lock in front of their rows, Config on the right, ...)
 const S = {
   mode: 'edit',                 // single page: always the editor
   pendingTake: false, scanning: false,
@@ -630,7 +633,7 @@ function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 const SVGNS = 'http://www.w3.org/2000/svg';
 const GAP = 0.38;          // fraction of a step left empty after a note that does not slide
 const SLIDE = 0.3;         // fraction of a step used for the glide at the end of a sliding note
-if (MAXSEQ) {                         // Max for Live: its own arrangement of the bar, tried out here first
+if (MX) {
   document.body.classList.add('mx');
   const cfg = $('tabConfig'), trip = $('tripSw').parentNode;
   $('takeBtn').textContent = 'Take'; cfg.textContent = 'Config'; $('helpBtn').before(cfg); cfg.style.marginLeft = 'auto'; $('fsBtn').style.marginLeft = '0';
@@ -690,15 +693,15 @@ function draw() {
   S.geo = { padL, w, top, semi, L, rows, fold: !!u };
   const y = barY;
 
-  // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded, and in Max always: every row labelled
+  // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded, and in Max and on the iPad always: every row labelled
   const root = scRoot();
   for (const o of rows) {
     const pc = ((o.n % 12) + 12) % 12, black = [1, 3, 6, 8, 10].includes(pc);
     el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
     if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }, svg);
     else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7, 'vector-effect': 'non-scaling-stroke' }, svg);
-    if (u ? o.h >= 10 || pc === root : pc === 0 || MAXSEQ && o.h >= 9) {
-      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : (u || MAXSEQ) && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 11 ? 10.5 : o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
+    if (u ? o.h >= 10 || pc === root : pc === 0 || MX && o.h * (svg.clientWidth / W || 1) >= 9) {
+      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : (u || MX) && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 11 ? 10.5 : o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
       t.textContent = TD3.noteName(o.n);
     }
   }
@@ -708,7 +711,7 @@ function draw() {
     const part = TD3.partLen(p), many = p.length > part && !S.chain, beat = (many && i < L ? i % part : i) % 4 === 0;     // the beats count from the start of each pattern
     const edge = many ? i <= L && i % part === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between patterns
     if (cols > 64 && !beat && !edge) continue;   // more than 64 steps: a line per beat is enough
-    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : beat ? '#8793a8' : '#4d586c', 'stroke-width': MAXSEQ ? (edge ? .8 : .4) / zoomed : edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
+    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : beat ? '#8793a8' : '#4d586c', 'stroke-width': MX ? (edge ? .8 : .4) / zoomed : edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
   }
   if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
@@ -829,6 +832,11 @@ function drawGrid(p, pos) {
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
   for (let i = 0; i < cols; i++) {
     if (old && old[i] === sigs[i]) { g.children[i].classList.toggle('cur', i === pos); continue; }
+    if (old) {                            // same key elements: a finger that holds one (flagDrag) must not lose it
+      const c = g.children[i]; c.classList.toggle('cur', i === pos);
+      for (const [key, cls] of [['mute', 'm'], ['lock', 'l']]) { const b = c.querySelector('.' + cls), on = i < p.length && TD3.flagged(p, key, i); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+      continue;
+    }
     const c = document.createElement('div');
     c.className = 'cell' + (i >= p.length ? ' off' : '') + (i === pos ? ' cur' : '') + (i > 0 && offs.includes(i) ? ' pstart' : '');
     const fl = document.createElement('div'); fl.className = 'flags';
@@ -837,13 +845,13 @@ function drawGrid(p, pos) {
       b.textContent = cls.toUpperCase(); b.className = cls + (on ? ' on' : ''); b.setAttribute('aria-pressed', on);
       b.setAttribute('aria-label', `Step ${i + 1}: ${key}`);
       b.disabled = !editable || i >= p.length;
-      b.onclick = e => { if (MAXSEQ && e.detail) return; TD3.setFlag(S.edit, key, i, !TD3.flagged(S.edit, key, i)); changed(); };   // Max: the mouse is flagDrag's, the keyboard clicks
-      if (MAXSEQ) b.onpointerdown = e => flagDrag(e, key, i);
+      b.onclick = e => { if (MX && e.detail) return; TD3.setFlag(S.edit, key, i, !TD3.flagged(S.edit, key, i)); changed(); };   // the mouse and the finger are flagDrag's, the keyboard clicks
+      if (MX) b.onpointerdown = e => flagDrag(e, key, i);
       if (cols > 32 && !S.chain) b.title = `Pattern ${Math.floor(i / TD3.partLen(p)) + 1}, step ${i % TD3.partLen(p) + 1}: ${name}`;     // narrow cells: what they are, under the mouse
       fl.append(b);
     }
     c.appendChild(fl);
-    if (old) g.replaceChild(c, g.children[i]); else g.appendChild(c);
+    g.appendChild(c);
   }
 }
 
@@ -902,7 +910,7 @@ function syncLen() {
   if (LONG) {
     const L = S.edit.length, bar = barLen(S.edit), b = Math.floor(L / bar), r = L % bar;
     $('partSel').value = Math.ceil(L / len);
-    $('partSum').textContent = MAXSEQ ? `= ${L}` + (b ? ` · ${b} bar${b > 1 ? 's' : ''}${r ? ' + ' + r : ''}` : '') : `= ${L} step${L > 1 ? 's' : ''}` + (b ? ` (${b} bar${b > 1 ? 's' : ''}${r ? ' + ' + r : ''})` : '');
+    $('partSum').textContent = MX ? `= ${L}` + (b ? ` · ${b} bar${b > 1 ? 's' : ''}${r ? ' + ' + r : ''}` : '') : `= ${L} step${L > 1 ? 's' : ''}` + (b ? ` (${b} bar${b > 1 ? 's' : ''}${r ? ' + ' + r : ''})` : '');
   }
 }
 function openHistory(key, p) {
@@ -1499,11 +1507,11 @@ function scName() {
 function scLead(o) { window.__lead = o; scName(); rnRender(); if (!$('scaleBox').hidden) scRender(); draw(); }
 // Fold: the graph shows only the notes of the scale. In the iPad app (fingers) and in Max for Live on from the start,
 // elsewhere off. Without a scale there is nothing to fold: the button then opens the scales
-// Max: on whenever the editor opens and whenever a scale comes on; switched off by hand it stays off until then.
-const FOLD = { had: false, on: MAXSEQ || (v => v == null ? LEN_MAX > 16 || !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
+// Max, iPad: on whenever the editor opens and whenever a scale comes on; switched off by hand it stays off until then.
+const FOLD = { had: false, on: MX || !!load('td3.fold') };
 function foldOn() { return FOLD.on ? scNow() : null; }
 function foldShow() {
-  const sc = !!scNow(); if (MAXSEQ && sc && !FOLD.had) FOLD.on = true;
+  const sc = !!scNow(); if (MX && sc && !FOLD.had) FOLD.on = true;
   FOLD.had = sc; const on = !!foldOn(); $('foldBtn').classList.toggle('on', on); $('foldBtn').setAttribute('aria-pressed', on);
 }
 $('foldBtn').onclick = () => {
@@ -4544,7 +4552,7 @@ function fsPlayRow() {
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsPlayRow(); gridBuiltFor = ''; gridCells = null; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
-if (MAXSEQ) {                         // a scroll bar that comes or goes (Scale, Mutate opened) changes the width, too
+if (MX) {                             // a scroll bar that comes or goes (Scale, Mutate opened) changes the width, too
   let was = 0;
   new ResizeObserver(() => { const w = $('view').clientWidth; if (w && was && w !== was) { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 30); } was = w; }).observe($('view'));
 }
@@ -4619,8 +4627,8 @@ const HELP = {
   '#takeBtn': ['↓ Take', 'Keeps the pattern as it is now: Restore brings it back, Mutate starts from it. With a TD-3 connected it also reads the pattern the TD-3 is playing, finds which slot it is and switches writing on.'],
   '#info': ['Info', 'What the app knows about the pattern in the editor.'],
   '#view': ['Piano roll', 'Click a step: note on / off. Drag up / down: pitch. Hold: accent. Drag the end of a note: longer (tie), back over its start: gone; over the next note: same pitch = one long note, other pitch = slide. Click a slide line: slide off.'],
-  '#grid .flags button.m': ['Mute', 'This note is silent but stays in the pattern (drawn hollow). On the TD-3, which has no mute, and in the Librarian it is a rest.' + (MAXSEQ ? ' Hold and go left or right: several steps at once.' : '')],
-  '#grid .flags button.l': ['Lock', 'Randomize, Mutate and Auto leave this note (or rest) as it is. By hand you can still change it.' + (MAXSEQ ? ' Hold and go left or right: several steps at once.' : '')],
+  '#grid .flags button.m': ['Mute', 'This note is silent but stays in the pattern (drawn hollow). On the TD-3, which has no mute, and in the Librarian it is a rest.' + (MX ? ' Hold and go left or right: several steps at once.' : '')],
+  '#grid .flags button.l': ['Lock', 'Randomize, Mutate and Auto leave this note (or rest) as it is. By hand you can still change it.' + (MX ? ' Hold and go left or right: several steps at once.' : '')],
   '#grid .cell': ['Step', 'M = mute, L = lock against Randomize and Mutate, for the note on this step. Accent: hold the note. Slide: drag its end onto the next note.'],
   '#clearBtn': ['Clear', 'Empties the pattern in the editor. Nothing is written until Write / Auto-write.'],
   '#td3vstSave': ['Save', 'Saves the pattern in the editor as a .syx file (folder Patterns).'],
