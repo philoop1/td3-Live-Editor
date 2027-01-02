@@ -28,7 +28,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
   Harmony key from another track still counts for the note it came with.
 - **Editor:** the whole editor with Scale, Librarian, songs and settings (velocities, channel), without Firmware.
   Its window can have any size, full screen too: everything grows with it. The button with the three bars behind the scale
-  (Fold, on from the start) shows only the notes of the scale in higher rows.
+  (Fold) shows only the notes of the scale in higher rows; it comes on by itself when the editor opens and when a scale is chosen after Chromatic.
 - **F** (beside Editor, off from the start, kept in the Live set): the editor window floats, it stays in front of Live.
 - Pattern and settings are saved in the Live set. Files saved in the editor go to the folder `Files` beside the device.
 - **.303** in the Librarian saves a set for the 303 emulator ro-mono-303 (there: Load a saved state). **File …** opens the emulator's own files:

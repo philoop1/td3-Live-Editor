@@ -633,7 +633,7 @@ const SLIDE = 0.3;         // fraction of a step used for the glide at the end o
 if (MAXSEQ) {                         // Max for Live: its own arrangement of the bar, tried out here first
   document.body.classList.add('mx');
   const cfg = $('tabConfig'), trip = $('tripSw').parentNode;
-  cfg.textContent = 'Config'; $('helpBtn').before(cfg); cfg.style.marginLeft = 'auto'; $('fsBtn').style.marginLeft = '0';
+  $('takeBtn').textContent = 'Take'; cfg.textContent = 'Config'; $('helpBtn').before(cfg); cfg.style.marginLeft = 'auto'; $('fsBtn').style.marginLeft = '0';
   trip.className = 'tripKey'; trip.lastChild.remove(); $('tripSw').setAttribute('aria-label', 'Triplets');
   trip.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 26 22" width="26" height="22" aria-hidden="true"><path d="M6.6 17V8.6H22.6V17M14.6 8.6V17" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 8H23.2V10.4H6Z" fill="currentColor"/><g fill="currentColor"><ellipse cx="4.6" cy="17.4" rx="2.6" ry="2"/><ellipse cx="12.6" cy="17.4" rx="2.6" ry="2"/><ellipse cx="20.6" cy="17.4" rx="2.6" ry="2"/><text x="14.6" y="6.4" text-anchor="middle" font-size="8" font-weight="700">3</text></g></svg>');
   $('editLen').parentNode.before(trip); $('editLen').parentNode.style.marginLeft = '0';
@@ -690,24 +690,25 @@ function draw() {
   S.geo = { padL, w, top, semi, L, rows, fold: !!u };
   const y = barY;
 
-  // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded: every row labelled
+  // grid: a row per pitch, black keys darker, the root's rows in its orange, C labelled; folded, and in Max always: every row labelled
   const root = scRoot();
   for (const o of rows) {
     const pc = ((o.n % 12) + 12) % 12, black = [1, 3, 6, 8, 10].includes(pc);
     el('rect', { x: padL, y: o.y - o.h / 2, width: W - padL - padR, height: o.h, fill: o.out ? '#3b2747' : pc === root ? '#4a3d22' : black && !u ? '#11151c' : '#262f3e' }, svg);
     if (u) el('line', { x1: padL, x2: W - padR, y1: o.y + o.h / 2, y2: o.y + o.h / 2, stroke: '#11151c', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }, svg);
     else el('line', { x1: padL, x2: W - padR, y1: o.y, y2: o.y, stroke: pc === 0 ? '#36405a' : '#1f2531', 'stroke-width': pc === 0 ? 1.2 : 0.7, 'vector-effect': 'non-scaling-stroke' }, svg);
-    if (u ? o.h >= 10 || pc === root : pc === 0) {
-      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : u && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
+    if (u ? o.h >= 10 || pc === root : pc === 0 || MAXSEQ && o.h >= 9) {
+      const t = el('text', { x: GUTTER - 6, y: o.y + 4, 'text-anchor': 'end', fill: o.out ? '#e6c4f5' : (u || MAXSEQ) && pc === root ? '#ffc56b' : '#dde3ee', 'font-size': o.h < 11 ? 10.5 : o.h < 13 ? 11 : 13, 'font-weight': 600 }, svg);
       t.textContent = TD3.noteName(o.n);
     }
   }
+  const zoomed = parseFloat(document.documentElement.style.getPropertyValue('--z')) || 1;      // Max: a big window enlarges the page, not these lines
   const yTop = top, yEnd = bottom;                          // the step lines end with the top and bottom row
   for (let i = 0; i <= cols; i++) {
     const part = TD3.partLen(p), many = p.length > part && !S.chain, beat = (many && i < L ? i % part : i) % 4 === 0;     // the beats count from the start of each pattern
     const edge = many ? i <= L && i % part === 0 : S.chain && (i === cols || S.chain.slots.some(sl => sl.off === i));   // border between patterns
     if (cols > 64 && !beat && !edge) continue;   // more than 64 steps: a line per beat is enough
-    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : beat ? '#8793a8' : '#4d586c', 'stroke-width': MAXSEQ ? (edge ? 1.3 : .6) : edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
+    el('line', { x1: x(i), x2: x(i), y1: yTop, y2: yEnd, stroke: edge ? '#c3ccda' : beat ? '#8793a8' : '#4d586c', 'stroke-width': MAXSEQ ? (edge ? .8 : .4) / zoomed : edge ? 2 : 1, 'vector-effect': 'non-scaling-stroke' }, svg);   // as thin in a big window as in a small one
   }
   if (L < cols) el('rect', { x: x(L), y: yTop, width: x(cols) - x(L), height: yEnd - yTop, fill: '#0c0f14', opacity: .6 }, svg);
   if (S.chain) S.chain.slots.forEach((sl, k) => {
@@ -1498,9 +1499,13 @@ function scName() {
 function scLead(o) { window.__lead = o; scName(); rnRender(); if (!$('scaleBox').hidden) scRender(); draw(); }
 // Fold: the graph shows only the notes of the scale. In the iPad app (fingers) and in Max for Live on from the start,
 // elsewhere off. Without a scale there is nothing to fold: the button then opens the scales
-const FOLD = { on: (v => v == null ? LEN_MAX > 16 || !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
+// Max: on whenever the editor opens and whenever a scale comes on; switched off by hand it stays off until then.
+const FOLD = { had: false, on: MAXSEQ || (v => v == null ? LEN_MAX > 16 || !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.td3) : !!v)(load('td3.fold')) };
 function foldOn() { return FOLD.on ? scNow() : null; }
-function foldShow() { const on = !!foldOn(); $('foldBtn').classList.toggle('on', on); $('foldBtn').setAttribute('aria-pressed', on); }
+function foldShow() {
+  const sc = !!scNow(); if (MAXSEQ && sc && !FOLD.had) FOLD.on = true;
+  FOLD.had = sc; const on = !!foldOn(); $('foldBtn').classList.toggle('on', on); $('foldBtn').setAttribute('aria-pressed', on);
+}
 $('foldBtn').onclick = () => {
   const sc = !!scNow();
   FOLD.on = !sc || !FOLD.on; save('td3.fold', FOLD.on); foldShow(); draw();
@@ -4539,6 +4544,10 @@ function fsPlayRow() {
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { fsPlayRow(); gridBuiltFor = ''; gridCells = null; draw(); });
 let resizeTimer = null;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 100); });
+if (MAXSEQ) {                         // a scroll bar that comes or goes (Scale, Mutate opened) changes the width, too
+  let was = 0;
+  new ResizeObserver(() => { const w = $('view').clientWidth; if (w && was && w !== was) { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 30); } was = w; }).observe($('view'));
+}
 
 // ---------- help mode: the ? in the header ----------
 // On: pointing at an element (finger: tapping it) shows what it does. Elements with help get a
