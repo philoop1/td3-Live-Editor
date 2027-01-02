@@ -13,7 +13,7 @@ The TD-3 pattern editor as a **MIDI effect**: put it before a synth, on the same
 - **Change** (fader, 0 to 16 steps): how many steps of every bar one Mutate (or Auto) changes, 0 = none; with other lengths than 16: of every pattern. The same setting as Change in the editor. Can be automated and mapped.
 - **Randomize**, **Mutate** and **Auto** (one mutation per bar, or per round of a longer pattern; lit = on) work with the editor closed, too, and can be mapped
   to MIDI controls.
-- **M** and **L** under the steps: M mutes a note (it stays in the pattern, drawn hollow), L locks it: Randomize, Mutate and Auto, also
+- **Mute** and **Lock** under the steps (hold and go left or right: several steps at once, one step for Undo): Mute silences a note (it stays in the pattern, drawn hollow), Lock holds it: Randomize, Mutate and Auto, also
   those on the device, leave it alone.
 - **Home** (the house in the editor) makes the pattern as it is now the home: Mutate
   comes back to it as often as its setting "Back home" says, **Restore** brings it back at once and is
